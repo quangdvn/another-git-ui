@@ -19,6 +19,7 @@ public final class AppModel {
     }
 
     @ObservationIgnored private var sessions: [AccountID: Session] = [:]
+    @ObservationIgnored private var pullRequests: [String: PullRequestStore] = [:]
     @ObservationIgnored private let runner: any CommandRunner
     @ObservationIgnored private let notifier: any ReviewRequestNotifier
     @ObservationIgnored private let tokens: TokenProvider
@@ -54,6 +55,22 @@ public final class AppModel {
 
     public func inbox(for account: AccountID) -> InboxStore? {
         session(for: account)?.inbox
+    }
+
+    /// The detail store for a pull request from the selected account's inbox, kept while the app runs.
+    public func pullRequest(_ summary: PullRequestSummary) -> PullRequestStore? {
+        guard let account = accounts.selection, let client = session(for: account)?.client else {
+            return nil
+        }
+        let key = "\(account.storageKey)#\(summary.id)"
+        if let store = pullRequests[key] {
+            return store
+        }
+        let store = PullRequestStore(summary: summary) {
+            try await client.pullRequest(repository: summary.repository, number: summary.number)
+        }
+        pullRequests[key] = store
+        return store
     }
 
     /// Each account gets one client (its own URLSession and ETags), shared by its inbox and poller.

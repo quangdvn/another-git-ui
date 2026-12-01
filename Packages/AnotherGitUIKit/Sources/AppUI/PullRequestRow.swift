@@ -6,35 +6,34 @@ struct PullRequestRow: View {
     let pullRequest: PullRequestSummary
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 10) {
             Avatar(url: pullRequest.authorAvatarURL, login: pullRequest.author ?? "ghost")
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(pullRequest.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(2)
-                    if pullRequest.isDraft {
-                        Pill("Draft", color: Theme.textTertiary)
-                    }
-                }
+                Text(pullRequest.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
-            }
-            Spacer(minLength: 16)
-            HStack(spacing: 10) {
-                HStack(spacing: 4) {
-                    Text("+\(pullRequest.additions)").foregroundStyle(Theme.success)
-                    Text("−\(pullRequest.deletions)").foregroundStyle(Theme.danger)
+                HStack(spacing: 6) {
+                    if pullRequest.isDraft {
+                        Pill("Draft", color: Theme.textTertiary)
+                    }
+                    if let decision = pullRequest.reviewDecision {
+                        ReviewDecisionPill(decision: decision)
+                    }
+                    HStack(spacing: 3) {
+                        Text("+\(pullRequest.additions)").foregroundStyle(Theme.success)
+                        Text("−\(pullRequest.deletions)").foregroundStyle(Theme.danger)
+                    }
+                    .font(.caption.monospacedDigit())
                 }
-                .font(.caption.monospacedDigit())
-                if let decision = pullRequest.reviewDecision {
-                    ReviewDecisionPill(decision: decision)
-                }
-                CheckDot(state: pullRequest.checkState)
             }
+            Spacer(minLength: 6)
+            CheckDot(state: pullRequest.checkState)
+                .padding(.top, 5)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
@@ -42,7 +41,7 @@ struct PullRequestRow: View {
 
     private var subtitle: String {
         let author = pullRequest.author.map { "@\($0)" } ?? "ghost"
-        return "\(pullRequest.repository) #\(pullRequest.number) · \(author) · updated \(pullRequest.updatedAt.formatted(.relative(presentation: .named)))"
+        return "\(pullRequest.repository) #\(pullRequest.number) · \(author) · \(pullRequest.updatedAt.formatted(.relative(presentation: .named)))"
     }
 }
 

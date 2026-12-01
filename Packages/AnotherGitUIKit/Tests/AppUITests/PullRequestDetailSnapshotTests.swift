@@ -1,0 +1,55 @@
+import AppKit
+@testable import GitHubAPI
+import SwiftUI
+import Testing
+@testable import AppUI
+
+@MainActor
+@Suite struct PullRequestDetailSnapshotTests {
+    @Test func rendersInLightAndDark() throws {
+        let summary = PullRequestSummary(
+            id: "PR_1", number: 42, title: "Add a commit graph with lane layout", url: URL(string: "https://github.com/octo-org/app/pull/42")!,
+            isDraft: false, updatedAt: Date().addingTimeInterval(-3600), repository: "octo-org/app", author: "octo-one",
+            authorAvatarURL: nil, reviewDecision: .changesRequested, checkState: .failure, additions: 120, deletions: 8, commentCount: 3
+        )
+        let detail = PullRequestDetail(
+            id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
+            author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
+            baseRef: "main", headRef: "feat/commit-graph", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
+            reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
+            requestedReviewers: ["octo-two"],
+            latestReviews: [.init(author: "octo-three", state: "CHANGES_REQUESTED", submittedAt: Date())],
+            files: [
+                .init(path: "Sources/GitEngine/GraphLayout.swift", additions: 100, deletions: 0, changeType: "ADDED", isViewed: true),
+                .init(path: "Sources/AppUI/CommitGraphView.swift", additions: 20, deletions: 2, changeType: "MODIFIED", isViewed: false),
+                .init(path: "Sources/Old/LegacyGraph.swift", additions: 0, deletions: 6, changeType: "DELETED", isViewed: false),
+            ],
+            fileCount: 3,
+            threads: [
+                .init(id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 42, startLine: nil, isResolved: false, isOutdated: false,
+                      viewerCanResolve: true, viewerCanReply: true,
+                      comments: [.init(id: "C_1", author: "octo-three", authorAvatarURL: nil, body: "Could the first parent keep its lane here?", bodyHTML: "", createdAt: Date()),
+                                 .init(id: "C_2", author: "octo-one", authorAvatarURL: nil, body: "Done.", bodyHTML: "", createdAt: Date())]),
+                .init(id: "T_2", path: "Sources/Old/LegacyGraph.swift", line: nil, startLine: nil, isResolved: true, isOutdated: true,
+                      viewerCanResolve: true, viewerCanReply: true,
+                      comments: [.init(id: "C_3", author: "octo-two", authorAvatarURL: nil, body: "Remove this file?", bodyHTML: "", createdAt: Date())]),
+            ],
+            threadCount: 2,
+            checkState: .failure,
+            checks: [
+                .init(id: "0", name: "build", outcome: .success, url: URL(string: "https://example.com"), jobID: 1),
+                .init(id: "1", name: "test (macos-26)", outcome: .failure, url: URL(string: "https://example.com"), jobID: 2),
+                .init(id: "2", name: "lint", outcome: .pending, url: nil, jobID: 3),
+            ]
+        )
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = PullRequestDetailContent(summary: summary, detail: detail, errorMessage: nil, isLoading: false, showsDescription: false)
+                .padding(28)
+                .frame(width: 760)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "pull-request-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+}

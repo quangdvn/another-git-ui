@@ -56,7 +56,7 @@ public struct RootView: View {
         switch selection {
         case .inbox(let section):
             if let store = model.inbox {
-                InboxView(store: store, section: section)
+                InboxSplitView(model: model, store: store, section: section)
             } else {
                 NoAccountView { selection = .setup }
             }
