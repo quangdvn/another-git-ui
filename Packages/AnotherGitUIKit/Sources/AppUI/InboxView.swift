@@ -17,7 +17,7 @@ struct InboxSplitView: View {
             Group {
                 if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == selection }),
                    let pullRequest = model.pullRequest(summary) {
-                    PullRequestDetailView(store: pullRequest)
+                    PullRequestDetailView(store: pullRequest, model: model)
                         .id(summary.id)
                 } else {
                     Text("Select a pull request")

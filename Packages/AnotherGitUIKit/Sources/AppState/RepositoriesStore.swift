@@ -72,16 +72,25 @@ public final class RepositoryStore {
     public private(set) var graphColumns = 1
     public private(set) var hasMore = false
     public private(set) var isLoading = false
-    public private(set) var error: String?
+    public internal(set) var error: String?
+    /// The worktrees the app made for this repository's pull requests.
+    public internal(set) var worktrees: [Worktree] = []
+    /// More than a page of history and no commit-graph: "Optimize…" would make it load much faster.
+    public internal(set) var needsCommitGraph = false
+    public internal(set) var isOptimizing = false
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
+    /// Where the app puts pull request worktrees; nil in tests that don't make any.
+    @ObservationIgnored let worktreeRoot: URL?
+    @ObservationIgnored var isTreeless = false
     @ObservationIgnored private var layout = GraphLayout()
 
-    public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil) {
+    public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
         self.lookUpPullRequests = lookUpPullRequests
+        self.worktreeRoot = worktreeRoot
     }
 
     /// Describes the repository and loads the first page of history, both at once: only a detached HEAD needs another walk.
@@ -107,6 +116,14 @@ public final class RepositoryStore {
             error = nil
             let remote = info.gitHub.map { $0.host == "github.com" ? "github.com" : "other" } ?? "none"
             log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) columns=\(self.graphColumns, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            // After the first page shows: whether a commit-graph would help, and the pull request worktrees.
+            isTreeless = (try? await git.isTreelessClone(info.repository)) ?? false
+            let hasGraph = (try? await git.hasCommitGraph(info.repository)) ?? true
+            needsCommitGraph = hasMore && !hasGraph
+            if needsCommitGraph {
+                log.notice("repository: no commit-graph; offering Optimize")
+            }
+            await refreshWorktrees()
         } catch {
             self.error = error.localizedDescription
         }

@@ -18,6 +18,7 @@ struct RepositoryView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 12)
+            RepositoryNotices(store: store)
             Rectangle().fill(Theme.border).frame(height: 1)
             switch destination {
             case .history(let scope):

@@ -105,10 +105,10 @@ public struct Git: Sendable {
     }
 
     /// Runs `git <arguments>`; a non-zero exit throws with git's message unless it's in `allowedExits`.
-    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = [], outputLimit: Int? = nil) async throws -> CommandOutput {
+    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = [], outputLimit: Int? = nil, timeout: Duration? = .seconds(30)) async throws -> CommandOutput {
         let output: CommandOutput
         do {
-            output = try await runner.run(command(arguments, in: repository, outputLimit: outputLimit))
+            output = try await runner.run(command(arguments, in: repository, outputLimit: outputLimit, timeout: timeout))
         } catch ShellError.launchFailed {
             throw GitError.notInstalled(path: path)
         } catch ShellError.outputTooLarge {

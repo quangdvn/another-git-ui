@@ -79,14 +79,34 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - The blame query also reads the `<head>:<path>` blob and each commit's PR. It costs 1 point even for 120 ranges.
      - The blame uses GitHub's own ages in the same `BlameLines` rows as a local blame.
      - Verified with decoding and variable tests, a mapping test, and a live test on this repo's README at a fixed commit: history #14 and #2; blame of 5 ranges covering all 51 lines, ages 2 and 8.
-9. [ ] PR worktree (explicit user action):
+9. [x] PR worktree (explicit user action):
    - Run `fetch origin pull/<n>/head`, then `worktree add --detach <dir> FETCH_HEAD`.
    - Offer "Reveal in Finder" and "Open in editor".
    - List and remove worktrees the app created.
-10. [ ] "Optimize repository" action when the commit-graph is missing (`commit-graph write --reachable --changed-paths`), behind a confirmation.
-11. [ ] Open the PR as quangdvn.
+   - Done 2026-12-02 (`feat/pr-worktree`):
+     - "Check Out…" on an open PR finds a linked clone whose remote, any remote and not just `origin`, points at the PR's repository on the account's host.
+     - A sheet shows the exact commands before anything runs. They fetch `pull/<n>/head` (`--no-tags`, no refs created) and add a detached worktree at the fetched commit.
+     - Worktrees go under `~/Library/Application Support/AnotherGitUI/Worktrees/<owner>-<name>/pr-<n>`. Checking out again moves the same worktree.
+     - Reveal in Finder, and Open in the first editor found (VS Code, Cursor, Zed, Sublime Text, Xcode).
+     - A Worktrees menu under the repository header lists the app's worktrees, with Remove… (`worktree remove --force`, behind a confirmation).
+     - Verified with:
+       - fixture tests (fetch from a local remote, no branch or tag created, a re-checkout that moves the worktree, removal);
+       - a plan test (picks the matching remote, the folder, the commands; a missing clone);
+       - a live check-out of this repo's `pull/20/head` (64-hex) from GitHub in 1.7 s.
+10. [x] "Optimize repository" action when the commit-graph is missing (`commit-graph write --reachable --changed-paths`), behind a confirmation.
+    - Done 2026-12-02:
+      - A banner appears when a history has more than one page and no commit-graph (`rev-parse --git-path objects/info`).
+      - "Optimize…" names the command in its confirmation, runs it, and reloads. A treeless clone gets no `--changed-paths`.
+      - Real run: git/git without a graph loaded in 1,988 ms, then logged `no commit-graph; offering Optimize`. Writing the graph (treeless, so without changed paths) took 1.3 s.
+11. [x] Open the PR as quangdvn. One PR per feature: #14–#21.
 
 ## Done when
 
 - History the size of git/git scrolls smoothly: the first screen shows in ≤ 150 ms and memory stays bounded (paging).
 - Blame and history match the `git` CLI output on the fixture repos, and nothing writes to a user repo without an explicit action.
+- Checked 2026-12-02:
+  - With a commit-graph, git/git's first page of 500 takes 73 ms (median). A cold first open in a Debug build is ~200 ms. Without a graph it takes ~0.8–2 s, which is what the Optimize banner fixes.
+  - Memory stays bounded: 500-commit pages, and graph rows folded at 13 columns.
+  - Smooth scrolling hasn't been profiled with Instruments yet.
+  - Every history, blame and compare test runs real git on fixture repositories.
+  - The writes (check out, remove worktree, optimize) all run from a button behind a confirmation that names the command.
