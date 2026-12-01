@@ -48,18 +48,34 @@ public final class RepositoriesStore {
     }
 }
 
-/// One repository's description and the pages of history loaded so far.
+/// A commit and how to draw it in the graph.
+public struct HistoryRow: Identifiable, Sendable, Equatable {
+    public let commit: Commit
+    public let graph: GraphRow
+
+    public init(commit: Commit, graph: GraphRow) {
+        self.commit = commit
+        self.graph = graph
+    }
+
+    public var id: String { commit.id }
+}
+
+/// One repository's description and the pages of history loaded so far, laid out as a graph.
 @MainActor
 @Observable
 public final class RepositoryStore {
     public let repository: Repository
     public private(set) var info: RepositoryInfo?
-    public private(set) var commits: [Commit] = []
+    public private(set) var rows: [HistoryRow] = []
+    /// The graph columns the loaded rows need.
+    public private(set) var graphColumns = 1
     public private(set) var hasMore = false
     public private(set) var isLoading = false
     public private(set) var error: String?
 
     @ObservationIgnored private let git: Git
+    @ObservationIgnored private var layout = GraphLayout()
 
     public init(repository: Repository, git: Git) {
         self.repository = repository
@@ -80,12 +96,15 @@ public final class RepositoryStore {
             if Git.isDetached(info.head) {
                 page = try await git.log(info)
             }
+            let laidOut = await GraphLayout.add(page, to: GraphLayout())
             self.info = info
-            commits = page
+            layout = laidOut.layout
+            rows = zip(page, laidOut.rows).map(HistoryRow.init)
+            graphColumns = laidOut.rows.map(\.width).max() ?? 1
             hasMore = page.count == Git.pageSize
             error = nil
             let remote = info.gitHub.map { $0.host == "github.com" ? "github.com" : "other" } ?? "none"
-            log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) columns=\(self.graphColumns, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
         } catch {
             self.error = error.localizedDescription
         }
@@ -97,8 +116,11 @@ public final class RepositoryStore {
         isLoading = true
         defer { isLoading = false }
         do {
-            let page = try await git.log(info, skip: commits.count)
-            commits += page
+            let page = try await git.log(info, skip: rows.count)
+            let laidOut = await GraphLayout.add(page, to: layout)
+            layout = laidOut.layout
+            rows += zip(page, laidOut.rows).map(HistoryRow.init)
+            graphColumns = max(graphColumns, laidOut.rows.map(\.width).max() ?? 1)
             hasMore = page.count == Git.pageSize
         } catch {
             self.error = error.localizedDescription

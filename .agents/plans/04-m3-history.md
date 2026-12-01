@@ -18,11 +18,18 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - The walk covers `--branches --remotes`, plus `HEAD` when detached. Tags come only from `%D`, since walking them costs ~110 ms.
      - git/git treeless clone (86,479 commits): with a commit-graph, the first page takes a median of 73 ms (`AGUI_GIT_PERF_REPO`). In the app, a cold first open takes ~200 ms, because the first touch after idle is 2–3× slower.
      - Without a commit-graph, the topological walk alone takes ~0.8 s. Step 10's Optimize action fixes that.
-3. [ ] Graph layout:
+3. [x] Graph layout:
    - Assign lanes over the topo-ordered commits, tracking each active lane by the SHA it expects next.
    - The first parent keeps the lane; other parents take free lanes.
    - Draw rows with `Canvas` in a virtualized list.
    → verify: layout unit tests (linear, branch/merge, octopus, criss-cross); snapshot PNG
+   - Done 2026-12-02 (`feat/commit-graph`):
+     - `GitEngine.GraphLayout` continues across pages. A parent that a lane already waits for reuses that lane.
+     - Lanes from 12 on share one dashed overflow column. git/git keeps 106–129 lanes open on `master` and 279 with its remotes, because its topics fork from old commits.
+     - Laying out 1,000 rows takes 3 ms in release and 83 ms in debug, off the main actor.
+     - Rows are 44 pt high in a `LazyVStack` rather than a `List`, so the lines join between rows.
+     - Verified with the four layout cases, overflow folding, paging, a connectivity check on real `git log` output (fixture, and 1,000 rows of git/git), and light and dark snapshots.
+     - Real run: this repo `columns=2`, git/git `columns=13`.
 4. [ ] Commit detail: metadata, changed files and diff, reusing the M2 diff view.
 5. [ ] File history (`--follow`) and line history (`-L`), opened from the code/diff view's context menu.
 6. [ ] Blame gutter:

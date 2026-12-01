@@ -47,6 +47,7 @@ description: Use when implementing, testing or debugging local git features in t
   - Without a commit-graph, about 0.8 s. Git walks the whole history first, so `-n` and `--skip` don't help.
   - With a commit-graph, 70–80 ms at any `--skip`.
   - Walking `--tags` as well adds ~110 ms.
+- Lane width: git/git keeps 106–129 lanes open at once on `master` (279 with its remotes), because its topics fork from old commits. `GraphLayout` folds lanes from 12 on into one overflow column.
 - The first touch after the machine idles is 2–3× slower: 223 ms, then 137 ms after a 300 ms CPU spin, then 74 ms warm. Take the median of several runs when timing.
 - A full `--all --topo-order` log takes 2.26 s without a commit-graph and 0.87 s with one, producing 14 MB of output.
 - So page or stream; never hold the full history in memory.
