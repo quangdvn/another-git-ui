@@ -38,4 +38,25 @@ struct GitHubAPILiveTests {
             #expect((after ?? 0) >= (before ?? 0))
         }
     }
+
+    @Test func inboxCountsAndCost() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        for account in try await cli.accounts() where account.status == .ok {
+            let github = GitHubClient(host: try #require(GitHubHost(account.host)), transport: URLSessionTransport()) { _ in
+                try await tokens.token(for: account.id)
+            }
+            let started = ContinuousClock.now
+            let result = try await github.inbox()
+            let cold = ContinuousClock.now - started
+            let warmStart = ContinuousClock.now
+            _ = try await github.inbox()
+            let warm = ContinuousClock.now - warmStart
+            let counts = InboxSection.allCases.map { "\($0.rawValue)=\(result.inbox[$0].totalCount)" }.joined(separator: " ")
+            print("live: \(account.id) inbox \(counts) cost=\(result.cost) remaining=\(result.remaining) partialSSO=\(result.ssoPartialOrganizations.count) errors=\(result.errors.count) cold=\(cold) warm=\(warm)")
+            #expect(result.cost <= 5)
+        }
+    }
 }

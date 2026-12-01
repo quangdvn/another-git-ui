@@ -18,7 +18,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: AnotherGitUIKit
-        products: [AppUI, AppState, GHAuth, Shell]
+        products: [AppUI, AppState, GHAuth, GitHubAPI, Shell]
     settings:
       base:
         PRODUCT_NAME: AnotherGitUI

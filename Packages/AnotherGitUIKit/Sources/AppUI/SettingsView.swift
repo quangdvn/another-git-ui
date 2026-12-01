@@ -1,15 +1,15 @@
 import AppKit
+import AppState
 import GHAuth
 import SwiftUI
 
-public enum SettingsKey {
-    public static let ghPath = "ghPathOverride"
-}
-
 public struct SettingsView: View {
+    private let model: AppModel
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
 
-    public init() {}
+    public init(model: AppModel) {
+        self.model = model
+    }
 
     public var body: some View {
         Form {
@@ -31,6 +31,9 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
+        .onChange(of: ghPathOverride) {
+            model.scheduleCheck()
+        }
     }
 
     private func choose() {

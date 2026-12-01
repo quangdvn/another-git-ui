@@ -18,13 +18,13 @@ let package = Package(
         .target(name: "Shell", dependencies: [.product(name: "Subprocess", package: "swift-subprocess")]),
         .target(name: "GHAuth", dependencies: ["Shell"]),
         .target(name: "GitHubAPI"),
-        .target(name: "AppState", dependencies: ["GHAuth"]),
-        .target(name: "AppUI", dependencies: ["AppState", "GHAuth"]),
+        .target(name: "AppState", dependencies: ["GHAuth", "GitHubAPI"]),
+        .target(name: "AppUI", dependencies: ["AppState", "GHAuth", "GitHubAPI"]),
         .testTarget(name: "ShellTests", dependencies: ["Shell"]),
         .testTarget(name: "GHAuthTests", dependencies: ["GHAuth", "Shell"]),
         .testTarget(name: "GitHubAPITests", dependencies: ["GitHubAPI", "GHAuth", "Shell"]),
-        .testTarget(name: "AppStateTests", dependencies: ["AppState", "GHAuth"]),
-        .testTarget(name: "AppUITests", dependencies: ["AppUI", "AppState", "GHAuth"]),
+        .testTarget(name: "AppStateTests", dependencies: ["AppState", "GHAuth", "GitHubAPI"]),
+        .testTarget(name: "AppUITests", dependencies: ["AppUI", "AppState", "GHAuth", "GitHubAPI"]),
     ],
     swiftLanguageModes: [.v6]
 )

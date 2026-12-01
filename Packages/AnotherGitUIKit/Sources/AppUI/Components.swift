@@ -99,15 +99,16 @@ struct IconTile: View {
     }
 }
 
-/// The first letter of a login in a tinted circle, until real avatars arrive in M1.
+/// The first letter of a login in a tinted circle; also the avatar placeholder.
 struct Monogram: View {
     let text: String
+    var size: CGFloat = 32
 
     var body: some View {
         Text(text.prefix(1).uppercased())
-            .font(.system(size: 14, weight: .semibold, design: .serif))
+            .font(.system(size: size * 0.44, weight: .semibold, design: .serif))
             .foregroundStyle(Theme.accentStrong)
-            .frame(width: 32, height: 32)
+            .frame(width: size, height: size)
             .background(Theme.accent.opacity(0.16), in: .circle)
             .accessibilityHidden(true)
     }

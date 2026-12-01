@@ -1,0 +1,50 @@
+import Foundation
+import GHAuth
+
+public enum SettingsKey {
+    public static let ghPath = "ghPathOverride"
+    public static let selectedAccount = "selectedAccount"
+}
+
+/// Per-account files such as JSON snapshots. Never holds tokens.
+/// `read` is synchronous so a snapshot can be shown in the window's first frame (files are a few KB).
+public protocol FileStore: Sendable {
+    func read(_ name: String, for account: AccountID) -> Data?
+    func write(_ data: Data, _ name: String, for account: AccountID) async throws
+}
+
+/// `~/Library/Application Support/AnotherGitUI/<host>/<login>/<name>`, written atomically.
+public struct DiskFileStore: FileStore {
+    public let root: URL
+
+    public init(root: URL = URL.applicationSupportDirectory.appending(path: "AnotherGitUI", directoryHint: .isDirectory)) {
+        self.root = root
+    }
+
+    public func url(_ name: String, for account: AccountID) -> URL {
+        root.appending(path: account.host, directoryHint: .isDirectory)
+            .appending(path: account.login, directoryHint: .isDirectory)
+            .appending(path: name)
+    }
+
+    public func read(_ name: String, for account: AccountID) -> Data? {
+        try? Data(contentsOf: url(name, for: account))
+    }
+
+    public func write(_ data: Data, _ name: String, for account: AccountID) async throws {
+        let url = url(name, for: account)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+}
+
+extension AccountID {
+    /// `host/login`, for UserDefaults.
+    var storageKey: String { "\(host)/\(login)" }
+
+    init?(storageKey: String) {
+        let parts = storageKey.split(separator: "/", maxSplits: 1)
+        guard parts.count == 2 else { return nil }
+        self.init(host: String(parts[0]), login: String(parts[1]))
+    }
+}

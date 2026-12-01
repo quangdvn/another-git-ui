@@ -5,10 +5,12 @@ import SwiftUI
 /// First-run check: is gh installed, which version, and which accounts can be used.
 public struct SetupCheckView: View {
     private let store: SetupCheckStore
+    private let recheck: () -> Void
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
 
-    public init(store: SetupCheckStore) {
+    public init(store: SetupCheckStore, recheck: @escaping () -> Void) {
         self.store = store
+        self.recheck = recheck
     }
 
     public var body: some View {
@@ -16,10 +18,9 @@ public struct SetupCheckView: View {
             SetupCheckContent(
                 report: store.report,
                 isChecking: store.isChecking,
-                ghPathOverride: ghPathOverride.isEmpty ? nil : ghPathOverride
-            ) {
-                Task { await refresh() }
-            }
+                ghPathOverride: ghPathOverride.isEmpty ? nil : ghPathOverride,
+                recheck: recheck
+            )
             .frame(maxWidth: 680, alignment: .leading)
             .padding(.horizontal, 40)
             .padding(.vertical, 36)
@@ -27,18 +28,6 @@ public struct SetupCheckView: View {
         }
         .background(Theme.canvas)
         .navigationTitle("Setup")
-        .task(id: ghPathOverride) {
-            if store.report != nil {
-                // Debounce typing in Settings; the first check runs immediately.
-                try? await Task.sleep(for: .milliseconds(400))
-                guard !Task.isCancelled else { return }
-            }
-            await refresh()
-        }
-    }
-
-    private func refresh() async {
-        await store.refresh(ghPathOverride: ghPathOverride.isEmpty ? nil : ghPathOverride)
     }
 }
 
@@ -67,7 +56,6 @@ struct SetupCheckContent: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.accentStrong)
-                .keyboardShortcut("r", modifiers: .command)
                 .disabled(isChecking)
                 if isChecking {
                     ProgressView().controlSize(.small)
