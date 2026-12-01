@@ -47,6 +47,11 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Host the view, or the whole `RootView` through `NSHostingController`, in an offscreen `NSWindow` (`x: -4000`) and call `makeKeyAndOrderFront`. Spin `RunLoop.current.run(until:)` about 0.15 s between steps.
   - Send `NSEvent.keyEvent(…)` keyDown and keyUp through `window.sendEvent`. Use keyCode 125/126 with `NSDownArrowFunctionKey`/`NSUpArrowFunctionKey` and `[.function, .numericPad]` for the arrows, 36 `"\r"` for Return and 53 `"\u{1B}"` for Esc.
   - Verified 2026-12-02: a focused SwiftUI `TextField` passes ↑, ↓ and Esc to `.onKeyPress`, Return reaches `.onSubmit`, and `@FocusState` set in `onAppear` makes the field editor first responder even inside `NavigationSplitView`.
+  - Clicks: the test process is never the active app, so a synthetic `leftMouseDown`/`Up` does nothing (a first click on an inactive window) unless the hosting view overrides `acceptsFirstMouse` to return true (`FirstMouseHostingView` in `GlobalHotKeyTests`).
+  - `NSEvent.addLocalMonitorForEvents` only sees events sent with `NSApp.sendEvent`, not `window.sendEvent`.
+  - Accessibility elements aren't built in-process (`NSHostingView` reports a bare AXGroup), so `accessibilityPerformPress` can't stand in for a click.
+  - Carbon hot keys: send the event macOS would send (`CreateEvent` with `kEventClassKeyboard`/`kEventHotKeyPressed`, `SetEventParameter` with a `typeEventHotKeyID`, then `SendEventToEventTarget` to `GetApplicationEventTarget()`). Registering the same combination twice in one process returns `eventHotKeyExistsErr`.
+  - Pressing keys in the real app isn't possible on this machine: `CGPreflightPostEventAccess()` and `AXIsProcessTrusted()` are false, so `CGEvent.post` is dropped.
 - **Test defaults:** `removePersistentDomain(forName:)` empties a suite but leaves its plist in `~/Library/Preferences`. Name each suite after its test (no UUIDs), and empty it first, so the number of files stays fixed.
 
 ## Common errors

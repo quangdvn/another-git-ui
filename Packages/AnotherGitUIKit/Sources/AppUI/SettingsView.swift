@@ -5,16 +5,29 @@ import SwiftUI
 
 public struct SettingsView: View {
     private let model: AppModel
+    private let hotKey: HotKeyController
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
     @AppStorage(SettingsKey.notifyReviewRequests) private var notifyReviewRequests = false
     @State private var notificationsDenied = false
 
-    public init(model: AppModel) {
+    public init(model: AppModel, hotKey: HotKeyController) {
         self.model = model
+        self.hotKey = hotKey
     }
 
     public var body: some View {
         Form {
+            Section {
+                LabeledContent("Show or hide Another Git UI") {
+                    HotKeyRecorder(controller: hotKey)
+                }
+            } header: {
+                Text("Keyboard")
+            } footer: {
+                Text(hotKey.registrationError ?? "Works from any app: it brings the window forward, or hides the app when it's in front.")
+                    .font(.caption)
+                    .foregroundStyle(hotKey.registrationError == nil ? Theme.textSecondary : Theme.warning)
+            }
             Section {
                 Toggle("Notify me about new review requests", isOn: $notifyReviewRequests)
             } header: {

@@ -8,6 +8,7 @@ import SwiftUI
 @main
 struct AnotherGitUIApp: App {
     @State private var model: AppModel
+    @State private var hotKey = HotKeyController()
 
     init() {
         // Composition root: the only place real implementations are built.
@@ -34,13 +35,13 @@ struct AnotherGitUIApp: App {
         }
 
         Settings {
-            SettingsView(model: model)
+            SettingsView(model: model, hotKey: hotKey)
         }
 
         MenuBarExtra {
             MenuBarContent(model: model)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(model: model, hotKey: hotKey)
         }
     }
 }

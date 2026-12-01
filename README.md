@@ -39,6 +39,13 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
 - The app only reads repositories with `/usr/bin/git` (`git -C <folder> …`), and saves only their paths. It never takes `index.lock`, runs your fsmonitor hook, or writes to a repository unless you ask it to.
 - Large histories load a page at a time. A repository with a commit-graph shows its first page much faster. For git/git, the first page takes about 80 ms with a commit-graph and about 0.8 s without one.
 
+## Keyboard
+
+- **⌘K** (View ▸ Go to…) opens a palette that finds inbox pull requests, linked repositories and commands as you type. ↑ and ↓ move, Return opens, Esc closes. With nothing typed, your recent picks come first.
+- **Show or hide the app from any app:** record a shortcut in **Settings ▸ Keyboard**.
+  - It's off until you choose one, so it never takes over a shortcut you already use.
+  - It's a Carbon hot key, so macOS doesn't ask for Accessibility permission.
+
 ## Layout
 
 - `project.yml`: the XcodeGen spec for the app target.
