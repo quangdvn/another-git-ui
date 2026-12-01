@@ -103,6 +103,8 @@ struct PullRequestFilesView: View {
     @State private var items: [DiffItem] = []
     /// Syntax tokens by file path, then by `DiffLine.id`.
     @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
+    /// A file's history or blame from GitHub, shown in a sheet.
+    @State private var remote: RemoteFileRequest?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -140,6 +142,8 @@ struct PullRequestFilesView: View {
                         setViewed: { path, viewed in Task { await store.setViewed(path, viewed) } },
                         onComment: { composer = $0 },
                         syntax: syntax,
+                        onHistory: store.detail.map { detail in { request in remote = RemoteFileRequest(request, head: detail.headOid) } },
+                        offersLineHistory: false,
                         thread: { ReviewThreadView(thread: $0, store: store) },
                         composer: { target, lineText in
                             CommentComposer(target: target, lineText: lineText, store: store) { composer = nil }
@@ -158,6 +162,9 @@ struct PullRequestFilesView: View {
             }
         }
         .background(Theme.canvas)
+        .sheet(item: $remote) { request in
+            RemoteFileSheet(request: request, store: store)
+        }
         .task { await store.loadFiles() }
         .task(id: itemsKey) {
             items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [], composer: composer)
@@ -230,8 +237,10 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var onComment: ((ComposerTarget) -> Void)?
     /// Syntax tokens by file path, then by `DiffLine.id`; lines without any stay plain.
     var syntax: [String: [Int: [SyntaxToken]]] = [:]
-    /// Nil leaves out the "Show … History" items (a pull request without a local clone).
+    /// Nil leaves out the "Show … History" and "Blame" items.
     var onHistory: ((HistoryRequest) -> Void)?
+    /// GitHub has no line-range history, so a pull request's diff offers only the file items.
+    var offersLineHistory = true
     @ViewBuilder let thread: (PullRequestDetail.ReviewThread) -> ThreadContent
     @ViewBuilder let composer: (ComposerTarget, String) -> ComposerContent
 
@@ -257,18 +266,18 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.info.opacity(0.08))
-                        .modifier(HistoryMenu(items: [("Show History of These Lines", .hunk(path, hunk))], onHistory: onHistory))
+                        .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of These Lines", .hunk(path, hunk))] : [], onHistory: onHistory))
                 case .line(let path, let line):
                     UnifiedLineRow(line: line, tokens: syntax[path]?[line.id], onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
-                        .modifier(HistoryMenu(items: [("Show History of This Line", .line(path, line))], onHistory: onHistory))
+                        .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of This Line", .line(path, line))] : [], onHistory: onHistory))
                 case .split(let path, let row):
                     // Both halves take the taller half's height when a line wraps.
                     HStack(spacing: 0) {
                         SplitHalf(line: row.left, side: .old, tokens: row.left.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
-                            .modifier(HistoryMenu(items: row.left.map { [("Show History of This Line", .line(path, $0))] } ?? [], onHistory: onHistory))
+                            .modifier(HistoryMenu(items: offersLineHistory ? row.left.map { [("Show History of This Line", .line(path, $0))] } ?? [] : [], onHistory: onHistory))
                         Rectangle().fill(Theme.border).frame(width: 1)
                         SplitHalf(line: row.right, side: .new, tokens: row.right.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
-                            .modifier(HistoryMenu(items: row.right.map { [("Show History of This Line", .line(path, $0))] } ?? [], onHistory: onHistory))
+                            .modifier(HistoryMenu(items: offersLineHistory ? row.right.map { [("Show History of This Line", .line(path, $0))] } ?? [] : [], onHistory: onHistory))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case .unavailable:

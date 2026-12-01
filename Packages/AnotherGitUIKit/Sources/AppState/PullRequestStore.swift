@@ -119,6 +119,26 @@ public final class PullRequestStore {
     }
 
     /// The Actions job log for a check run. Third-party check runs have no log here.
+    /// A file's history on GitHub, from the pull request's head back (no local clone needed).
+    public func fileHistory(_ path: String, at head: String) async throws -> [RemoteCommit] {
+        let (owner, name) = ownerAndName
+        return try await client.fileHistory(owner: owner, name: name, revision: head, path: path)
+    }
+
+    /// A file's blame on GitHub at the pull request's head, with its text.
+    public func blame(_ path: String, at head: String) async throws -> RemoteBlame {
+        let (owner, name) = ownerAndName
+        let started = ContinuousClock.now
+        let blame = try await client.blame(owner: owner, name: name, revision: head, path: path)
+        log.notice("pull-request: blame ranges=\(blame.ranges.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        return blame
+    }
+
+    private var ownerAndName: (String, String) {
+        let parts = summary.repository.split(separator: "/", maxSplits: 1).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
+    }
+
     public func jobLog(for check: PullRequestDetail.Check) async throws -> String {
         guard let jobID = check.jobID else {
             throw GitHubError.http(status: 404, message: "Only GitHub Actions jobs have logs here.")

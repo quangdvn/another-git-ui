@@ -72,7 +72,13 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - Unrelated histories say there's no merge base.
      - Commit detail and compare share `Git.changes`.
      - Verified with fixture tests (refs newest first with the current one marked; ahead and behind lists and counts; the merge-base diff leaves out the base's own changes; unrelated histories) and light and dark snapshots.
-8. [ ] No local clone: use GraphQL `Commit.history(path:)` and `Commit.blame(path:)` through `repository.object(expression:)`.
+8. [x] No local clone: use GraphQL `Commit.history(path:)` and `Commit.blame(path:)` through `repository.object(expression:)`.
+   - Done 2026-12-02 (`feat/remote-history`):
+     - Introspection confirmed `Commit.history(after,before,first,last,path,author,since,until)`, `Commit.blame(path:) { ranges { startingLine endingLine age commit } }` and `Blob { text isBinary isTruncated }`.
+     - A PR diff's file header offers Show File History and Blame File, which open in a sheet from the PR's head. GitHub has no line-range history, so the line items aren't offered there.
+     - The blame query also reads the `<head>:<path>` blob and each commit's PR. It costs 1 point even for 120 ranges.
+     - The blame uses GitHub's own ages in the same `BlameLines` rows as a local blame.
+     - Verified with decoding and variable tests, a mapping test, and a live test on this repo's README at a fixed commit: history #14 and #2; blame of 5 ranges covering all 51 lines, ages 2 and 8.
 9. [ ] PR worktree (explicit user action):
    - Run `fetch origin pull/<n>/head`, then `worktree add --detach <dir> FETCH_HEAD`.
    - Offer "Reveal in Finder" and "Open in editor".
