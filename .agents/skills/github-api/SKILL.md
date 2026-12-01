@@ -12,7 +12,10 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - github.com: `https://api.github.com` and `https://api.github.com/graphql`
   - GHES: `https://<host>/api/v3` and `https://<host>/api/graphql`
   - GHE.com: `https://api.<subdomain>.ghe.com`
-- Send these headers on every request: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10` (verified; `2022-11-28` also works) and `User-Agent: AnotherGitUI/<version>`.
+- Send these headers on every request: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: AnotherGitUI/<version>`.
+  - The version comes from `GitHubHost.apiVersion`: `2026-03-10` for github.com and GHE.com (verified; `2022-11-28` also works), and `2022-11-28` for GHES.
+  - GHES docs: a server answers 400 to a version it doesn't include, and with no header it defaults to `2022-11-28`.
+- Route by host: `AccountsStore.account(forHost:)` returns the shown account when it's on that host, else the first gh account there. `AppModel.pullRequest(_:)` routes by `summary.url.host()`, so a GHES or GHE.com pull request uses that server's account even while a github.com account is shown.
 - GraphQL returns HTTP 200 even when a query fails. Check `errors[]` before reading `data`, and expect partial data alongside errors.
 
 ## Rate limits (record them from every response)

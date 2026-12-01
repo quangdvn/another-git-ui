@@ -28,6 +28,7 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
 - The app runs `gh auth status --json hosts` to list your accounts, and later `gh auth token` to read a token. Both run with your existing gh setup.
 - Tokens are kept in memory only: never written to disk, caches or logs.
 - The app never switches, adds or removes gh accounts.
+- Accounts on GitHub Enterprise Server or GHE.com work the same way: each pull request goes to its own server, with the account gh has there.
 - If the app can't find `gh` when it's launched from Finder, set the path in **Settings**.
 
 ## Local repositories

@@ -100,9 +100,12 @@ public final class AppModel {
         navigation.isPaletteShown.toggle()
     }
 
-    /// The detail store for a pull request from the selected account's inbox, kept while the app runs.
+    /// The detail store for a pull request, kept while the app runs. It uses an account on the pull request's own
+    /// host (a GHES or GHE.com one can be open while a github.com account is shown).
     public func pullRequest(_ summary: PullRequestSummary) -> PullRequestStore? {
-        guard let account = accounts.selection, let client = session(for: account)?.client else {
+        guard let host = summary.url.host() ?? accounts.selection?.host,
+              let account = accounts.account(forHost: host), let client = session(for: account)?.client
+        else {
             return nil
         }
         let key = "\(account.storageKey)#\(summary.id)"
@@ -129,8 +132,7 @@ public final class AppModel {
 
     /// A client for `host`: the selected account's when it's on that host, else the first signed-in account there.
     func client(forHost host: String) -> GitHubClient? {
-        let candidates = [accounts.selection].compactMap { $0 } + accounts.accounts.map(\.id)
-        return candidates.first { $0.host == host }.flatMap { session(for: $0)?.client }
+        accounts.account(forHost: host).flatMap { session(for: $0)?.client }
     }
 
     /// Removes the repository from the list. Its files stay as they are.

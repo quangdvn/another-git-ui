@@ -40,9 +40,9 @@ public enum WorktreeError: Error, Equatable, LocalizedError {
 }
 
 extension AppModel {
-    /// Finds a linked clone of the pull request's repository, and the remote that points at it on the selected account's host.
+    /// Finds a linked clone of the pull request's repository, and the remote that points at it on the pull request's host.
     public func checkOutPlan(for pullRequest: PullRequestSummary) async throws -> CheckOutPlan {
-        let host = accounts.selection?.host ?? "github.com"
+        let host = pullRequest.url.host() ?? accounts.selection?.host ?? "github.com"
         for repository in repositories.repositories {
             let info: RepositoryInfo
             if let known = self.repository(repository).info {

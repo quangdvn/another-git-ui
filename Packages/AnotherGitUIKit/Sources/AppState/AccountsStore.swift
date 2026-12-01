@@ -27,6 +27,14 @@ public final class AccountsStore {
         store(fallback?.id)
     }
 
+    /// The account for `host`: the shown one when it's on that host, else the first signed-in account there.
+    public func account(forHost host: String) -> AccountID? {
+        if let selection, selection.host == host {
+            return selection
+        }
+        return accounts.first { $0.id.host == host }?.id
+    }
+
     public func select(_ account: AccountID) {
         guard accounts.contains(where: { $0.id == account }) else { return }
         store(account)

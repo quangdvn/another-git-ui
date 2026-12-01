@@ -5,6 +5,9 @@ public struct GitHubHost: Sendable, Hashable {
     public let name: String
     public let restBase: URL
     public let graphQLURL: URL
+    /// `X-GitHub-Api-Version`. A GHES server answers 400 to a version it doesn't include, and every one from 3.7
+    /// on includes 2022-11-28. github.com and GHE.com take the current version.
+    public let apiVersion: String
 
     public init?(_ name: String) {
         let rest: String
@@ -12,12 +15,15 @@ public struct GitHubHost: Sendable, Hashable {
         if name == "github.com" {
             rest = "https://api.github.com"
             graphQL = "https://api.github.com/graphql"
+            apiVersion = GitHubClient.apiVersion
         } else if name.hasSuffix(".ghe.com") {
             rest = "https://api.\(name)"
             graphQL = "https://api.\(name)/graphql"
+            apiVersion = GitHubClient.apiVersion
         } else {
             rest = "https://\(name)/api/v3"
             graphQL = "https://\(name)/api/graphql"
+            apiVersion = "2022-11-28"
         }
         guard let restBase = URL(string: rest), let graphQLURL = URL(string: graphQL), restBase.host() != nil else {
             return nil

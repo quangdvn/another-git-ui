@@ -85,7 +85,7 @@ struct PullRequestDetailContent: View {
                         if detail.bodyHTML.isEmpty {
                             Text("No description provided.").foregroundStyle(Theme.textTertiary)
                         } else {
-                            HTMLView(html: detail.bodyHTML)
+                            HTMLView(html: detail.bodyHTML, baseURL: summary.url)
                         }
                     }
                 }

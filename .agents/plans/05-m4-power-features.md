@@ -77,7 +77,19 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - snapshots;
        - live runs with the real model: commit `0be8c60` (14 files, 4 parts plus combine) in 86 s; PR #24 (12 files) in 49 s; PR #21 (14 files) in 66 s; PR #8 (1 file, one request) in 6 s.
      - Clicking "Explain" in the app wasn't possible (no UI scripting). The live test drives the same `PullRequestStore.explanation`.
-6. [ ] GHES and GHE.com hosts: endpoints as in skill `github-api`; accounts still come from gh.
+6. [x] GHES and GHE.com hosts: endpoints as in skill `github-api`; accounts still come from gh.
+   - Done 2026-12-02 (`feat/ghes-hosts`):
+     - The endpoints were already right from M1 (`GitHubHost`).
+     - GHES now gets `X-GitHub-Api-Version: 2022-11-28`. Per GitHub's GHES docs, a version a server doesn't include gets a 400.
+     - `AccountsStore.account(forHost:)`.
+     - Pull request stores are routed by the PR's own host. Before, the shown account was always used, so a GHES PR would have gone to github.com with the wrong token.
+     - Deep links and App Intent IDs take `?host=` (validated DNS name; `github.com` normalized away), and a host without a gh account says to run `gh auth login -h <host>`.
+     - The check-out plan matches remotes on the PR's host. PR descriptions resolve relative links against the PR's own page.
+     - Verified with:
+       - 4 tests: a GHES PR opened while a github.com account is shown sends lookup and detail to `https://git.example.com/api/graphql` with the GHES account's token, and a GHE.com one goes to `https://api.acme.ghe.com/graphql`; host links and rejects; a host without an account;
+       - per-host endpoint and API version tests;
+       - the live API suite still green on github.com (8 tests, both accounts).
+     - Not verified live: this machine's gh has only github.com accounts.
 7. [ ] Performance and accessibility pass:
    - Instruments (Time Profiler, Allocations) on the inbox, graph and diff views.
    - VoiceOver labels.

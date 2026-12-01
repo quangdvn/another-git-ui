@@ -136,13 +136,17 @@ actor FakeTokens {
     }
 
     @Test(arguments: [
-        ("github.com", "https://api.github.com", "https://api.github.com/graphql"),
-        ("acme.ghe.com", "https://api.acme.ghe.com", "https://api.acme.ghe.com/graphql"),
-        ("git.example.com", "https://git.example.com/api/v3", "https://git.example.com/api/graphql"),
+        ("github.com", "https://api.github.com", "https://api.github.com/graphql", "2026-03-10"),
+        ("acme.ghe.com", "https://api.acme.ghe.com", "https://api.acme.ghe.com/graphql", "2026-03-10"),
+        ("git.example.com", "https://git.example.com/api/v3", "https://git.example.com/api/graphql", "2022-11-28"),
     ])
-    func hostEndpoints(name: String, rest: String, graphQL: String) throws {
+    func hostEndpoints(name: String, rest: String, graphQL: String, apiVersion: String) async throws {
         let host = try #require(GitHubHost(name))
         #expect(host.restBase.absoluteString == rest)
         #expect(host.graphQLURL.absoluteString == graphQL)
+        let transport = FakeHTTPTransport { HTTPURLResponse.reply(200, "{}", to: $0) }
+        _ = try await GitHubClient(host: host, transport: transport) { _ in "gho_TEST" }.get("/user")
+        #expect(transport.requests.first?.url?.absoluteString == rest + "/user")
+        #expect(transport.requests.first?.value(forHTTPHeaderField: "X-GitHub-Api-Version") == apiVersion)
     }
 }
