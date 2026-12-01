@@ -1,0 +1,148 @@
+import Foundation
+import Testing
+@testable import GitHubAPI
+
+/// Hands out `gho_TEST1`, then `gho_TEST2` after each refresh, and counts refreshes.
+actor FakeTokens {
+    private(set) var refreshes = 0
+
+    func next(refresh: Bool) -> String {
+        if refresh {
+            refreshes += 1
+        }
+        return "gho_TEST\(refreshes + 1)"
+    }
+}
+
+@Suite struct GitHubClientTests {
+    let host = GitHubHost("github.com")!
+
+    func client(_ transport: FakeHTTPTransport, tokens: FakeTokens = FakeTokens()) -> GitHubClient {
+        GitHubClient(host: host, transport: transport) { refresh in await tokens.next(refresh: refresh) }
+    }
+
+    @Test func sendsVersionedAuthorizedRequestsAndRecordsRateLimits() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"{"login":"octo"}"#, headers: [
+                "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4999", "x-ratelimit-used": "1",
+                "x-ratelimit-reset": "1796100000", "x-ratelimit-resource": "core",
+            ], to: request)
+        }
+        let github = client(transport)
+        let response = try await github.get("/user")
+
+        let request = try #require(transport.requests.first)
+        #expect(request.url?.absoluteString == "https://api.github.com/user")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer gho_TEST1")
+        #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
+        #expect(request.value(forHTTPHeaderField: "X-GitHub-Api-Version") == "2026-03-10")
+        #expect(response.status == 200)
+        #expect(await github.rateLimits["core"]?.remaining == 4999)
+    }
+
+    @Test func notModifiedServesTheCachedBody() async throws {
+        let transport = FakeHTTPTransport { request in
+            request.value(forHTTPHeaderField: "If-None-Match") == #""v1""#
+                ? HTTPURLResponse.reply(304, headers: ["ETag": #""v1""#, "X-Poll-Interval": "60"], to: request)
+                : HTTPURLResponse.reply(200, "[1]", headers: ["ETag": #""v1""#, "X-Poll-Interval": "60"], to: request)
+        }
+        let github = client(transport)
+        let first = try await github.get("/notifications")
+        let second = try await github.get("/notifications")
+
+        #expect(!first.isNotModified)
+        #expect(second.isNotModified)
+        #expect(second.body == Data("[1]".utf8))
+        #expect(second.pollInterval == 60)
+    }
+
+    @Test func unauthorizedReadsAFreshTokenAndRetriesOnce() async throws {
+        let transport = FakeHTTPTransport { request in
+            request.value(forHTTPHeaderField: "Authorization") == "Bearer gho_TEST2"
+                ? HTTPURLResponse.reply(200, "{}", to: request)
+                : HTTPURLResponse.reply(401, #"{"message":"Bad credentials"}"#, to: request)
+        }
+        let tokens = FakeTokens()
+        _ = try await client(transport, tokens: tokens).get("/user")
+        #expect(transport.requests.count == 2)
+        #expect(await tokens.refreshes == 1)
+    }
+
+    @Test func persistentUnauthorizedIsReported() async {
+        let transport = FakeHTTPTransport { request in HTTPURLResponse.reply(401, #"{"message":"Bad credentials"}"#, to: request) }
+        await #expect(throws: GitHubError.unauthorized) {
+            try await client(transport).get("/user")
+        }
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test(arguments: [
+        (403, ["X-GitHub-SSO": "required; url=https://github.com/orgs/acme/sso?authorization_request=abc"],
+         GitHubError.ssoRequired(URL(string: "https://github.com/orgs/acme/sso?authorization_request=abc")!)),
+        (403, ["x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1796100000"],
+         GitHubError.rateLimited(resetAt: Date(timeIntervalSince1970: 1796100000))),
+        (500, [:], GitHubError.http(status: 500, message: "Server Error")),
+    ])
+    func failuresBecomeTypedErrors(status: Int, headers: [String: String], expected: GitHubError) async {
+        let transport = FakeHTTPTransport { request in HTTPURLResponse.reply(status, #"{"message":"Server Error"}"#, headers: headers, to: request) }
+        await #expect(throws: expected) {
+            try await client(transport).get("/user")
+        }
+    }
+
+    @Test func secondaryRateLimitWaitsForRetryAfter() async {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(429, #"{"message":"You have exceeded a secondary rate limit."}"#, headers: ["Retry-After": "30"], to: request)
+        }
+        let start = Date()
+        do {
+            _ = try await client(transport).get("/user")
+            Issue.record("expected a rate-limit error")
+        } catch let GitHubError.rateLimited(resetAt) {
+            #expect((29...31).contains(resetAt.timeIntervalSince(start)))
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
+
+    @Test func graphQLReturnsDataAlongsideErrorsAndPartialSSO() async throws {
+        struct Viewer: Decodable, Sendable { var viewer: Login }
+        struct Login: Decodable, Sendable { var login: String }
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{"viewer":{"login":"octo"}},"errors":[{"type":"FORBIDDEN","message":"Resource protected by organization SAML enforcement."}]}
+            """#, headers: ["X-GitHub-SSO": "partial-results; organizations=111,222"], to: request)
+        }
+        let response = try await client(transport).graphQL("query($q: String!) { viewer { login } }", variables: ["q": "is:pr", "first": 50], as: Viewer.self)
+
+        #expect(response.data.viewer.login == "octo")
+        #expect(response.errors == [GraphQLError(message: "Resource protected by organization SAML enforcement.", type: "FORBIDDEN")])
+        #expect(response.ssoPartialOrganizations == ["111", "222"])
+        let request = try #require(transport.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.absoluteString == "https://api.github.com/graphql")
+        let body = try JSONSerialization.jsonObject(with: try #require(request.httpBody)) as? [String: Any]
+        #expect((body?["variables"] as? [String: Any])?["first"] as? Int == 50)
+    }
+
+    @Test func graphQLWithoutDataThrowsItsErrors() async {
+        struct Anything: Decodable, Sendable {}
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"{"data":null,"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository."}]}"#, to: request)
+        }
+        await #expect(throws: GitHubError.graphQL([GraphQLError(message: "Could not resolve to a Repository.", type: "NOT_FOUND")])) {
+            try await client(transport).graphQL("{ repository(owner:\"a\", name:\"b\") { id } }", as: Anything.self)
+        }
+    }
+
+    @Test(arguments: [
+        ("github.com", "https://api.github.com", "https://api.github.com/graphql"),
+        ("acme.ghe.com", "https://api.acme.ghe.com", "https://api.acme.ghe.com/graphql"),
+        ("git.example.com", "https://git.example.com/api/v3", "https://git.example.com/api/graphql"),
+    ])
+    func hostEndpoints(name: String, rest: String, graphQL: String) throws {
+        let host = try #require(GitHubHost(name))
+        #expect(host.restBase.absoluteString == rest)
+        #expect(host.graphQLURL.absoluteString == graphQL)
+    }
+}

@@ -15,4 +15,16 @@ struct GHAuthLiveTests {
         #expect(report.problem == nil)
         #expect(!report.accounts.isEmpty)
     }
+
+    @Test func readsATokenForEveryAccount() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let provider = TokenProvider(cli: cli)
+        for account in try await cli.accounts() {
+            let token = try await provider.token(for: account.id)
+            print("live: \(account.id) token=\(token.prefix(4))… length=\(token.count)")
+            #expect(token.count > 20)
+        }
+    }
 }

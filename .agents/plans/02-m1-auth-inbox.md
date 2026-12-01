@@ -1,20 +1,20 @@
 # M1: accounts, review inbox, notifications
 
 Goal: open the app and, within ~1 s, see what needs attention for each account. Add a menu-bar count and notifications for new review requests.
-Branch: `m1-auth-inbox`. Skills: `gh-auth`, `github-api`, `swift-app-conventions`.
+Branches (one PR each, per the owner's "branch and PR for each feature"): `feat/github-client` (steps 1–2), `feat/inbox` (steps 3–7), `feat/notifications` (step 8). Skills: `gh-auth`, `github-api`, `swift-app-conventions`.
 
 ## Steps
 
-1. [ ] `GHAuth.TokenProvider` actor:
+1. [x] `GHAuth.TokenProvider` actor:
    - `token(for: AccountID)` and `invalidate(_:)`
    - Child-process environment as described in the skill
    - Config-dir watcher exposed as a debounced `AsyncStream<Void>`
    → verify: fixture tests pass. The opt-in live test gets a token for both accounts and prints only the prefix and length
-2. [ ] `GitHubAPI` core:
+2. [x] `GitHubAPI` core:
    - `HTTPTransport` plus a URLSession implementation configured per the skill
    - `GitHubClient.rest(_:)` with an ETag store (a 304 returns the cached body) and `graphQL(_:variables:)` with `errors[]` handling
    - `RateLimitState`
-   - Typed errors: `unauthorized`, `ssoRequired(url)`, `ssoPartial(orgIDs)`, `rateLimited(resetAt)`, `http(status, message)`, `graphQL([GraphQLError])`
+   - Typed errors: `unauthorized`, `ssoRequired(url)`, `rateLimited(resetAt)`, `http(status, message)`, `graphQL([GraphQLError])`, `decoding`. Partial SSO results aren't an error (the data still arrives): responses carry `ssoPartialOrganizations`, and GraphQL responses also carry `errors` next to `data`
    - On 401: `TokenProvider.invalidate`, then one retry
    → verify: fixture tests for 200, 304, 401, 403 with SSO, 429, and GraphQL errors
 3. [ ] Inbox query: one GraphQL document with aliased sections `reviewRequested`, `authored`, `assigned` and `mentioned` (qualifiers in skill `github-api`), `first: 50` each.
