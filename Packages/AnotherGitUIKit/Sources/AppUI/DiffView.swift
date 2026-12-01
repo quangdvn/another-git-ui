@@ -210,6 +210,13 @@ func highlightDiff(_ files: [PullRequestFile], publish: ([String: [Int: [SyntaxT
     }
 }
 
+/// A history to open from a diff's context menu.
+enum HistoryRequest {
+    case file(String)
+    case hunk(String, DiffHunk)
+    case line(String, DiffLine)
+}
+
 struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     let items: [DiffItem]
     let layout: DiffLayout
@@ -222,6 +229,8 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var onComment: ((ComposerTarget) -> Void)?
     /// Syntax tokens by file path, then by `DiffLine.id`; lines without any stay plain.
     var syntax: [String: [Int: [SyntaxToken]]] = [:]
+    /// Nil leaves out the "Show … History" items (a pull request without a local clone).
+    var onHistory: ((HistoryRequest) -> Void)?
     @ViewBuilder let thread: (PullRequestDetail.ReviewThread) -> ThreadContent
     @ViewBuilder let composer: (ComposerTarget, String) -> ComposerContent
 
@@ -233,11 +242,12 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                     FileHeaderRow(file: file, isCollapsed: isCollapsed, isViewed: viewed(file.path), setViewed: { setViewed(file.path, $0) }) {
                         toggle(file.path)
                     }
+                    .modifier(HistoryMenu(title: "Show File History", request: .file(file.path), onHistory: onHistory))
                 case .thread(_, let reviewThread):
                     thread(reviewThread)
                 case .composer(let target, let lineText):
                     composer(target, lineText)
-                case .hunk(_, let hunk):
+                case .hunk(let path, let hunk):
                     Text(hunk.header)
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.info)
@@ -246,14 +256,18 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.info.opacity(0.08))
+                        .modifier(HistoryMenu(title: "Show History of These Lines", request: .hunk(path, hunk), onHistory: onHistory))
                 case .line(let path, let line):
                     UnifiedLineRow(line: line, tokens: syntax[path]?[line.id], onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
+                        .modifier(HistoryMenu(title: "Show History of This Line", request: .line(path, line), onHistory: onHistory))
                 case .split(let path, let row):
                     // Both halves take the taller half's height when a line wraps.
                     HStack(spacing: 0) {
                         SplitHalf(line: row.left, side: .old, tokens: row.left.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
+                            .modifier(HistoryMenu(title: "Show History of This Line", request: row.left.map { .line(path, $0) }, onHistory: onHistory))
                         Rectangle().fill(Theme.border).frame(width: 1)
                         SplitHalf(line: row.right, side: .new, tokens: row.right.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
+                            .modifier(HistoryMenu(title: "Show History of This Line", request: row.right.map { .line(path, $0) }, onHistory: onHistory))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case .unavailable:
@@ -276,6 +290,23 @@ extension DiffRows {
     func commentAction(_ target: ComposerTarget?) -> (() -> Void)? {
         guard let onComment, let target else { return nil }
         return { onComment(target) }
+    }
+}
+
+/// A context menu item that opens a history, when there's somewhere to show one.
+struct HistoryMenu: ViewModifier {
+    let title: String
+    let request: HistoryRequest?
+    let onHistory: ((HistoryRequest) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let request, let onHistory {
+            content.contextMenu {
+                Button(title) { onHistory(request) }
+            }
+        } else {
+            content
+        }
     }
 }
 

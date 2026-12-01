@@ -10,15 +10,22 @@ import SwiftUI
 struct CommitDetailView: View {
     @State private var store: CommitStore
     let gitHub: GitHubRepository?
+    /// Shows only this file (from a file's history) until "Show all files".
+    let focus: String?
+    /// Opens a file's or some lines' history from the diff's context menus.
+    let onHistory: ((HistoryScope) -> Void)?
     @AppStorage("diffLayout") private var layout: DiffLayout = .unified
     @State private var toggled: Set<String> = []
     @State private var items: [DiffItem] = []
     @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
+    @State private var showsAllFiles = false
     @Environment(\.openURL) private var openURL
 
-    init(store: CommitStore, gitHub: GitHubRepository?) {
+    init(store: CommitStore, gitHub: GitHubRepository?, focus: String? = nil, onHistory: ((HistoryScope) -> Void)? = nil) {
         _store = State(initialValue: store)
         self.gitHub = gitHub
+        self.focus = focus
+        self.onHistory = onHistory
     }
 
     var body: some View {
@@ -31,6 +38,12 @@ struct CommitDetailView: View {
                         .padding(.horizontal, 20)
                 } else if let detail = store.detail {
                     ChangesBar(files: files, layout: $layout)
+                    if isFocused, detail.files.count > files.count {
+                        Button("Show all \(detail.files.count) files") { showsAllFiles = true }
+                            .buttonStyle(.link)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 8)
+                    }
                     Rectangle().fill(Theme.border).frame(height: 1)
                     if detail.isPatchTooLarge {
                         Text("This commit's diff is too large to show, so its files are listed without their changes.")
@@ -44,7 +57,8 @@ struct CommitDetailView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .padding(20)
                     }
-                    DiffRows(items: items, layout: layout, toggle: toggle, openOnGitHub: commitURL.map { url in { openURL(url) } }, syntax: syntax) { _ in
+                    DiffRows(items: items, layout: layout, toggle: toggle, openOnGitHub: commitURL.map { url in { openURL(url) } }, syntax: syntax,
+                             onHistory: onHistory.map { open in { request in scope(for: request).map(open) } }) { _ in
                         EmptyView()
                     } composer: { _, _ in
                         EmptyView()
@@ -67,12 +81,40 @@ struct CommitDetailView: View {
         }
     }
 
+    private var isFocused: Bool { focus != nil && !showsAllFiles }
+
     private var files: [PullRequestFile] {
-        (store.detail?.files ?? []).map(PullRequestFile.init(changed:))
+        let all = store.detail?.files ?? []
+        let shown = isFocused ? all.filter { $0.path == focus || $0.previousPath == focus } : all
+        return shown.map(PullRequestFile.init(changed:))
     }
 
     private var itemsKey: String {
-        "\(store.detail?.files.count ?? -1)|\(layout)|\(toggled.sorted())"
+        "\(store.detail?.files.count ?? -1)|\(layout)|\(toggled.sorted())|\(isFocused)"
+    }
+
+    /// Lines on the new side are traced from this commit; deleted lines, and hunks that only delete, from its first
+    /// parent, under the file's old path if it was renamed.
+    private func scope(for request: HistoryRequest) -> HistoryScope? {
+        let commit = store.commit
+        let parent = commit.parents.first
+        let oldPath = { (path: String) in store.detail?.files.first { $0.path == path }?.previousPath ?? path }
+        switch request {
+        case .file(let path):
+            return .file(path: path, revision: commit.id)
+        case .line(let path, let line):
+            if line.kind == .deletion {
+                guard let number = line.oldLine, let parent else { return nil }
+                return .lines(path: oldPath(path), lines: number...number, revision: parent)
+            }
+            return line.newLine.map { .lines(path: path, lines: $0...$0, revision: commit.id) }
+        case .hunk(let path, let hunk):
+            if hunk.newCount > 0 {
+                return .lines(path: path, lines: hunk.newStart...(hunk.newStart + hunk.newCount - 1), revision: commit.id)
+            }
+            guard hunk.oldCount > 0, let parent else { return nil }
+            return .lines(path: oldPath(path), lines: hunk.oldStart...(hunk.oldStart + hunk.oldCount - 1), revision: parent)
+        }
     }
 
     /// GitHub shows the commit only once it's pushed; an unpushed one gives a 404 there.
