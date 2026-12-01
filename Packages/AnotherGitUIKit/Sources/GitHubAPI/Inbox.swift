@@ -164,20 +164,41 @@ extension GitHubClient {
     }
 }
 
+extension GitHubClient {
+    /// One pull request's inbox row, for a pull request opened by link rather than from the inbox. Costs 1 point.
+    public func pullRequestSummary(repository: String, number: Int) async throws -> PullRequestSummary {
+        let parts = repository.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else {
+            throw GitHubError.decoding("expected owner/name, got \(repository)")
+        }
+        let variables: [String: GraphQLValue] = ["owner": .string(parts[0]), "name": .string(parts[1]), "number": .int(number)]
+        let response = try await graphQL(PullRequestSummaryQuery.document, variables: variables, as: PullRequestSummaryQuery.Data.self)
+        guard let summary = response.data.repository?.pullRequest?.summary else {
+            throw GitHubError.graphQL(response.errors.isEmpty ? [GraphQLError(message: "Pull request \(repository)#\(number) wasn't found.")] : response.errors)
+        }
+        return summary
+    }
+}
+
 enum InboxQuery {
+    /// What an inbox row shows, decoded by `Node`.
+    static let pullRequestFields = """
+    id number title url isDraft updatedAt
+    repository { nameWithOwner }
+    author { login avatarUrl(size: 64) }
+    reviewDecision
+    statusCheckRollup { state }
+    additions deletions
+    comments { totalCount }
+    """
+
     static let document = """
     query InboxSection($query: String!, $first: Int!) {
       search(query: $query, type: ISSUE, first: $first) {
         issueCount
         nodes {
           ... on PullRequest {
-            id number title url isDraft updatedAt
-            repository { nameWithOwner }
-            author { login avatarUrl(size: 64) }
-            reviewDecision
-            statusCheckRollup { state }
-            additions deletions
-            comments { totalCount }
+            \(pullRequestFields)
           }
         }
       }
@@ -237,5 +258,25 @@ enum InboxQuery {
                 additions: additions ?? 0, deletions: deletions ?? 0, commentCount: comments?.totalCount ?? 0
             )
         }
+    }
+}
+
+enum PullRequestSummaryQuery {
+    static let document = """
+    query PullRequestSummary($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          \(InboxQuery.pullRequestFields)
+        }
+      }
+    }
+    """
+
+    struct Data: Decodable, Sendable {
+        struct Repository: Decodable, Sendable {
+            var pullRequest: InboxQuery.Node?
+        }
+
+        var repository: Repository?
     }
 }

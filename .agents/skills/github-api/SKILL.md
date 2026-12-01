@@ -43,6 +43,7 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - Send **one query per section, concurrently**, rather than one aliased query. GitHub resolves aliased `search` fields one after another: measured 2026-12-01, the 4-search query took 3.5–4.5 s, while one search took 1.3–2 s. Each query costs 1 point.
 - Use `issueCount` for badges. Paginate with `pageInfo { endCursor hasNextPage }` (`first` ≤ 100).
 - `reviewDecision` and `statusCheckRollup` can be `null`; decode enum values leniently.
+- One PR opened by link (`pullRequestSummary`): `repository(owner:name:) { pullRequest(number:) { … } }` with the same `InboxQuery.pullRequestFields`, decoded by `InboxQuery.Node`, 1 point. A missing repository comes back as `"repository": null` with a `NOT_FOUND` error.
 
 ## Edge cases
 

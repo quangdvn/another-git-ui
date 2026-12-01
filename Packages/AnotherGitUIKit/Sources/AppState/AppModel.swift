@@ -124,7 +124,7 @@ public final class AppModel {
     }
 
     /// A client for `host`: the selected account's when it's on that host, else the first signed-in account there.
-    private func client(forHost host: String) -> GitHubClient? {
+    func client(forHost host: String) -> GitHubClient? {
         let candidates = [accounts.selection].compactMap { $0 } + accounts.accounts.map(\.id)
         return candidates.first { $0.host == host }.flatMap { session(for: $0)?.client }
     }

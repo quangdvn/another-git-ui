@@ -21,6 +21,42 @@ import Testing
         "mentions:@me": #"{"data":{"search":{"issueCount":0,"nodes":[]},"rateLimit":{"cost":1,"remaining":4991}}}"#,
     ]
 
+    @Test func aPullRequestOpenedByLinkIsLookedUpWithTheInboxFields() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{"repository":{"pullRequest":{"id":"PR_9","number":9,"title":"Fix the graph","url":"https://github.com/octo-org/app/pull/9",
+             "isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"octo-org/app"},
+             "author":{"login":"octo-one","avatarUrl":null},"reviewDecision":"APPROVED","statusCheckRollup":{"state":"FAILURE"},
+             "additions":3,"deletions":1,"comments":{"totalCount":2}}}}}
+            """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let summary = try await github.pullRequestSummary(repository: "octo-org/app", number: 9)
+
+        #expect(summary.id == "PR_9")
+        #expect(summary.title == "Fix the graph")
+        #expect(summary.reviewDecision == .approved)
+        #expect(summary.checkState == .failure)
+        #expect(summary.commentCount == 2)
+        let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
+        let variables = body?["variables"] as? [String: Any]
+        #expect(variables?["owner"] as? String == "octo-org")
+        #expect(variables?["name"] as? String == "app")
+        #expect(variables?["number"] as? Int == 9)
+        #expect((body?["query"] as? String)?.contains("statusCheckRollup { state }") == true)
+    }
+
+    @Test func aPullRequestThatIsntThereIsAnError() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'octo-org/gone'."}]}"#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+        await #expect(throws: GitHubError.self) {
+            try await github.pullRequestSummary(repository: "octo-org/gone", number: 1)
+        }
+    }
+
     @Test func fetchesEverySectionConcurrentlyAndCombinesThem() async throws {
         let transport = FakeHTTPTransport { request in
             let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]

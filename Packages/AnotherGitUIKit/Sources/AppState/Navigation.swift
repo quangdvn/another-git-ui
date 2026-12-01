@@ -7,6 +7,8 @@ public enum SidebarItem: Hashable, Sendable {
     case inbox(InboxSection)
     case repository(Repository)
     case setup
+    /// A pull request opened by link that isn't in the inbox; it has no row of its own.
+    case pullRequest(PullRequestSummary)
 }
 
 /// Where the main window is. It's part of the model, so the command palette can move it as well as the sidebar.

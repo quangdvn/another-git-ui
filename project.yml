@@ -47,6 +47,10 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.folder]
+        # another-git-ui://pr/<owner>/<repo>/<number> and another-git-ui://repo?path=<folder>
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.quangdvn.AnotherGitUI
+            CFBundleURLSchemes: [another-git-ui]
     scheme:
       testTargets:
         - package: AnotherGitUIKit/ShellTests

@@ -46,6 +46,12 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
   - It's off until you choose one, so it never takes over a shortcut you already use.
   - It's a Carbon hot key, so macOS doesn't ask for Accessibility permission.
 
+## Links
+
+- `another-git-ui://pr/<owner>/<repo>/<number>` opens a pull request. If it's in your inbox it's selected in its section; otherwise it's looked up with the account the app is showing.
+- `another-git-ui://repo?path=<folder>` opens a linked repository. For a folder that isn't linked yet, the app asks before it runs git there, because any app or web page can send a link.
+- From a terminal: `open "another-git-ui://pr/octo-org/app/42"`.
+
 ## Layout
 
 - `project.yml`: the XcodeGen spec for the app target.
