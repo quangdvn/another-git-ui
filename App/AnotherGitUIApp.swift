@@ -1,29 +1,42 @@
 import AppState
 import AppUI
 import GHAuth
+import GitHubAPI
 import Shell
 import SwiftUI
 
 @main
 struct AnotherGitUIApp: App {
-    // Composition root: the only place real implementations are built.
-    @State private var setupStore: SetupCheckStore = {
+    @State private var model: AppModel
+
+    init() {
+        // Composition root: the only place real implementations are built.
         let runner = SubprocessRunner()
-        return SetupCheckStore(setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner))
-    }()
+        let model = AppModel(
+            runner: runner,
+            setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner),
+            files: DiskFileStore(),
+            makeTransport: { URLSessionTransport() }
+        )
+        _model = State(initialValue: model)
+        // Runs for the app's lifetime, so the menu bar stays current while the window is closed.
+        Task { await model.run() }
+    }
 
     var body: some Scene {
         Window("Another Git UI", id: WindowID.main) {
-            RootView(setupStore: setupStore)
+            RootView(model: model)
         }
-        .defaultSize(width: 980, height: 680)
+        .defaultSize(width: 1040, height: 700)
 
         Settings {
-            SettingsView()
+            SettingsView(model: model)
         }
 
-        MenuBarExtra("Another Git UI", systemImage: "arrow.triangle.pull") {
-            MenuBarContent()
+        MenuBarExtra {
+            MenuBarContent(model: model)
+        } label: {
+            MenuBarLabel(model: model)
         }
     }
 }

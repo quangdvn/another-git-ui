@@ -1,0 +1,39 @@
+import Foundation
+import GHAuth
+import Observation
+
+/// The accounts the app can use, and which one is shown. Selecting one never runs `gh auth switch`.
+@MainActor
+@Observable
+public final class AccountsStore {
+    public private(set) var accounts: [GhAccount] = []
+    /// Restored at launch, before gh is checked, so the cached inbox can show immediately.
+    public private(set) var selection: AccountID?
+
+    @ObservationIgnored private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        selection = defaults.string(forKey: SettingsKey.selectedAccount).flatMap(AccountID.init(storageKey:))
+    }
+
+    /// Keeps the selection while that account still works; otherwise picks gh's active account.
+    public func update(from report: SetupReport) {
+        accounts = report.accounts.filter { $0.status == .ok }
+        if let selection, accounts.contains(where: { $0.id == selection }) {
+            return
+        }
+        let fallback = accounts.first { $0.isActive && $0.host == "github.com" } ?? accounts.first { $0.isActive } ?? accounts.first
+        store(fallback?.id)
+    }
+
+    public func select(_ account: AccountID) {
+        guard accounts.contains(where: { $0.id == account }) else { return }
+        store(account)
+    }
+
+    private func store(_ account: AccountID?) {
+        selection = account
+        defaults.set(account?.storageKey, forKey: SettingsKey.selectedAccount)
+    }
+}

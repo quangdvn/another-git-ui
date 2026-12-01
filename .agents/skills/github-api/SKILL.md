@@ -40,7 +40,9 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 
 - `is:pr is:open review-requested:@me archived:false` includes team requests. `user-review-requested:@me` returns direct requests only.
 - `is:pr is:open author:@me archived:false`, `is:open assignee:@me archived:false`, `is:open mentions:@me archived:false`.
-- Fetch all sections in ONE query using aliases. Use `issueCount` for badges. Paginate with `pageInfo { endCursor hasNextPage }` (`first` ≤ 100).
+- Send **one query per section, concurrently**, rather than one aliased query. GitHub resolves aliased `search` fields one after another: measured 2026-12-01, the 4-search query took 3.5–4.5 s, while one search took 1.3–2 s. Each query costs 1 point.
+- Use `issueCount` for badges. Paginate with `pageInfo { endCursor hasNextPage }` (`first` ≤ 100).
+- `reviewDecision` and `statusCheckRollup` can be `null`; decode enum values leniently.
 
 ## Edge cases
 

@@ -66,7 +66,7 @@ Cache       JSON snapshots in ~/Library/Application Support/AnotherGitUI/<host>/
 
 | Feature | Source | Milestone |
 |---|---|---|
-| Review inbox (review requested, mine, assigned, mentions) with CI and review state | One GraphQL query with aliased `search` fields | M1 |
+| Review inbox (review requested, mine, assigned, mentions) with CI and review state | One GraphQL `search` per section, sent concurrently (aliased searches run one after another) | M1 |
 | Notifications and menu-bar badge | REST `/notifications` + ETag + `X-Poll-Interval` | M1 |
 | PR review: files, diff, threads, suggestions, viewed state, submit | REST `/pulls/{n}/files` + GraphQL review mutations | M2 |
 | Checks and logs | `statusCheckRollup` + `/actions/jobs/{id}/logs` | M2 |

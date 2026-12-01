@@ -17,22 +17,22 @@ Branches (one PR each, per the owner's "branch and PR for each feature"): `feat/
    - Typed errors: `unauthorized`, `ssoRequired(url)`, `rateLimited(resetAt)`, `http(status, message)`, `graphQL([GraphQLError])`, `decoding`. Partial SSO results aren't an error (the data still arrives): responses carry `ssoPartialOrganizations`, and GraphQL responses also carry `errors` next to `data`
    - On 401: `TokenProvider.invalidate`, then one retry
    → verify: fixture tests for 200, 304, 401, 403 with SSO, 429, and GraphQL errors
-3. [ ] Inbox query: one GraphQL document with aliased sections `reviewRequested`, `authored`, `assigned` and `mentioned` (qualifiers in skill `github-api`), `first: 50` each.
+3. [x] Inbox query: sections `reviewRequested`, `authored`, `assigned` and `mentioned` (qualifiers in skill `github-api`, all with `is:pr`), `first: 50` each. Built as one query per section, sent concurrently: GitHub resolves aliased searches one after another (combined ~4 s, one search ~1.3–2 s, 2026-12-01). 4 points per refresh.
    - Per PR: `id number title url isDraft updatedAt repository { nameWithOwner } author { login avatarUrl } reviewDecision statusCheckRollup { state } additions deletions comments { totalCount }`
    - Plus `issueCount` per section and `rateLimit { cost remaining resetAt }`
    → verify: a live smoke test prints each section's count and the cost (expect single-digit points); decode test against a recorded fixture
-4. [ ] Cache: per-account JSON snapshots (`inbox.json`, `etags.json`) in Application Support, written atomically, never containing tokens.
+4. [x] Cache: per-account JSON snapshot `inbox.json` in Application Support, written atomically, never containing tokens (`etags.json` moved to step 8, where `/notifications` uses it).
    → verify: round-trip unit test; log timestamps show the snapshot rendered before any network call
-5. [ ] `AppState` stores:
+5. [x] `AppState` stores:
    - `AccountsStore`: accounts come from GHAuth; the selected account persists in UserDefaults; the list refreshes on config changes.
    - `InboxStore`: snapshot first, then refresh; state per section; errors become banners (SSO authorize, partial results, rate limited, sign in again).
    → verify: store tests with fakes covering snapshot-then-refresh, the 401 path and the SSO banner
-6. [ ] UI:
+6. [x] UI:
    - Sidebar sections with counts.
    - PR rows: repo, number, title, author avatar, CI dot, review decision, relative update time, draft badge.
    - Toolbar account picker, ⌘R to refresh, open PR in the browser (the native view comes in M2), empty and error states.
    → verify: snapshot PNGs (populated, empty, error) and a real run
-7. [ ] `MenuBarExtra`: review-requested count, the top 5 PRs, and "Open Another Git UI".
+7. [x] `MenuBarExtra`: review-requested count, the top 5 PRs, and "Open Another Git UI".
    → verify: in a real run, the count equals `reviewRequested.issueCount`
 8. [ ] Notifications: a `NotificationsPoller` actor.
    - Polls `GET /notifications` with an ETag, every `max(60 s, X-Poll-Interval)`.
@@ -42,6 +42,14 @@ Branches (one PR each, per the owner's "branch and PR for each feature"): `feat/
 9. [ ] Open the PR as quangdvn.
 
 ## Done when
+
+Measured 2026-12-01 (`feat/inbox`):
+- The cached inbox is in the first frame: the log shows `inbox: snapshot shown` ~0.9 s before `window: appeared`.
+- A refresh takes 1.9–2.6 s, cold or warm, which is longer than the 1 s target. The cause is GitHub search latency (~1.3–2 s per search today), not the client.
+- The counts match GitHub's REST search (`/search/issues` `total_count`) for both accounts.
+- The menu-bar label shows `reviewRequested.issueCount`.
+- Switching accounts in the app leaves gh's active account unchanged.
+
 
 - The cached inbox is visible at launch (under 200 ms after the window appears), a refresh takes about 1 s, and the counts match GitHub on the web.
 - Polling only spends rate limit when something changed (304s in the logs prove it).
