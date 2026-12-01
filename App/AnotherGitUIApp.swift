@@ -16,6 +16,7 @@ struct AnotherGitUIApp: App {
             runner: runner,
             setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner),
             files: DiskFileStore(),
+            notifier: UserNotificationNotifier(),
             makeTransport: { URLSessionTransport() }
         )
         _model = State(initialValue: model)

@@ -34,11 +34,16 @@ Branches (one PR each, per the owner's "branch and PR for each feature"): `feat/
    → verify: snapshot PNGs (populated, empty, error) and a real run
 7. [x] `MenuBarExtra`: review-requested count, the top 5 PRs, and "Open Another Git UI".
    → verify: in a real run, the count equals `reviewRequested.issueCount`
-8. [ ] Notifications: a `NotificationsPoller` actor.
+8. [x] Notifications: a `NotificationsPoller` actor.
    - Polls `GET /notifications` with an ETag, every `max(60 s, X-Poll-Interval)`.
    - New threads with `reason == "review_requested"` post a local notification through `UNUserNotificationCenter`. Ask for permission when the user enables this in Settings.
    - Clicking the notification opens the PR.
    → verify: logs show steady-state 304s with an unchanged `x-ratelimit-remaining`; a fixture test covers new-thread detection
+   - Done 2026-12-01:
+     - The poll also refreshes the inbox on new review requests, so the menu-bar count stays current without a notification permission.
+     - quangdvn's log shows `notifications: 200 … remaining=5000` → `304 … remaining=5000`.
+     - The work account's remaining moved between polls because other tools share that account.
+     - `etags.json` was dropped: in-memory ETags already make every poll after the first free, and persisting them would save one request per launch.
 9. [ ] Open the PR as quangdvn.
 
 ## Done when
@@ -52,5 +57,5 @@ Measured 2026-12-01 (`feat/inbox`):
 
 
 - The cached inbox is visible at launch (under 200 ms after the window appears), a refresh takes about 1 s, and the counts match GitHub on the web.
-- Polling only spends rate limit when something changed (304s in the logs prove it).
+- Polling only spends rate limit when something changed (304s in the logs prove it). ✓
 - Switching accounts never calls `gh auth switch`, and logging in or out in a terminal updates the app without a restart.
