@@ -2,8 +2,8 @@ import Foundation
 import GitHubAPI
 import Observation
 
-/// One pull request's detail. The inbox row is enough for the header, so it shows at once;
-/// the full detail loads behind it and stays cached while the app runs.
+/// One pull request: its detail, its files, and the review actions on it.
+/// The inbox row is enough for the header, so it shows at once; the detail loads behind it.
 @MainActor
 @Observable
 public final class PullRequestStore {
@@ -15,36 +15,14 @@ public final class PullRequestStore {
     public private(set) var files: [PullRequestFile]?
     public private(set) var filesError: String?
     public private(set) var isLoadingFiles = false
+    /// Set when a reply, resolve or viewed change fails; cleared by the next success.
+    public private(set) var actionError: String?
 
-    @ObservationIgnored private let fetch: @Sendable () async throws -> PullRequestDetail
-    @ObservationIgnored private let fetchFiles: @Sendable () async throws -> [PullRequestFile]
+    @ObservationIgnored private let client: GitHubClient
 
-    public init(
-        summary: PullRequestSummary,
-        fetch: @escaping @Sendable () async throws -> PullRequestDetail,
-        fetchFiles: @escaping @Sendable () async throws -> [PullRequestFile]
-    ) {
+    public init(summary: PullRequestSummary, client: GitHubClient) {
         self.summary = summary
-        self.fetch = fetch
-        self.fetchFiles = fetchFiles
-    }
-
-    public func loadFiles() async {
-        guard !isLoadingFiles else { return }
-        isLoadingFiles = true
-        defer { isLoadingFiles = false }
-        let started = ContinuousClock.now
-        do {
-            let files = try await fetchFiles()
-            self.files = files
-            filesError = nil
-            let lines = files.reduce(0) { $0 + ($1.hunks?.reduce(0) { $0 + $1.lines.count } ?? 0) }
-            log.notice("pull-request: files=\(files.count, privacy: .public) diff-lines=\(lines, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
-        } catch is CancellationError {
-        } catch let error as URLError where error.code == .cancelled {
-        } catch {
-            filesError = error.localizedDescription
-        }
+        self.client = client
     }
 
     public func load() async {
@@ -53,13 +31,80 @@ public final class PullRequestStore {
         defer { isLoading = false }
         let started = ContinuousClock.now
         do {
-            detail = try await fetch()
+            detail = try await client.pullRequest(repository: summary.repository, number: summary.number)
             errorMessage = nil
             log.notice("pull-request: loaded files=\(self.detail?.fileCount ?? 0, privacy: .public) threads=\(self.detail?.threadCount ?? 0, privacy: .public) checks=\(self.detail?.checks.count ?? 0, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
-        } catch is CancellationError {
-        } catch let error as URLError where error.code == .cancelled {
+        } catch where Self.isCancellation(error) {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    public func loadFiles() async {
+        guard !isLoadingFiles else { return }
+        isLoadingFiles = true
+        defer { isLoadingFiles = false }
+        let started = ContinuousClock.now
+        do {
+            let files = try await client.pullRequestFiles(repository: summary.repository, number: summary.number)
+            self.files = files
+            filesError = nil
+            let lines = files.reduce(0) { $0 + ($1.hunks?.reduce(0) { $0 + $1.lines.count } ?? 0) }
+            log.notice("pull-request: files=\(files.count, privacy: .public) diff-lines=\(lines, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        } catch where Self.isCancellation(error) {
+        } catch {
+            filesError = error.localizedDescription
+        }
+    }
+
+    /// Returns true when the reply was posted (or added to the pending review).
+    @discardableResult
+    public func reply(to threadID: String, body: String) async -> Bool {
+        await perform("reply") {
+            try await client.replyToThread(threadID, body: body, pendingReviewID: detail?.pendingReviewID)
+        }
+    }
+
+    public func setResolved(_ threadID: String, _ resolved: Bool) async {
+        await perform(resolved ? "resolve" : "unresolve") {
+            try await client.setThreadResolved(threadID, resolved)
+        }
+    }
+
+    /// Updates the checkmark at once and puts it back if GitHub refuses.
+    public func setViewed(_ path: String, _ viewed: Bool) async {
+        guard let pullRequestID = detail?.id, let index = detail?.files.firstIndex(where: { $0.path == path }) else { return }
+        detail?.files[index].isViewed = viewed
+        do {
+            try await client.setFileViewed(pullRequestID: pullRequestID, path: path, viewed)
+            actionError = nil
+        } catch {
+            detail?.files[index].isViewed = !viewed
+            actionError = error.localizedDescription
+        }
+    }
+
+    public func isViewed(_ path: String) -> Bool? {
+        detail?.files.first { $0.path == path }?.isViewed
+    }
+
+    /// Runs a mutation, then reloads the detail so threads show GitHub's state.
+    @discardableResult
+    private func perform(_ name: String, _ mutation: () async throws -> Void) async -> Bool {
+        do {
+            try await mutation()
+            actionError = nil
+            log.notice("pull-request: \(name, privacy: .public) done")
+            await load()
+            return true
+        } catch {
+            actionError = error.localizedDescription
+            log.error("pull-request: \(name, privacy: .public) failed: \(String(describing: error), privacy: .private)")
+            return false
+        }
+    }
+
+    private static func isCancellation(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 }

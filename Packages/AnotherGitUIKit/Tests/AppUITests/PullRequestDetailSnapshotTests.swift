@@ -26,11 +26,11 @@ import Testing
             ],
             fileCount: 3,
             threads: [
-                .init(id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 42, startLine: nil, isResolved: false, isOutdated: false,
+                .init(id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 42, startLine: nil, side: "RIGHT", isResolved: false, isOutdated: false,
                       viewerCanResolve: true, viewerCanReply: true,
                       comments: [.init(id: "C_1", author: "octo-three", authorAvatarURL: nil, body: "Could the first parent keep its lane here?", bodyHTML: "", createdAt: Date()),
                                  .init(id: "C_2", author: "octo-one", authorAvatarURL: nil, body: "Done.", bodyHTML: "", createdAt: Date())]),
-                .init(id: "T_2", path: "Sources/Old/LegacyGraph.swift", line: nil, startLine: nil, isResolved: true, isOutdated: true,
+                .init(id: "T_2", path: "Sources/Old/LegacyGraph.swift", line: nil, startLine: nil, side: "LEFT", isResolved: true, isOutdated: true,
                       viewerCanResolve: true, viewerCanReply: true,
                       comments: [.init(id: "C_3", author: "octo-two", authorAvatarURL: nil, body: "Remove this file?", bodyHTML: "", createdAt: Date())]),
             ],
@@ -40,7 +40,9 @@ import Testing
                 .init(id: "0", name: "build", outcome: .success, url: URL(string: "https://example.com"), jobID: 1),
                 .init(id: "1", name: "test (macos-26)", outcome: .failure, url: URL(string: "https://example.com"), jobID: 2),
                 .init(id: "2", name: "lint", outcome: .pending, url: nil, jobID: 3),
-            ]
+            ],
+            pendingReviewID: nil,
+            pendingCommentCount: 0
         )
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let view = PullRequestDetailContent(summary: summary, detail: detail, errorMessage: nil, isLoading: false, showsDescription: false)

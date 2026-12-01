@@ -15,6 +15,7 @@ enum DiffItem: Identifiable {
     case line(file: String, DiffLine)
     case split(file: String, SplitRow)
     case unavailable(PullRequestFile)
+    case thread(file: String, PullRequestDetail.ReviewThread)
 
     var id: String {
         switch self {
@@ -23,32 +24,61 @@ enum DiffItem: Identifiable {
         case .line(let path, let line): "l:\(path):\(line.id)"
         case .split(let path, let row): "s:\(path):\(row.id)"
         case .unavailable(let file): "u:\(file.path)"
+        case .thread(_, let thread): "t:\(thread.id)"
         }
     }
 
     /// Files longer than this start collapsed, so huge generated files don't swamp the list.
     static let collapseThreshold = 400
 
-    static func make(_ files: [PullRequestFile], layout: DiffLayout, toggled: Set<String>) -> [DiffItem] {
+    /// Threads go right after the line they're on (`LEFT` threads by old line number, `RIGHT` by new);
+    /// threads whose line isn't in the diff, such as outdated ones, go at the end of their file.
+    static func make(
+        _ files: [PullRequestFile],
+        layout: DiffLayout,
+        toggled: Set<String>,
+        threads: [PullRequestDetail.ReviewThread] = []
+    ) -> [DiffItem] {
+        let threadsByFile = Dictionary(grouping: threads, by: \.path)
         var items: [DiffItem] = []
         for file in files {
             let lineCount = file.hunks?.reduce(0) { $0 + $1.lines.count } ?? 0
             let collapsed = (lineCount > collapseThreshold) != toggled.contains(file.path)
             items.append(.file(file, isCollapsed: collapsed))
             guard !collapsed else { continue }
-            guard let hunks = file.hunks else {
-                items.append(.unavailable(file))
-                continue
-            }
-            for hunk in hunks {
-                items.append(.hunk(file: file.path, hunk))
-                switch layout {
-                case .unified:
-                    items += hunk.lines.map { .line(file: file.path, $0) }
-                case .split:
-                    items += UnifiedDiff.splitRows(hunk).map { .split(file: file.path, $0) }
+            let fileThreads = threadsByFile[file.path] ?? []
+            var placed: Set<String> = []
+            func threads(on line: DiffLine?) -> [DiffItem] {
+                guard let line else { return [] }
+                let matches = fileThreads.filter { thread in
+                    guard !placed.contains(thread.id), let number = thread.line else { return false }
+                    return thread.side == "LEFT"
+                        ? line.kind != .addition && line.oldLine == number
+                        : line.kind != .deletion && line.newLine == number
                 }
+                placed.formUnion(matches.map(\.id))
+                return matches.map { .thread(file: file.path, $0) }
             }
+            if let hunks = file.hunks {
+                for hunk in hunks {
+                    items.append(.hunk(file: file.path, hunk))
+                    switch layout {
+                    case .unified:
+                        for line in hunk.lines {
+                            items.append(.line(file: file.path, line))
+                            items += threads(on: line)
+                        }
+                    case .split:
+                        for row in UnifiedDiff.splitRows(hunk) {
+                            items.append(.split(file: file.path, row))
+                            items += threads(on: row.left) + threads(on: row.right)
+                        }
+                    }
+                }
+            } else {
+                items.append(.unavailable(file))
+            }
+            items += fileThreads.filter { !placed.contains($0.id) }.map { .thread(file: file.path, $0) }
         }
         return items
     }
@@ -87,16 +117,38 @@ struct PullRequestFilesView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    DiffRows(items: items, layout: layout, toggle: toggle) { openURL(store.summary.url.appending(path: "files")) }
-                        .padding(.bottom, 24)
+                    DiffRows(
+                        items: items,
+                        layout: layout,
+                        toggle: toggle,
+                        openOnGitHub: { openURL(store.summary.url.appending(path: "files")) },
+                        viewed: { store.isViewed($0) },
+                        setViewed: { path, viewed in Task { await store.setViewed(path, viewed) } },
+                        thread: { ReviewThreadView(thread: $0, store: store) }
+                    )
+                    .padding(.bottom, 24)
+                }
+                if let error = store.actionError {
+                    Text(error)
+                        .font(.callout)
+                        .foregroundStyle(Theme.danger)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.danger.opacity(0.10))
                 }
             }
         }
         .background(Theme.canvas)
         .task { await store.loadFiles() }
-        .task(id: "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())") {
-            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled)
+        .task(id: itemsKey) {
+            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [])
         }
+    }
+
+    /// Rebuild the rows when the files, layout, collapsed files or threads change.
+    private var itemsKey: String {
+        let threads = (store.detail?.threads ?? []).map { "\($0.id)\($0.isResolved)\($0.comments.count)" }.joined()
+        return "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)"
     }
 
     private func toggle(_ path: String) {
@@ -108,18 +160,25 @@ struct PullRequestFilesView: View {
     }
 }
 
-struct DiffRows: View {
+struct DiffRows<ThreadContent: View>: View {
     let items: [DiffItem]
     let layout: DiffLayout
     let toggle: (String) -> Void
     let openOnGitHub: () -> Void
+    var viewed: (String) -> Bool? = { _ in nil }
+    var setViewed: (String, Bool) -> Void = { _, _ in }
+    @ViewBuilder let thread: (PullRequestDetail.ReviewThread) -> ThreadContent
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in
                 switch item {
                 case .file(let file, let isCollapsed):
-                    FileHeaderRow(file: file, isCollapsed: isCollapsed) { toggle(file.path) }
+                    FileHeaderRow(file: file, isCollapsed: isCollapsed, isViewed: viewed(file.path), setViewed: { setViewed(file.path, $0) }) {
+                        toggle(file.path)
+                    }
+                case .thread(_, let reviewThread):
+                    thread(reviewThread)
                 case .hunk(_, let hunk):
                     Text(hunk.header)
                         .font(.caption.monospaced())
@@ -156,6 +215,9 @@ struct DiffRows: View {
 struct FileHeaderRow: View {
     let file: PullRequestFile
     let isCollapsed: Bool
+    /// Nil when GitHub didn't report it (files past the first 100); the checkbox is hidden then.
+    let isViewed: Bool?
+    let setViewed: (Bool) -> Void
     let toggle: () -> Void
 
     var body: some View {
@@ -184,6 +246,15 @@ struct FileHeaderRow: View {
                     Text("−\(file.deletions)").foregroundStyle(Theme.danger)
                 }
                 .font(.caption.monospacedDigit())
+                if let isViewed {
+                    Button { setViewed(!isViewed) } label: {
+                        Label("Viewed", systemImage: isViewed ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(isViewed ? Theme.success : Theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .help(isViewed ? "Mark as not viewed" : "Mark as viewed")
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

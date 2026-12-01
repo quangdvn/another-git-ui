@@ -24,11 +24,24 @@ import Testing
         PullRequestFile(path: "Assets/graph.png", previousPath: nil, status: "added", additions: 0, deletions: 0, hunks: nil),
     ]
 
+    static let threads = [
+        PullRequestDetail.ReviewThread(
+            id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 15, startLine: nil, side: "RIGHT",
+            isResolved: false, isOutdated: false, viewerCanResolve: true, viewerCanReply: true,
+            comments: [
+                .init(id: "C_1", author: "octo-three", authorAvatarURL: nil, body: "Should **merges** keep the first parent's lane? See `lane(for:in:)`.", bodyHTML: "", createdAt: Date().addingTimeInterval(-7200)),
+                .init(id: "C_2", author: "octo-one", authorAvatarURL: nil, body: "Yes, the first parent keeps it.", bodyHTML: "", createdAt: Date().addingTimeInterval(-3600)),
+            ]
+        ),
+    ]
+
     @Test(arguments: [DiffLayout.unified, .split])
     func rendersInLightAndDark(_ layout: DiffLayout) throws {
-        let items = DiffItem.make(Self.files, layout: layout, toggled: [])
+        let items = DiffItem.make(Self.files, layout: layout, toggled: [], threads: Self.threads)
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let view = DiffRows(items: items, layout: layout, toggle: { _ in }, openOnGitHub: {})
+            let view = DiffRows(items: items, layout: layout, toggle: { _ in }, openOnGitHub: {}, viewed: { _ in true }) {
+                ReviewThreadView(thread: $0, store: nil)
+            }
                 .frame(width: 900)
                 .background(Theme.canvas)
                 .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)

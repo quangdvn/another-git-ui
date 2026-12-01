@@ -31,13 +31,18 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
      - Syntax highlighting with SwiftTreeSitter is a separate follow-up PR (`feat/syntax-highlighting`).
    - Verified so far: parser tests (CRLF, unicode, no newline at EOF, git preamble, split pairing), unified and split snapshots in light and dark, and live paging of `cli/cli#15178` (4 files, 440 lines, 2 per page).
    - Not done yet: the Instruments scroll check on a 1,000+ line file.
-4. [ ] Threads appear inline at their lines; outdated threads go in a separate list. Support reply, resolve and unresolve.
+4. [x] Threads appear inline at their lines; outdated threads go in a separate list. Support reply, resolve and unresolve.
 5. [ ] Pending review:
    - Flow: `addPullRequestReview` (pending) → `addPullRequestReviewThread` (single- or multi-line via `startLine`/`line`, and side) → `submitPullRequestReview` with `COMMENT`, `APPROVE` or `REQUEST_CHANGES`.
    - Suggestions: a fenced `suggestion` block built from the selected range.
    - Discarding the pending review.
    → verify: on a throwaway PR in `quangdvn/another-git-ui`, add comments, reply, resolve and submit `COMMENT`, then check on github.com. Test approval only on someone else's PR (GitHub doesn't allow approving your own)
-6. [ ] `markFileAsViewed` and its un-mark counterpart (confirm the un-mark mutation's name by introspection).
+6. [x] `markFileAsViewed` and its un-mark counterpart (confirm the un-mark mutation's name by introspection).
+   - Done 2026-12-01 (`feat/review-threads`):
+     - Introspection confirmed `unmarkFileAsViewed`.
+     - Threads sit inline under their line (`LEFT` threads by old line, `RIGHT` by new). Outdated threads go at the end of their file.
+     - Reply, Resolve/Unresolve and the per-file "Viewed" checkbox work; the checkbox updates optimistically and reverts on failure.
+     - The live round trip on throwaway PR #8 confirmed reply (1→2 comments), resolve→unresolve, and viewed→unviewed on GitHub.
 7. [ ] Checks tab:
    - Rollup contexts with status and conclusion.
    - Actions job log via `/actions/jobs/{job_id}/logs` (a 302 redirect; drop `Authorization` when following it).

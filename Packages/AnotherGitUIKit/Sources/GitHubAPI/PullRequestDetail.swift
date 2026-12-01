@@ -41,6 +41,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         /// Nil when the thread is outdated and its line no longer exists.
         public var line: Int?
         public var startLine: Int?
+        /// `LEFT` (the old file) or `RIGHT` (the new file).
+        public var side: String
         public var isResolved: Bool
         public var isOutdated: Bool
         public var viewerCanResolve: Bool
@@ -96,6 +98,9 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var threadCount: Int
     public var checkState: PullRequestSummary.CheckState?
     public var checks: [Check]
+    /// The viewer's own unsubmitted review, which collects new comments until it's submitted.
+    public var pendingReviewID: String?
+    public var pendingCommentCount: Int
 }
 
 extension GitHubClient {
@@ -131,10 +136,11 @@ enum PullRequestQuery {
           reviewThreads(first: 100) {
             totalCount
             nodes {
-              id isResolved isOutdated path line startLine viewerCanResolve viewerCanReply
+              id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanReply
               comments(first: 50) { nodes { id author { login avatarUrl(size: 48) } body bodyHTML createdAt } }
             }
           }
+          reviews(states: PENDING, first: 1) { nodes { id comments { totalCount } } }
           statusCheckRollup {
             state
             contexts(first: 100) {
@@ -182,6 +188,7 @@ enum PullRequestQuery {
             var path: String
             var line: Int?
             var startLine: Int?
+            var diffSide: String?
             var viewerCanResolve: Bool
             var viewerCanReply: Bool
             var comments: Nodes<Comment>
@@ -199,6 +206,11 @@ enum PullRequestQuery {
             var targetUrl: URL?
         }
         struct Rollup: Decodable, Sendable { var state: String; var contexts: Nodes<Context> }
+        struct PendingReview: Decodable, Sendable {
+            struct Count: Decodable, Sendable { var totalCount: Int }
+            var id: String
+            var comments: Count
+        }
 
         var id: String
         var number: Int
@@ -222,6 +234,7 @@ enum PullRequestQuery {
         var latestReviews: Nodes<Review>
         var files: Nodes<File>?
         var reviewThreads: Nodes<Thread>
+        var reviews: Nodes<PendingReview>?
         var statusCheckRollup: Rollup?
 
         func detail(repository: String) -> PullRequestDetail {
@@ -243,7 +256,7 @@ enum PullRequestQuery {
                 threads: reviewThreads.items.map { thread in
                     .init(
                         id: thread.id, path: thread.path, line: thread.line, startLine: thread.startLine,
-                        isResolved: thread.isResolved, isOutdated: thread.isOutdated,
+                        side: thread.diffSide ?? "RIGHT", isResolved: thread.isResolved, isOutdated: thread.isOutdated,
                         viewerCanResolve: thread.viewerCanResolve, viewerCanReply: thread.viewerCanReply,
                         comments: thread.comments.items.map {
                             .init(id: $0.id, author: $0.author?.login, authorAvatarURL: $0.author?.avatarUrl, body: $0.body, bodyHTML: $0.bodyHTML, createdAt: $0.createdAt)
@@ -254,7 +267,9 @@ enum PullRequestQuery {
                 checkState: statusCheckRollup.flatMap { PullRequestSummary.CheckState(rawValue: $0.state) },
                 checks: (statusCheckRollup?.contexts.items ?? []).enumerated().map { index, context in
                     Self.check(context, index: index)
-                }
+                },
+                pendingReviewID: reviews?.items.first?.id,
+                pendingCommentCount: reviews?.items.first?.comments.totalCount ?? 0
             )
         }
 
