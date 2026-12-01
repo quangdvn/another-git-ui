@@ -2,22 +2,45 @@ import AppState
 import GitHubAPI
 import SwiftUI
 
-/// The native pull request page (M2): header, reviewers, description, files, review threads and checks.
+/// The native pull request page (M2): an Overview tab (header, reviewers, description, files, threads,
+/// checks) and a Files tab with the full diff.
 struct PullRequestDetailView: View {
+    enum Tab {
+        case overview
+        case files
+    }
+
     let store: PullRequestStore
+    @State private var tab: Tab = .overview
 
     var body: some View {
-        ScrollView {
-            PullRequestDetailContent(
-                summary: store.summary,
-                detail: store.detail,
-                errorMessage: store.errorMessage,
-                isLoading: store.isLoading,
-                showsDescription: true
-            )
-            .padding(28)
-            .frame(maxWidth: 880, alignment: .leading)
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            Picker("View", selection: $tab) {
+                Text("Overview").tag(Tab.overview)
+                Text(store.detail.map { "Files \($0.changedFiles)" } ?? "Files").tag(Tab.files)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 240)
+            .padding(.vertical, 10)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            switch tab {
+            case .overview:
+                ScrollView {
+                    PullRequestDetailContent(
+                        summary: store.summary,
+                        detail: store.detail,
+                        errorMessage: store.errorMessage,
+                        isLoading: store.isLoading,
+                        showsDescription: true
+                    )
+                    .padding(28)
+                    .frame(maxWidth: 880, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
+            case .files:
+                PullRequestFilesView(store: store)
+            }
         }
         .background(Theme.canvas)
         .task { await store.load() }

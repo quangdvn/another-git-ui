@@ -15,17 +15,22 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
    - Done 2026-12-01:
      - The query costs 1 point. `cli/cli#15178` loads in 1.4 s (4 files, 2 threads, 25 checks).
      - The native detail pane sits beside the inbox list: header, reviewers, `bodyHTML` in a JS-disabled `WebView`, files with viewed state, thread previews, and checks.
-2. [ ] Diff data:
+2. [x] Diff data:
    - Fetch `GET /pulls/{n}/files?per_page=100`, all pages (up to 3,000 files).
    - Parse unified-diff hunks into a model with old and new line numbers and side.
    - Entries without `patch` show a placeholder with "Show with local git" and "Open on GitHub".
    → verify: parser tests for additions, deletions, renames, binary files, no newline at EOF, CRLF and unicode
-3. [ ] Diff UI:
+3. [x] Diff UI:
    - File tree showing viewed state and line counts.
    - Unified/split toggle.
    - Read-only STTextView diff view with gutters.
    - SwiftTreeSitter highlighting for Swift, TS/JS, Python, Go, JSON, YAML and Markdown; everything else plain.
    → verify: snapshot PNGs; a file of 1,000+ lines scrolls smoothly (check with Instruments)
+   - Done 2026-12-01 (`feat/diff`), with two deviations:
+     - The diff is **SwiftUI rows** (one flattened `LazyVStack`), not STTextView, so that step 4 can put threads between lines. Files over 400 lines start collapsed.
+     - Syntax highlighting with SwiftTreeSitter is a separate follow-up PR (`feat/syntax-highlighting`).
+   - Verified so far: parser tests (CRLF, unicode, no newline at EOF, git preamble, split pairing), unified and split snapshots in light and dark, and live paging of `cli/cli#15178` (4 files, 440 lines, 2 per page).
+   - Not done yet: the Instruments scroll check on a 1,000+ line file.
 4. [ ] Threads appear inline at their lines; outdated threads go in a separate list. Support reply, resolve and unresolve.
 5. [ ] Pending review:
    - Flow: `addPullRequestReview` (pending) → `addPullRequestReviewThread` (single- or multi-line via `startLine`/`line`, and side) → `submitPullRequestReview` with `COMMENT`, `APPROVE` or `REQUEST_CHANGES`.

@@ -56,6 +56,22 @@ struct GitHubAPILiveTests {
         #expect(!detail.checks.isEmpty)
     }
 
+    @Test func filesOfAPublicPullRequestAcrossPages() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let files = try await github.pullRequestFiles(repository: "cli/cli", number: 15178, perPage: 2)
+        let lines = files.reduce(0) { $0 + ($1.hunks?.reduce(0) { $0 + $1.lines.count } ?? 0) }
+        print("live: cli/cli#15178 files=\(files.count) withPatch=\(files.filter { $0.hunks != nil }.count) diffLines=\(lines)")
+        #expect(files.count == 4)
+        #expect(lines > 0)
+    }
+
     @Test func inboxCountsAndCost() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())

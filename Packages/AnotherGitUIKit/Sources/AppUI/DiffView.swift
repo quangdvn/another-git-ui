@@ -1,0 +1,321 @@
+import AppState
+import Diff
+import GitHubAPI
+import SwiftUI
+
+enum DiffLayout: String, CaseIterable {
+    case unified
+    case split
+}
+
+/// One row of the flattened diff, so a single lazy stack virtualizes the whole pull request.
+enum DiffItem: Identifiable {
+    case file(PullRequestFile, isCollapsed: Bool)
+    case hunk(file: String, DiffHunk)
+    case line(file: String, DiffLine)
+    case split(file: String, SplitRow)
+    case unavailable(PullRequestFile)
+
+    var id: String {
+        switch self {
+        case .file(let file, _): "f:\(file.path)"
+        case .hunk(let path, let hunk): "h:\(path):\(hunk.id)"
+        case .line(let path, let line): "l:\(path):\(line.id)"
+        case .split(let path, let row): "s:\(path):\(row.id)"
+        case .unavailable(let file): "u:\(file.path)"
+        }
+    }
+
+    /// Files longer than this start collapsed, so huge generated files don't swamp the list.
+    static let collapseThreshold = 400
+
+    static func make(_ files: [PullRequestFile], layout: DiffLayout, toggled: Set<String>) -> [DiffItem] {
+        var items: [DiffItem] = []
+        for file in files {
+            let lineCount = file.hunks?.reduce(0) { $0 + $1.lines.count } ?? 0
+            let collapsed = (lineCount > collapseThreshold) != toggled.contains(file.path)
+            items.append(.file(file, isCollapsed: collapsed))
+            guard !collapsed else { continue }
+            guard let hunks = file.hunks else {
+                items.append(.unavailable(file))
+                continue
+            }
+            for hunk in hunks {
+                items.append(.hunk(file: file.path, hunk))
+                switch layout {
+                case .unified:
+                    items += hunk.lines.map { .line(file: file.path, $0) }
+                case .split:
+                    items += UnifiedDiff.splitRows(hunk).map { .split(file: file.path, $0) }
+                }
+            }
+        }
+        return items
+    }
+}
+
+/// The Files tab: every changed file's diff, unified or side by side.
+struct PullRequestFilesView: View {
+    let store: PullRequestStore
+    @AppStorage("diffLayout") private var layout: DiffLayout = .unified
+    @State private var toggled: Set<String> = []
+    @State private var items: [DiffItem] = []
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if let files = store.files {
+                    Text(files.count == 1 ? "1 file" : "\(files.count) files")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+                Picker("Layout", selection: $layout) {
+                    Text("Unified").tag(DiffLayout.unified)
+                    Text("Split").tag(DiffLayout.split)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 160)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            if let error = store.filesError {
+                ProblemNote(message: error, command: nil).padding(20)
+            } else if store.files == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    DiffRows(items: items, layout: layout, toggle: toggle) { openURL(store.summary.url.appending(path: "files")) }
+                        .padding(.bottom, 24)
+                }
+            }
+        }
+        .background(Theme.canvas)
+        .task { await store.loadFiles() }
+        .task(id: "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())") {
+            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled)
+        }
+    }
+
+    private func toggle(_ path: String) {
+        if toggled.contains(path) {
+            toggled.remove(path)
+        } else {
+            toggled.insert(path)
+        }
+    }
+}
+
+struct DiffRows: View {
+    let items: [DiffItem]
+    let layout: DiffLayout
+    let toggle: (String) -> Void
+    let openOnGitHub: () -> Void
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(items) { item in
+                switch item {
+                case .file(let file, let isCollapsed):
+                    FileHeaderRow(file: file, isCollapsed: isCollapsed) { toggle(file.path) }
+                case .hunk(_, let hunk):
+                    Text(hunk.header)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(Theme.info)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.info.opacity(0.08))
+                case .line(_, let line):
+                    UnifiedLineRow(line: line)
+                case .split(_, let row):
+                    // Both halves take the taller half's height when a line wraps.
+                    HStack(spacing: 0) {
+                        SplitHalf(line: row.left, side: .old)
+                        Rectangle().fill(Theme.border).frame(width: 1)
+                        SplitHalf(line: row.right, side: .new)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                case .unavailable:
+                    HStack(spacing: 10) {
+                        Text("Binary file, or a diff too large for GitHub to include.")
+                            .foregroundStyle(Theme.textSecondary)
+                        Button("Open on GitHub", action: openOnGitHub)
+                            .buttonStyle(.glass)
+                    }
+                    .padding(12)
+                }
+            }
+        }
+    }
+}
+
+struct FileHeaderRow: View {
+    let file: PullRequestFile
+    let isCollapsed: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 10) {
+                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 12)
+                ChangeTypeBadge(changeType: Self.changeType(file.status))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(file.path)
+                        .font(Theme.code)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                    if let previous = file.previousPath, previous != file.path {
+                        Text("renamed from \(previous)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text("+\(file.additions)").foregroundStyle(Theme.success)
+                    Text("−\(file.deletions)").foregroundStyle(Theme.danger)
+                }
+                .font(.caption.monospacedDigit())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 12)
+    }
+
+    /// REST file statuses mapped onto GraphQL's `PatchStatus`, which `ChangeTypeBadge` speaks.
+    static func changeType(_ status: String) -> String {
+        switch status {
+        case "added": "ADDED"
+        case "removed": "DELETED"
+        case "renamed": "RENAMED"
+        case "copied": "COPIED"
+        default: "MODIFIED"
+        }
+    }
+}
+
+struct UnifiedLineRow: View {
+    let line: DiffLine
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            LineNumber(number: line.oldLine)
+            LineNumber(number: line.newLine)
+            DiffText(line: line)
+        }
+        // Backgrounds take the row's full height, so the gutters stay tinted when a long line wraps.
+        .background(alignment: .leading) { line.kind.gutter.frame(width: LineNumber.width * 2) }
+        .background(line.kind.background)
+    }
+}
+
+struct SplitHalf: View {
+    enum Side { case old, new }
+
+    let line: DiffLine?
+    let side: Side
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            if let line {
+                LineNumber(number: side == .old ? line.oldLine : line.newLine)
+                DiffText(line: line)
+            } else {
+                Color.clear.frame(maxWidth: .infinity, minHeight: 18)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(alignment: .leading) { line?.kind.gutter.frame(width: LineNumber.width) }
+        .background(line.map { $0.kind.background } ?? Theme.sunken.opacity(0.5))
+    }
+}
+
+struct LineNumber: View {
+    static let width: CGFloat = 48
+
+    let number: Int?
+
+    var body: some View {
+        Text(number.map(String.init) ?? "")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(Theme.textTertiary)
+            .padding(.trailing, 6)
+            .padding(.vertical, 1)
+            .frame(width: Self.width, alignment: .trailing)
+    }
+}
+
+struct DiffText: View {
+    let line: DiffLine
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text(line.kind.marker)
+                .foregroundStyle(line.kind.markerColor)
+                .frame(width: 16)
+            Text(line.text.isEmpty ? " " : line.text.replacingOccurrences(of: "\t", with: "    "))
+                .foregroundStyle(Theme.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if line.hasNoNewline {
+                Image(systemName: "nosign")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.danger)
+                    .padding(.leading, 4)
+                    .help("No newline at end of file")
+            }
+        }
+        .font(Theme.code)
+        .padding(.vertical, 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension DiffLine.Kind {
+    var marker: String {
+        switch self {
+        case .addition: "+"
+        case .deletion: "−"
+        case .context: " "
+        }
+    }
+
+    var markerColor: Color {
+        switch self {
+        case .addition: Theme.success
+        case .deletion: Theme.danger
+        case .context: Theme.textTertiary
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .addition: Theme.success.opacity(0.12)
+        case .deletion: Theme.danger.opacity(0.10)
+        case .context: .clear
+        }
+    }
+
+    var gutter: Color {
+        switch self {
+        case .addition: Theme.success.opacity(0.10)
+        case .deletion: Theme.danger.opacity(0.08)
+        case .context: Theme.sunken.opacity(0.6)
+        }
+    }
+}
