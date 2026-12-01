@@ -30,7 +30,14 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - Rows are 44 pt high in a `LazyVStack` rather than a `List`, so the lines join between rows.
      - Verified with the four layout cases, overflow folding, paging, a connectivity check on real `git log` output (fixture, and 1,000 rows of git/git), and light and dark snapshots.
      - Real run: this repo `columns=2`, git/git `columns=13`.
-4. [ ] Commit detail: metadata, changed files and diff, reusing the M2 diff view.
+4. [x] Commit detail: metadata, changed files and diff, reusing the M2 diff view.
+   - Done 2026-12-02 (`feat/commit-detail`):
+     - `Git.detail(of:in:)` compares a commit with its first parent (a root commit with `--root`), running `show -s`, `diff-tree --name-status -z` and `diff-tree -p` at once.
+     - Patches over 8 MB list their files without diffs. A merge with no changes against its first parent says so.
+     - The pane sits beside the history (`HSplitView`). The newest commit is selected on open, and ↑/↓ move through the commits.
+     - It reuses `DiffRows` with syntax colors and the unified/split switch, and offers "Open on GitHub" when the repository has a GitHub remote.
+     - Verified with fixture tests (rename with edits, delete, a path with a space, a binary file, CRLF, message body and committer, a merge, a root commit, the size limit) and light and dark snapshots.
+     - Real run: this repo's newest commit, `files=8 lines=546` in 78 ms. On git/git, a treeless clone fetched the trees on first view (2.1 s, then 58 ms).
 5. [ ] File history (`--follow`) and line history (`-L`), opened from the code/diff view's context menu.
 6. [ ] Blame gutter:
    - Stream `git blame --porcelain`.

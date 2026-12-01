@@ -162,31 +162,8 @@ struct PullRequestFilesView: View {
         .task(id: itemsKey) {
             items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [], composer: composer)
         }
-        .task(id: store.files?.count) { await highlight(store.files ?? []) }
-    }
-
-    /// Colors arrive file by file from the highlighter actor, every couple of thousand lines, so the plain diff shows first.
-    private func highlight(_ files: [PullRequestFile]) async {
-        let started = ContinuousClock.now
-        var result: [String: [Int: [SyntaxToken]]] = [:]
-        var lines = 0
-        var unpublished = 0
-        for file in files {
-            guard let hunks = file.hunks, let language = SyntaxLanguage(path: file.path) else { continue }
-            let tokens = await SyntaxHighlighter.shared.highlight(hunks, as: language)
-            guard !Task.isCancelled else { return }
-            result[file.path] = tokens
-            let count = hunks.reduce(0) { $0 + $1.lines.count }
-            lines += count
-            unpublished += count
-            if unpublished >= 2_000 {
-                syntax = result
-                unpublished = 0
-            }
-        }
-        syntax = result
-        if !result.isEmpty {
-            uiLog.notice("diff: highlighted files=\(result.count, privacy: .public) lines=\(lines, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        .task(id: store.files?.count) {
+            await highlightDiff(store.files ?? []) { syntax = $0 }
         }
     }
 
@@ -206,11 +183,39 @@ struct PullRequestFilesView: View {
     }
 }
 
+/// Colors files in order on the highlighter actor and hands the tokens back every couple of thousand lines,
+/// so the plain diff shows first.
+@MainActor
+func highlightDiff(_ files: [PullRequestFile], publish: ([String: [Int: [SyntaxToken]]]) -> Void) async {
+    let started = ContinuousClock.now
+    var result: [String: [Int: [SyntaxToken]]] = [:]
+    var lines = 0
+    var unpublished = 0
+    for file in files {
+        guard let hunks = file.hunks, let language = SyntaxLanguage(path: file.path) else { continue }
+        let tokens = await SyntaxHighlighter.shared.highlight(hunks, as: language)
+        guard !Task.isCancelled else { return }
+        result[file.path] = tokens
+        let count = hunks.reduce(0) { $0 + $1.lines.count }
+        lines += count
+        unpublished += count
+        if unpublished >= 2_000 {
+            publish(result)
+            unpublished = 0
+        }
+    }
+    publish(result)
+    if !result.isEmpty {
+        uiLog.notice("diff: highlighted files=\(result.count, privacy: .public) lines=\(lines, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+    }
+}
+
 struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     let items: [DiffItem]
     let layout: DiffLayout
     let toggle: (String) -> Void
-    let openOnGitHub: () -> Void
+    /// Nil hides "Open on GitHub" beside files whose diff isn't shown.
+    let openOnGitHub: (() -> Void)?
     var viewed: (String) -> Bool? = { _ in nil }
     var setViewed: (String, Bool) -> Void = { _, _ in }
     /// Nil hides the "+" buttons (snapshots, or no write access).
@@ -253,10 +258,12 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 case .unavailable:
                     HStack(spacing: 10) {
-                        Text("Binary file, or a diff too large for GitHub to include.")
+                        Text("Binary file, or a diff too large to show.")
                             .foregroundStyle(Theme.textSecondary)
-                        Button("Open on GitHub", action: openOnGitHub)
-                            .buttonStyle(.glass)
+                        if let openOnGitHub {
+                            Button("Open on GitHub", action: openOnGitHub)
+                                .buttonStyle(.glass)
+                        }
                     }
                     .padding(12)
                 }

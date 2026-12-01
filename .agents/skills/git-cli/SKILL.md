@@ -31,8 +31,8 @@ description: Use when implementing, testing or debugging local git features in t
 | Need | Command |
 |---|---|
 | Graph page | `git -C R log --topo-order -z --decorate=full --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s' -n 500 --skip=N --branches --remotes [HEAD] --`. Split on NUL and take 7 fields per commit. Add `HEAD` only when it's detached: it fails on an unborn branch, while `--branches --remotes` on an empty repo prints nothing and exits 0. `--all` would also walk `refs/notes` and `refs/stash`. Tags show through `%D`, so don't walk `--tags` |
-| Commit metadata | `git -C R show -s --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%B' <sha>` |
-| Commit patch | `git -C R diff-tree -p -M --root --no-commit-id <sha>` (merge commits: add `--cc`) |
+| Commit metadata | `git -C R show -s --format='%b%x00%cn%x00%ce%x00%ct' <sha> --` (the subject and author come from the log page) |
+| Commit changes | Compare with the first parent by naming both trees: `diff-tree -r -z --name-status -M --no-commit-id <parent> <sha> --` for the files, and `diff-tree -p -M --no-commit-id --no-ext-diff --no-textconv <parent> <sha> --` for the patch. For a root commit, use `--root <sha>`. `-m --first-parent` still prints one diff per parent. Cut the patch at `diff --git` lines, as bytes, and match the sections to the name-status entries by order: `---`/`+++` add a TAB after a path that contains a space. A partial clone fetches the trees on the first diff (2.1 s on git/git, then 58 ms) |
 | File history | `git -C R log --follow -z --format=… -- <path>` |
 | Line history | `git -C R log -L <start>,<end>:<path> --format=…`. The output includes patches; parse the hunk headers |
 | Blame | `git -C R blame --porcelain -M -C <rev> -- <path>`. `--incremental` streams results |

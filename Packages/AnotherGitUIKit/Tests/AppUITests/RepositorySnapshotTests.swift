@@ -1,6 +1,9 @@
 import AppKit
 import AppState
+import Diff
 import GitEngine
+import GitHubAPI
+import Highlight
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -49,6 +52,47 @@ import Testing
             .background(Theme.canvas)
             .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
             let url = try Snapshot.write(view, appearance: appearance, name: "repository-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    @Test func commitDetailRendersInLightAndDark() async throws {
+        let commit = Self.commits[2]
+        let hunks = UnifiedDiff.parse("""
+        @@ -1,5 +1,7 @@
+         public struct GraphLayout: Sendable {
+        -    private var lanes: [String] = []
+        +    /// Lanes from this one on share the overflow column.
+        +    public let maxLanes: Int
+        +    private var lanes: [String?] = []
+
+             public init() {}
+         }
+        """)
+        let detail = CommitDetail(
+            body: "Each lane remembers the commit it expects next, so a branch rejoins where it forked.",
+            committerName: "GitHub", committerEmail: "noreply@github.com", committerDate: Date().addingTimeInterval(-9_000),
+            files: [ChangedFile(path: "Sources/GitEngine/GraphLayout.swift", status: .modified, hunks: hunks), ChangedFile(path: "Assets/graph.png", status: .added)]
+        )
+        let files = detail.files.map(PullRequestFile.init(changed:))
+        let items = DiffItem.make(files, layout: .unified, toggled: [])
+        let syntax = [files[0].path: await SyntaxHighlighter.shared.highlight(hunks, as: .swift)]
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 0) {
+                CommitHeader(commit: commit, detail: detail, openOnGitHub: nil)
+                    .padding(20)
+                ChangesBar(files: files, layout: .constant(.unified))
+                Rectangle().fill(Theme.border).frame(height: 1)
+                DiffRows(items: items, layout: .unified, toggle: { _ in }, openOnGitHub: nil, syntax: syntax) { _ in
+                    EmptyView()
+                } composer: { _, _ in
+                    EmptyView()
+                }
+            }
+            .frame(width: 760, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "commit-detail-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }

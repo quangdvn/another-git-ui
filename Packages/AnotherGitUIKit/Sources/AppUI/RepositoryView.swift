@@ -2,9 +2,11 @@ import AppState
 import GitEngine
 import SwiftUI
 
-/// A linked repository: what it is, and its history as a graph, a page at a time.
+/// A linked repository: what it is, its history as a graph a page at a time, and the selected commit beside it.
 struct RepositoryView: View {
     let store: RepositoryStore
+    @State private var selection: HistoryRow.ID?
+    @FocusState private var isHistoryFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -13,7 +15,15 @@ struct RepositoryView: View {
                 .padding(.top, 20)
                 .padding(.bottom, 12)
             Rectangle().fill(Theme.border).frame(height: 1)
-            history
+            HSplitView {
+                history
+                    .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                if let row = store.rows.first(where: { $0.id == selection }) {
+                    CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub)
+                        .id(row.id)
+                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
@@ -21,6 +31,12 @@ struct RepositoryView: View {
         .task {
             if store.info == nil {
                 await store.load()
+            }
+        }
+        // Like a mail list: the newest commit is selected, so the detail pane starts with something in it.
+        .onChange(of: store.rows.first?.id, initial: true) { _, first in
+            if selection == nil || !store.rows.contains(where: { $0.id == selection }) {
+                selection = first
             }
         }
     }
@@ -40,26 +56,53 @@ struct RepositoryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // Rows of one fixed height, with no gaps between them, so the graph's lines join up from row to row.
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(store.rows) { row in
-                        HistoryRowView(row: row, columns: store.graphColumns)
-                            .onAppear {
-                                if row.id == store.rows.last?.id {
-                                    Task { await store.loadMore() }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(store.rows) { row in
+                            HistoryRowView(row: row, columns: store.graphColumns, isSelected: row.id == selection)
+                                .id(row.id)
+                                .contentShape(.rect)
+                                .onTapGesture {
+                                    selection = row.id
+                                    isHistoryFocused = true
                                 }
-                            }
+                                .onAppear {
+                                    if row.id == store.rows.last?.id {
+                                        Task { await store.loadMore() }
+                                    }
+                                }
+                        }
                     }
+                    .padding(.vertical, 8)
                 }
-                .padding(.vertical, 8)
+                .focusable()
+                .focused($isHistoryFocused)
+                .focusEffectDisabled()
+                .onKeyPress(.downArrow) { move(1, proxy) }
+                .onKeyPress(.upArrow) { move(-1, proxy) }
             }
         }
+    }
+
+    /// ↑ and ↓ move the selection, scrolling it into view and loading the next page near the end.
+    private func move(_ offset: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+        guard !store.rows.isEmpty else { return .ignored }
+        let index = store.rows.firstIndex { $0.id == selection } ?? -offset
+        let next = min(max(index + offset, 0), store.rows.count - 1)
+        selection = store.rows[next].id
+        proxy.scrollTo(store.rows[next].id)
+        if next >= store.rows.count - 20 {
+            Task { await store.loadMore() }
+        }
+        return .handled
     }
 }
 
 struct HistoryRowView: View {
     let row: HistoryRow
     let columns: Int
+    var isSelected = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -69,6 +112,7 @@ struct HistoryRowView: View {
         .padding(.horizontal, 16)
         .frame(height: GraphCell.rowHeight, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
     }
 }
 
