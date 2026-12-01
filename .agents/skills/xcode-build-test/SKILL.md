@@ -8,15 +8,14 @@ description: Use when building, testing, running or visually checking the macOS 
 ## Toolchain (checked 2026-12-01)
 
 - Xcode 27.2 (27B52) is at `/Applications/Xcode.app`, with the macOS 27.2 SDK and Swift 6.4.2. First-launch setup and the license agreement are already done.
-- `xcode-select -p` still points at `/Library/Developer/CommandLineTools`. Export `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in every shell, or ask the user to run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` once. Agents never run sudo.
-- XcodeGen (`brew install xcodegen`; 2.49.0 at the time of writing):
+- `xcode-select -p` points at `/Applications/Xcode.app/Contents/Developer` (set by the owner on 2026-12-01). If a tool reports the Command Line Tools instead, export `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Agents never run sudo.
+- XcodeGen 2.49.0 is installed (Homebrew):
   - `project.yml` is the source of truth; the generated `AnotherGitUI.xcodeproj` is gitignored.
   - Run `xcodegen generate` after editing `project.yml` or adding/removing top-level folders.
 
 ## Commands (repo root)
 
 ```sh
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodegen generate
 swift test --package-path Packages/AnotherGitUIKit          # fast and headless: run this first
 xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI \
