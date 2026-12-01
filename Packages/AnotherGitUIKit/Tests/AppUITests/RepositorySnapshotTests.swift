@@ -182,4 +182,40 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    @Test func compareRendersInLightAndDark() throws {
+        let hunks = UnifiedDiff.parse("""
+        @@ -0,0 +1,3 @@
+        +struct CompareView: View {
+        +    let store: CompareStore
+        +}
+        """)
+        let comparison = Comparison(
+            ahead: 2, behind: 1, aheadCommits: [Self.commits[2], Self.commits[4]], behindCommits: [Self.commits[0]],
+            files: [ChangedFile(path: "Sources/AppUI/CompareView.swift", status: .added, hunks: hunks)]
+        )
+        let files = comparison.files.map(PullRequestFile.init(changed:))
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 0) {
+                CompareSummary(comparison: comparison, base: Ref(kind: .remoteBranch, name: "origin/main"), head: Ref(kind: .branch, name: "feat/compare", isHead: true), tab: .constant(.ahead))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                Rectangle().fill(Theme.border).frame(height: 1)
+                ForEach(comparison.aheadCommits) { commit in
+                    ScopedRow(commit: commit, note: nil, isSelected: commit.id == comparison.aheadCommits.first?.id) {}
+                }
+                Rectangle().fill(Theme.border).frame(height: 1)
+                DiffRows(items: DiffItem.make(files, layout: .unified, toggled: []), layout: .unified, toggle: { _ in }, openOnGitHub: nil) { _ in
+                    EmptyView()
+                } composer: { _, _ in
+                    EmptyView()
+                }
+            }
+            .frame(width: 760, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "compare-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

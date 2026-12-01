@@ -12,7 +12,9 @@ struct RepositoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading)
+            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading) {
+                destination = .compare
+            }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 12)
@@ -28,6 +30,10 @@ struct RepositoryView: View {
                     destination = nil
                 }
                 .id(destination)
+            case .compare:
+                CompareView(store: store.compareStore(), repository: store, onOpen: { destination = $0 }) {
+                    destination = nil
+                }
             case nil:
                 HSplitView {
                     history
@@ -200,6 +206,8 @@ struct RepositoryHeader: View {
     let repository: Repository
     let info: RepositoryInfo?
     let isLoading: Bool
+    /// Nil hides "Compare…".
+    var onCompare: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -210,6 +218,12 @@ struct RepositoryHeader: View {
                 Spacer()
                 if isLoading {
                     ProgressView().controlSize(.small)
+                }
+                if let onCompare, info != nil {
+                    Button("Compare…", systemImage: "arrow.left.arrow.right", action: onCompare)
+                        .buttonStyle(.glass)
+                        .keyboardShortcut("c", modifiers: [.command, .shift])
+                        .help("Compare two branches, remote branches or tags (⇧⌘C)")
                 }
             }
             Text(repository.path)

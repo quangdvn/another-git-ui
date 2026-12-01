@@ -63,7 +63,15 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
        - a live lookup (this repo: `9577561→#17`, `b8e2205→#16`);
        - light and dark snapshots.
      - On `DiffView.swift` (568 lines), blame takes 99 ms with `-C` and 36 ms without.
-7. [ ] Compare: a branch/ref picker that shows ahead/behind lists and a diff stat (`A...B`).
+7. [x] Compare: a branch/ref picker that shows ahead/behind lists and a diff stat (`A...B`).
+   - Done 2026-12-02 (`feat/compare`):
+     - "Compare…" (⇧⌘C) in the repository header opens base and head pickers: branches, remote branches, and the 100 newest tags.
+     - The defaults are the checked-out branch against `origin/HEAD`, or else a local main/master. There's a swap button.
+     - The summary reads "X is N ahead of and M behind Y".
+     - Tabs: Ahead and Behind (each a commit list beside the commit detail), and Files (the diff from the merge base, with syntax colors).
+     - Unrelated histories say there's no merge base.
+     - Commit detail and compare share `Git.changes`.
+     - Verified with fixture tests (refs newest first with the current one marked; ahead and behind lists and counts; the merge-base diff leaves out the base's own changes; unrelated histories) and light and dark snapshots.
 8. [ ] No local clone: use GraphQL `Commit.history(path:)` and `Commit.blame(path:)` through `repository.object(expression:)`.
 9. [ ] PR worktree (explicit user action):
    - Run `fetch origin pull/<n>/head`, then `worktree add --detach <dir> FETCH_HEAD`.
