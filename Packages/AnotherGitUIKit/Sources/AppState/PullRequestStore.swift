@@ -118,6 +118,30 @@ public final class PullRequestStore {
         }
     }
 
+    /// The Actions job log for a check run. Third-party check runs have no log here.
+    public func jobLog(for check: PullRequestDetail.Check) async throws -> String {
+        guard let jobID = check.jobID else {
+            throw GitHubError.http(status: 404, message: "Only GitHub Actions jobs have logs here.")
+        }
+        return try await client.jobLog(repository: summary.repository, jobID: jobID)
+    }
+
+    @discardableResult
+    public func merge(_ method: PullRequestDetail.MergeMethod) async -> Bool {
+        guard let detail else { return false }
+        return await perform("merge \(method.rawValue)") {
+            try await client.merge(pullRequestID: detail.id, method: method, headOid: detail.headOid)
+        }
+    }
+
+    @discardableResult
+    public func setAutoMerge(_ enabled: Bool, method: PullRequestDetail.MergeMethod) async -> Bool {
+        guard let detail else { return false }
+        return await perform(enabled ? "enable auto-merge" : "disable auto-merge") {
+            try await client.setAutoMerge(pullRequestID: detail.id, enabled: enabled, method: method)
+        }
+    }
+
     /// Runs a mutation, then reloads the detail so threads show GitHub's state.
     @discardableResult
     private func perform(_ name: String, _ mutation: () async throws -> Void) async -> Bool {

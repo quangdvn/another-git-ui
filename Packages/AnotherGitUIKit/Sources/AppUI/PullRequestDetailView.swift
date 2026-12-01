@@ -32,7 +32,8 @@ struct PullRequestDetailView: View {
                         detail: store.detail,
                         errorMessage: store.errorMessage,
                         isLoading: store.isLoading,
-                        showsDescription: true
+                        showsDescription: true,
+                        store: store
                     )
                     .padding(28)
                     .frame(maxWidth: 880, alignment: .leading)
@@ -54,6 +55,10 @@ struct PullRequestDetailContent: View {
     let isLoading: Bool
     /// Off in snapshots: WebViews don't render through ImageRenderer.
     var showsDescription = true
+    /// Nil in snapshots, which hides Merge and Log.
+    var store: PullRequestStore?
+    @State private var logCheck: PullRequestDetail.Check?
+    @State private var showsMerge = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -86,6 +91,16 @@ struct PullRequestDetailContent: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
+        .sheet(item: $logCheck) { check in
+            if let store {
+                JobLogView(store: store, check: check) { logCheck = nil }
+            }
+        }
+        .sheet(isPresented: $showsMerge) {
+            if let store {
+                MergeSheet(store: store) { showsMerge = false }
+            }
+        }
     }
 
     private var header: some View {
@@ -99,6 +114,11 @@ struct PullRequestDetailContent: View {
                 Spacer()
                 Button("Open on GitHub") { openURL(summary.url) }
                     .buttonStyle(.glass)
+                if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanUpdate {
+                    Button("Merge…") { showsMerge = true }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accentStrong)
+                }
             }
             Text(summary.title)
                 .font(Theme.display(24))
@@ -258,6 +278,12 @@ struct PullRequestDetailContent: View {
                         CheckOutcomeIcon(outcome: check.outcome)
                         Text(check.name).foregroundStyle(Theme.text).lineLimit(1)
                         Spacer()
+                        if store != nil, check.jobID != nil {
+                            Button("Log") { logCheck = check }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.accentStrong)
+                                .font(.caption)
+                        }
                         if let url = check.url {
                             Button("Details") { openURL(url) }
                                 .buttonStyle(.plain)

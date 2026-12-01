@@ -48,15 +48,32 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
      - Threads sit inline under their line (`LEFT` threads by old line, `RIGHT` by new). Outdated threads go at the end of their file.
      - Reply, Resolve/Unresolve and the per-file "Viewed" checkbox work; the checkbox updates optimistically and reverts on failure.
      - The live round trip on throwaway PR #8 confirmed reply (1→2 comments), resolve→unresolve, and viewed→unviewed on GitHub.
-7. [ ] Checks tab:
+7. [x] Checks tab:
    - Rollup contexts with status and conclusion.
    - Actions job log via `/actions/jobs/{job_id}/logs` (a 302 redirect; drop `Authorization` when following it).
    - A link to re-run on the web.
-8. [ ] Merge: `mergePullRequest` with a method picker and a confirm dialog; `enablePullRequestAutoMerge` when checks block the merge.
+   - Done 2026-12-02 (`feat/checks-merge`):
+     - The first hop does not follow redirects. The signed `Location` is then fetched without `Authorization` (unit-tested with a fake transport).
+     - A live fetch of a `cli/cli#15178` CodeQL job log returned 1,746 lines (170 KB). The sheet shows the last 3,000 lines.
+     - Each check has "Details" (its page on GitHub, where Re-run is), and Actions jobs also have "Log".
+8. [x] Merge: `mergePullRequest` with a method picker and a confirm dialog; `enablePullRequestAutoMerge` when checks block the merge.
    → verify: merge or close the throwaway PR, in this repo only
-9. [ ] Open the PR as quangdvn; clean up throwaway branches and PRs.
+   - Done 2026-12-02:
+     - The sheet offers only the methods the repository allows, defaults to `viewerDefaultMergeMethod`, explains `mergeStateStatus`, and passes `expectedHeadOid` so a newer push can't slip in.
+     - Live: throwaway PR #11 (`smoke/merge-head` → `smoke/merge-base`, SQUASH) reached `state=merged`. `main` was not touched, and both branches were deleted.
+     - Enable/disable auto-merge is unit-tested only. This repo has auto-merge turned off (`autoMergeAllowed: false`, so the sheet hides it) and `main` is unprotected, so nothing ever blocks a merge here.
+9. [x] Open the PR as quangdvn; clean up throwaway branches and PRs.
+   - PRs #6, #7, #9, #10 and #12 were merged as quangdvn. Throwaway PRs #8 (closed) and #11 (merged into a throwaway base) left no `smoke/*` branches behind.
 
 ## Done when
 
 - A real PR can be read, commented on and reviewed from the app, and github.com shows the same result.
 - PRs with more than 300 files open (via the paginated files list) without errors.
+- Verified 2026-12-02:
+  - Reading, commenting and reviewing were checked live on throwaway PR #8 (steps 4–6).
+  - `rust-lang/rust#166833` (571 files) loads its detail and all 6 pages of files (571 of 571, 570 with patches) in about 6 s: `GitHubAPILiveTests.pullRequestWithMoreThan300FilesOpens`.
+  - Open follow-ups:
+    - The detail query reads viewed state for the first 100 files only, so files after that show no "Viewed" toggle.
+    - Syntax highlighting (`feat/syntax-highlighting`).
+    - The Instruments scroll check.
+    - A UI for selecting multi-line comment ranges.

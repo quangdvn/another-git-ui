@@ -16,7 +16,9 @@ import Testing
             id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
             viewerDidAuthor: false, author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
             baseRef: "main", headRef: "feat/commit-graph", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
-            reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
+            mergeStateStatus: "BLOCKED", allowedMergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash,
+            autoMergeAllowed: true, autoMergeEnabled: false, viewerCanEnableAutoMerge: true, viewerCanDisableAutoMerge: false,
+            viewerCanUpdate: true, reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
             requestedReviewers: ["octo-two"],
             latestReviews: [.init(author: "octo-three", state: "CHANGES_REQUESTED", submittedAt: Date())],
             files: [
