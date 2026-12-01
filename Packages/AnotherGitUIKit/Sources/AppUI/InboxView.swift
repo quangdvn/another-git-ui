@@ -3,23 +3,53 @@ import GHAuth
 import GitHubAPI
 import SwiftUI
 
-/// One inbox section. Return or double-click opens the pull request on GitHub (the native view comes in M2).
+/// The inbox list beside the selected pull request's detail.
+struct InboxSplitView: View {
+    let model: AppModel
+    let store: InboxStore
+    let section: InboxSection
+    @State private var selection: PullRequestSummary.ID?
+
+    var body: some View {
+        HSplitView {
+            InboxView(store: store, section: section, selection: $selection)
+                .frame(minWidth: 320, idealWidth: 400, maxWidth: 560)
+            Group {
+                if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == selection }),
+                   let pullRequest = model.pullRequest(summary) {
+                    PullRequestDetailView(store: pullRequest)
+                        .id(summary.id)
+                } else {
+                    Text("Select a pull request")
+                        .font(Theme.heading(18))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.canvas)
+                }
+            }
+            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: section) { selection = nil }
+    }
+}
+
+/// One inbox section. Selecting a row shows its detail; Return or double-click opens it on GitHub.
 struct InboxView: View {
     let store: InboxStore
     let section: InboxSection
-    @State private var selection: Set<PullRequestSummary.ID> = []
+    @Binding var selection: PullRequestSummary.ID?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             InboxHeader(section: section, content: store.inbox?[section], fetchedAt: store.inbox?.fetchedAt, isRefreshing: store.isRefreshing)
-                .padding(.horizontal, 28)
-                .padding(.top, 24)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
             if let banner = store.banner {
                 BannerView(banner: banner)
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
             }
             list
         }
@@ -64,29 +94,38 @@ struct InboxHeader: View {
     let isRefreshing: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(section.title)
-                .font(Theme.display(26))
-                .foregroundStyle(Theme.text)
-            if let content {
-                Text("\(content.totalCount)")
-                    .font(Theme.heading())
-                    .foregroundStyle(Theme.textTertiary)
-                if content.totalCount > content.pullRequests.count {
-                    Text("showing the latest \(content.pullRequests.count)")
-                        .font(.caption)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(section.title)
+                    .font(Theme.display(24))
+                    .foregroundStyle(Theme.text)
+                if let content {
+                    Text("\(content.totalCount)")
+                        .font(Theme.heading())
                         .foregroundStyle(Theme.textTertiary)
                 }
+                Spacer()
+                if isRefreshing {
+                    ProgressView().controlSize(.small)
+                }
             }
-            Spacer()
-            if isRefreshing {
-                ProgressView().controlSize(.small)
-            } else if let fetchedAt {
-                Text("Updated \(fetchedAt.formatted(.relative(presentation: .named)))")
+            if !caption.isEmpty {
+                Text(caption)
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
         }
+    }
+
+    private var caption: String {
+        var parts: [String] = []
+        if let fetchedAt {
+            parts.append("Updated \(fetchedAt.formatted(.relative(presentation: .named)))")
+        }
+        if let content, content.totalCount > content.pullRequests.count {
+            parts.append("showing the latest \(content.pullRequests.count)")
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

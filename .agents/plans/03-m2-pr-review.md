@@ -1,17 +1,20 @@
 # M2: PR review
 
 Goal: review a PR end to end without the browser: files, diff, threads, a pending review, viewed state, checks and merge.
-Branch: `m2-pr-review`. Skills: `github-api`, `swift-app-conventions`, `xcode-build-test`.
+Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews for steps 4 and 7), then `feat/diff` (steps 2–3), `feat/review` (steps 4–6), `feat/checks-merge` (steps 7–8). Skills: `github-api`, `swift-app-conventions`, `xcode-build-test`.
 
 ## Steps
 
-1. [ ] PR detail query. Check argument and field names by introspection before writing the decoder. It covers:
+1. [x] PR detail query. Check argument and field names by introspection before writing the decoder. It covers:
    - Header: title, state, author, base and head refs, `mergeable`, `isDraft`, `reviewDecision`, `reviewRequests`, `latestReviews`
    - `bodyHTML`
    - `files(first: 100) { nodes { path additions deletions changeType viewerViewedState } }`
    - `reviewThreads(first: 100) { nodes { id isResolved isOutdated path line startLine diffSide comments(first: 50) { nodes { id author { login } bodyHTML createdAt } } } }`
    - `statusCheckRollup { state contexts(first: 100) { … on CheckRun / StatusContext } }`
    → verify: decode a recorded fixture; live smoke test on a public PR
+   - Done 2026-12-01:
+     - The query costs 1 point. `cli/cli#15178` loads in 1.4 s (4 files, 2 threads, 25 checks).
+     - The native detail pane sits beside the inbox list: header, reviewers, `bodyHTML` in a JS-disabled `WebView`, files with viewed state, thread previews, and checks.
 2. [ ] Diff data:
    - Fetch `GET /pulls/{n}/files?per_page=100`, all pages (up to 3,000 files).
    - Parse unified-diff hunks into a model with old and new line numbers and side.

@@ -39,6 +39,23 @@ struct GitHubAPILiveTests {
         }
     }
 
+    @Test func detailOfAPublicPullRequest() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let started = ContinuousClock.now
+        let detail = try await github.pullRequest(repository: "cli/cli", number: 15178)
+        print("live: cli/cli#15178 state=\(detail.state) files=\(detail.fileCount) threads=\(detail.threadCount) checks=\(detail.checks.count) reviews=\(detail.latestReviews.count) body=\(detail.bodyHTML.count) chars in \(ContinuousClock.now - started)")
+        #expect(detail.number == 15178)
+        #expect(detail.state == .merged)
+        #expect(!detail.checks.isEmpty)
+    }
+
     @Test func inboxCountsAndCost() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())

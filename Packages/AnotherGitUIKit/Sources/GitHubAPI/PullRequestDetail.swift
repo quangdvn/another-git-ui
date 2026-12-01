@@ -1,0 +1,280 @@
+import Foundation
+
+/// Everything the PR page shows, from one GraphQL query (1 point, measured 2026-12-01).
+public struct PullRequestDetail: Sendable, Equatable, Identifiable {
+    public enum State: String, Sendable {
+        case open = "OPEN"
+        case closed = "CLOSED"
+        case merged = "MERGED"
+    }
+
+    public enum Mergeable: String, Sendable {
+        case mergeable = "MERGEABLE"
+        case conflicting = "CONFLICTING"
+        case unknown = "UNKNOWN"
+    }
+
+    public struct File: Sendable, Equatable, Identifiable {
+        public var path: String
+        public var additions: Int
+        public var deletions: Int
+        /// `PatchStatus`: ADDED, DELETED, RENAMED, COPIED, MODIFIED or CHANGED.
+        public var changeType: String
+        public var isViewed: Bool
+        public var id: String { path }
+    }
+
+    public struct Comment: Sendable, Equatable, Identifiable {
+        public var id: String
+        public var author: String?
+        public var authorAvatarURL: URL?
+        /// The Markdown source, for previews.
+        public var body: String
+        /// GitHub's rendered (and sanitized) HTML.
+        public var bodyHTML: String
+        public var createdAt: Date
+    }
+
+    public struct ReviewThread: Sendable, Equatable, Identifiable {
+        public var id: String
+        public var path: String
+        /// Nil when the thread is outdated and its line no longer exists.
+        public var line: Int?
+        public var startLine: Int?
+        public var isResolved: Bool
+        public var isOutdated: Bool
+        public var viewerCanResolve: Bool
+        public var viewerCanReply: Bool
+        public var comments: [Comment]
+    }
+
+    public struct Review: Sendable, Equatable {
+        public var author: String?
+        /// `PullRequestReviewState`: COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED or PENDING.
+        public var state: String
+        public var submittedAt: Date?
+    }
+
+    public struct Check: Sendable, Equatable, Identifiable {
+        public enum Outcome: Sendable, Equatable {
+            case success, failure, pending, neutral, skipped
+        }
+
+        public var id: String
+        public var name: String
+        public var outcome: Outcome
+        public var url: URL?
+        /// The Actions job ID for check runs, used to fetch logs.
+        public var jobID: Int?
+    }
+
+    public var id: String
+    public var number: Int
+    public var title: String
+    public var url: URL
+    public var repository: String
+    public var state: State
+    public var isDraft: Bool
+    public var author: String?
+    public var authorAvatarURL: URL?
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var baseRef: String
+    public var headRef: String
+    public var headOid: String
+    public var mergeable: Mergeable
+    public var reviewDecision: PullRequestSummary.ReviewDecision?
+    public var additions: Int
+    public var deletions: Int
+    public var changedFiles: Int
+    public var bodyHTML: String
+    public var requestedReviewers: [String]
+    public var latestReviews: [Review]
+    public var files: [File]
+    public var fileCount: Int
+    public var threads: [ReviewThread]
+    public var threadCount: Int
+    public var checkState: PullRequestSummary.CheckState?
+    public var checks: [Check]
+}
+
+extension GitHubClient {
+    /// `repository` is `owner/name`.
+    public func pullRequest(repository: String, number: Int) async throws -> PullRequestDetail {
+        let parts = repository.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else {
+            throw GitHubError.decoding("expected owner/name, got \(repository)")
+        }
+        let variables: [String: GraphQLValue] = ["owner": .string(parts[0]), "name": .string(parts[1]), "number": .int(number)]
+        let response = try await graphQL(PullRequestQuery.document, variables: variables, as: PullRequestQuery.Data.self)
+        guard let pullRequest = response.data.repository?.pullRequest else {
+            throw GitHubError.graphQL(response.errors.isEmpty ? [GraphQLError(message: "Pull request \(repository)#\(number) wasn't found.")] : response.errors)
+        }
+        return pullRequest.detail(repository: repository)
+    }
+}
+
+enum PullRequestQuery {
+    static let document = """
+    query PullRequestDetail($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          id number title url state isDraft createdAt updatedAt
+          author { login avatarUrl(size: 64) }
+          baseRefName headRefName headRefOid
+          mergeable reviewDecision
+          additions deletions changedFiles
+          bodyHTML
+          reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
+          latestReviews(first: 20) { nodes { author { login } state submittedAt } }
+          files(first: 100) { totalCount nodes { path additions deletions changeType viewerViewedState } }
+          reviewThreads(first: 100) {
+            totalCount
+            nodes {
+              id isResolved isOutdated path line startLine viewerCanResolve viewerCanReply
+              comments(first: 50) { nodes { id author { login avatarUrl(size: 48) } body bodyHTML createdAt } }
+            }
+          }
+          statusCheckRollup {
+            state
+            contexts(first: 100) {
+              nodes {
+                __typename
+                ... on CheckRun { name status conclusion detailsUrl databaseId }
+                ... on StatusContext { context state targetUrl }
+              }
+            }
+          }
+        }
+      }
+      rateLimit { cost remaining }
+    }
+    """
+
+    struct Data: Decodable, Sendable {
+        struct Repository: Decodable, Sendable { var pullRequest: PullRequest? }
+        var repository: Repository?
+    }
+
+    struct Nodes<Node: Decodable & Sendable>: Decodable, Sendable {
+        var totalCount: Int?
+        var nodes: [Node?]
+        var items: [Node] { nodes.compactMap { $0 } }
+    }
+
+    struct Actor: Decodable, Sendable {
+        var login: String
+        var avatarUrl: URL?
+    }
+
+    struct PullRequest: Decodable, Sendable {
+        struct Reviewer: Decodable, Sendable {
+            struct Requested: Decodable, Sendable { var login: String?; var name: String? }
+            var requestedReviewer: Requested?
+        }
+        struct Review: Decodable, Sendable { var author: Actor?; var state: String; var submittedAt: Date? }
+        struct File: Decodable, Sendable { var path: String; var additions: Int; var deletions: Int; var changeType: String; var viewerViewedState: String }
+        struct Comment: Decodable, Sendable { var id: String; var author: Actor?; var body: String; var bodyHTML: String; var createdAt: Date }
+        struct Thread: Decodable, Sendable {
+            var id: String
+            var isResolved: Bool
+            var isOutdated: Bool
+            var path: String
+            var line: Int?
+            var startLine: Int?
+            var viewerCanResolve: Bool
+            var viewerCanReply: Bool
+            var comments: Nodes<Comment>
+        }
+        /// A `CheckRun` or a `StatusContext`, told apart by `__typename`.
+        struct Context: Decodable, Sendable {
+            var __typename: String
+            var name: String?
+            var status: String?
+            var conclusion: String?
+            var detailsUrl: URL?
+            var databaseId: Int?
+            var context: String?
+            var state: String?
+            var targetUrl: URL?
+        }
+        struct Rollup: Decodable, Sendable { var state: String; var contexts: Nodes<Context> }
+
+        var id: String
+        var number: Int
+        var title: String
+        var url: URL
+        var state: String
+        var isDraft: Bool
+        var createdAt: Date
+        var updatedAt: Date
+        var author: Actor?
+        var baseRefName: String
+        var headRefName: String
+        var headRefOid: String
+        var mergeable: String
+        var reviewDecision: String?
+        var additions: Int
+        var deletions: Int
+        var changedFiles: Int
+        var bodyHTML: String
+        var reviewRequests: Nodes<Reviewer>
+        var latestReviews: Nodes<Review>
+        var files: Nodes<File>?
+        var reviewThreads: Nodes<Thread>
+        var statusCheckRollup: Rollup?
+
+        func detail(repository: String) -> PullRequestDetail {
+            let files = files?.items ?? []
+            return PullRequestDetail(
+                id: id, number: number, title: title, url: url, repository: repository,
+                state: PullRequestDetail.State(rawValue: state) ?? .open, isDraft: isDraft,
+                author: author?.login, authorAvatarURL: author?.avatarUrl, createdAt: createdAt, updatedAt: updatedAt,
+                baseRef: baseRefName, headRef: headRefName, headOid: headRefOid,
+                mergeable: PullRequestDetail.Mergeable(rawValue: mergeable) ?? .unknown,
+                reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),
+                additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML,
+                requestedReviewers: reviewRequests.items.compactMap { $0.requestedReviewer.flatMap { $0.login ?? $0.name } },
+                latestReviews: latestReviews.items.map { .init(author: $0.author?.login, state: $0.state, submittedAt: $0.submittedAt) },
+                files: files.map {
+                    .init(path: $0.path, additions: $0.additions, deletions: $0.deletions, changeType: $0.changeType, isViewed: $0.viewerViewedState == "VIEWED")
+                },
+                fileCount: self.files?.totalCount ?? files.count,
+                threads: reviewThreads.items.map { thread in
+                    .init(
+                        id: thread.id, path: thread.path, line: thread.line, startLine: thread.startLine,
+                        isResolved: thread.isResolved, isOutdated: thread.isOutdated,
+                        viewerCanResolve: thread.viewerCanResolve, viewerCanReply: thread.viewerCanReply,
+                        comments: thread.comments.items.map {
+                            .init(id: $0.id, author: $0.author?.login, authorAvatarURL: $0.author?.avatarUrl, body: $0.body, bodyHTML: $0.bodyHTML, createdAt: $0.createdAt)
+                        }
+                    )
+                },
+                threadCount: reviewThreads.totalCount ?? reviewThreads.items.count,
+                checkState: statusCheckRollup.flatMap { PullRequestSummary.CheckState(rawValue: $0.state) },
+                checks: (statusCheckRollup?.contexts.items ?? []).enumerated().map { index, context in
+                    Self.check(context, index: index)
+                }
+            )
+        }
+
+        static func check(_ context: Context, index: Int) -> PullRequestDetail.Check {
+            if context.__typename == "CheckRun" {
+                let outcome: PullRequestDetail.Check.Outcome = switch (context.status, context.conclusion) {
+                case ("COMPLETED", "SUCCESS"): .success
+                case ("COMPLETED", "NEUTRAL"): .neutral
+                case ("COMPLETED", "SKIPPED"), ("COMPLETED", "STALE"): .skipped
+                case ("COMPLETED", _): .failure
+                default: .pending
+                }
+                return .init(id: "\(index)", name: context.name ?? "Check", outcome: outcome, url: context.detailsUrl, jobID: context.databaseId)
+            }
+            let outcome: PullRequestDetail.Check.Outcome = switch context.state {
+            case "SUCCESS": .success
+            case "FAILURE", "ERROR": .failure
+            default: .pending
+            }
+            return .init(id: "\(index)", name: context.context ?? "Status", outcome: outcome, url: context.targetUrl, jobID: nil)
+        }
+    }
+}

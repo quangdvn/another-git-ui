@@ -1,0 +1,325 @@
+import AppState
+import GitHubAPI
+import SwiftUI
+
+/// The native pull request page (M2): header, reviewers, description, files, review threads and checks.
+struct PullRequestDetailView: View {
+    let store: PullRequestStore
+
+    var body: some View {
+        ScrollView {
+            PullRequestDetailContent(
+                summary: store.summary,
+                detail: store.detail,
+                errorMessage: store.errorMessage,
+                isLoading: store.isLoading,
+                showsDescription: true
+            )
+            .padding(28)
+            .frame(maxWidth: 880, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Theme.canvas)
+        .task { await store.load() }
+    }
+}
+
+struct PullRequestDetailContent: View {
+    let summary: PullRequestSummary
+    let detail: PullRequestDetail?
+    let errorMessage: String?
+    let isLoading: Bool
+    /// Off in snapshots: WebViews don't render through ImageRenderer.
+    var showsDescription = true
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            if let errorMessage {
+                ProblemNote(message: errorMessage, command: nil)
+                    .padding(12)
+                    .background(Theme.danger.opacity(0.10), in: .rect(cornerRadius: Theme.controlRadius + 2, style: .continuous))
+            }
+            if let detail {
+                reviewers(detail)
+                if showsDescription {
+                    Card {
+                        if detail.bodyHTML.isEmpty {
+                            Text("No description provided.").foregroundStyle(Theme.textTertiary)
+                        } else {
+                            HTMLView(html: detail.bodyHTML)
+                        }
+                    }
+                }
+                files(detail)
+                if !detail.threads.isEmpty {
+                    threads(detail)
+                }
+                if !detail.checks.isEmpty {
+                    checks(detail)
+                }
+            } else if isLoading {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                StatePill(state: detail?.state ?? .open, isDraft: detail?.isDraft ?? summary.isDraft)
+                Text("\(summary.repository) #\(summary.number)")
+                    .font(.callout)
+                    .foregroundStyle(Theme.textTertiary)
+                    .textSelection(.enabled)
+                Spacer()
+                Button("Open on GitHub") { openURL(summary.url) }
+                    .buttonStyle(.glass)
+            }
+            Text(summary.title)
+                .font(Theme.display(24))
+                .foregroundStyle(Theme.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Avatar(url: summary.authorAvatarURL, login: summary.author ?? "ghost", size: 20)
+                Text("\(summary.author.map { "@\($0)" } ?? "ghost") wants to merge")
+                    .foregroundStyle(Theme.textSecondary)
+                if let detail {
+                    BranchChip(name: detail.headRef)
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(Theme.textTertiary)
+                    BranchChip(name: detail.baseRef)
+                }
+            }
+            .font(.callout)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text("+\(detail?.additions ?? summary.additions)").foregroundStyle(Theme.success)
+                    Text("−\(detail?.deletions ?? summary.deletions)").foregroundStyle(Theme.danger)
+                }
+                .font(.callout.monospacedDigit())
+                if let detail {
+                    Text(detail.changedFiles == 1 ? "1 file" : "\(detail.changedFiles) files")
+                        .font(.callout)
+                        .foregroundStyle(Theme.textTertiary)
+                    switch detail.mergeable {
+                    case .mergeable: Pill("No conflicts", systemImage: "checkmark", color: Theme.success)
+                    case .conflicting: Pill("Conflicts", systemImage: "exclamationmark.triangle", color: Theme.danger)
+                    case .unknown: EmptyView()
+                    }
+                }
+                if let decision = detail?.reviewDecision ?? summary.reviewDecision {
+                    ReviewDecisionPill(decision: decision)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func reviewers(_ detail: PullRequestDetail) -> some View {
+        if !detail.requestedReviewers.isEmpty || !detail.latestReviews.isEmpty {
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Reviewers").font(Theme.heading(17)).foregroundStyle(Theme.text)
+                    ForEach(detail.latestReviews.indices, id: \.self) { index in
+                        let review = detail.latestReviews[index]
+                        HStack(spacing: 8) {
+                            Text(review.author.map { "@\($0)" } ?? "ghost").foregroundStyle(Theme.text)
+                            Spacer()
+                            ReviewStatePill(state: review.state)
+                        }
+                    }
+                    ForEach(detail.requestedReviewers, id: \.self) { reviewer in
+                        HStack(spacing: 8) {
+                            Text("@\(reviewer)").foregroundStyle(Theme.text)
+                            Spacer()
+                            Pill("Awaiting review", systemImage: "clock", color: Theme.textTertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func files(_ detail: PullRequestDetail) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Files changed").font(Theme.heading(17)).foregroundStyle(Theme.text)
+                    Text("\(detail.fileCount)").font(Theme.heading(17)).foregroundStyle(Theme.textTertiary)
+                    Spacer()
+                    let viewed = detail.files.filter(\.isViewed).count
+                    Text("\(viewed) of \(detail.fileCount) viewed").font(.caption).foregroundStyle(Theme.textTertiary)
+                }
+                ForEach(detail.files) { file in
+                    HStack(spacing: 10) {
+                        ChangeTypeBadge(changeType: file.changeType)
+                        Text(file.path)
+                            .font(Theme.code)
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 8)
+                        HStack(spacing: 4) {
+                            Text("+\(file.additions)").foregroundStyle(Theme.success)
+                            Text("−\(file.deletions)").foregroundStyle(Theme.danger)
+                        }
+                        .font(.caption.monospacedDigit())
+                        Image(systemName: file.isViewed ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(file.isViewed ? Theme.success : Theme.border)
+                            .help(file.isViewed ? "Viewed" : "Not viewed yet")
+                    }
+                }
+                if detail.fileCount > detail.files.count {
+                    Text("\(detail.fileCount - detail.files.count) more files appear with the diff view.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+            }
+        }
+    }
+
+    private func threads(_ detail: PullRequestDetail) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Review threads").font(Theme.heading(17)).foregroundStyle(Theme.text)
+                    Text("\(detail.threadCount)").font(Theme.heading(17)).foregroundStyle(Theme.textTertiary)
+                    Spacer()
+                    let open = detail.threads.filter { !$0.isResolved }.count
+                    Text("\(open) unresolved").font(.caption).foregroundStyle(Theme.textTertiary)
+                }
+                ForEach(detail.threads) { thread in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                            if thread.isResolved { Pill("Resolved", color: Theme.success) }
+                            if thread.isOutdated { Pill("Outdated", color: Theme.textTertiary) }
+                        }
+                        if let first = thread.comments.first {
+                            Text("@\(first.author ?? "ghost"): \(first.body)")
+                                .font(.callout)
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(2)
+                        }
+                        if thread.comments.count > 1 {
+                            Text("\(thread.comments.count - 1) more \(thread.comments.count == 2 ? "reply" : "replies")")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func checks(_ detail: PullRequestDetail) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Checks").font(Theme.heading(17)).foregroundStyle(Theme.text)
+                    Spacer()
+                    let failed = detail.checks.filter { $0.outcome == .failure }.count
+                    let pending = detail.checks.filter { $0.outcome == .pending }.count
+                    Text(failed > 0 ? "\(failed) failing" : pending > 0 ? "\(pending) running" : "All passed")
+                        .font(.caption)
+                        .foregroundStyle(failed > 0 ? Theme.danger : Theme.textTertiary)
+                }
+                ForEach(detail.checks) { check in
+                    HStack(spacing: 10) {
+                        CheckOutcomeIcon(outcome: check.outcome)
+                        Text(check.name).foregroundStyle(Theme.text).lineLimit(1)
+                        Spacer()
+                        if let url = check.url {
+                            Button("Details") { openURL(url) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.accentStrong)
+                                .font(.caption)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct StatePill: View {
+    let state: PullRequestDetail.State
+    let isDraft: Bool
+
+    var body: some View {
+        switch (state, isDraft) {
+        case (.open, true): Pill("Draft", systemImage: "pencil", color: Theme.textTertiary)
+        case (.open, false): Pill("Open", systemImage: "arrow.triangle.pull", color: Theme.success)
+        case (.merged, _): Pill("Merged", systemImage: "arrow.triangle.merge", color: Theme.info)
+        case (.closed, _): Pill("Closed", systemImage: "xmark", color: Theme.danger)
+        }
+    }
+}
+
+struct ReviewStatePill: View {
+    let state: String
+
+    var body: some View {
+        switch state {
+        case "APPROVED": Pill("Approved", systemImage: "checkmark", color: Theme.success)
+        case "CHANGES_REQUESTED": Pill("Changes requested", systemImage: "arrow.uturn.backward", color: Theme.danger)
+        case "DISMISSED": Pill("Dismissed", color: Theme.textTertiary)
+        case "PENDING": Pill("Pending", color: Theme.textTertiary)
+        default: Pill("Commented", systemImage: "text.bubble", color: Theme.info)
+        }
+    }
+}
+
+struct BranchChip: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(.caption.monospaced())
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Theme.sunken, in: .capsule)
+    }
+}
+
+struct ChangeTypeBadge: View {
+    let changeType: String
+
+    var body: some View {
+        let (letter, color): (String, Color) = switch changeType {
+        case "ADDED": ("A", Theme.success)
+        case "DELETED": ("D", Theme.danger)
+        case "RENAMED", "COPIED": ("R", Theme.info)
+        default: ("M", Theme.warning)
+        }
+        Text(letter)
+            .font(.caption2.weight(.bold).monospaced())
+            .foregroundStyle(color)
+            .frame(width: 18, height: 18)
+            .background(color.opacity(0.14), in: .rect(cornerRadius: 4, style: .continuous))
+            .help(changeType.capitalized)
+    }
+}
+
+struct CheckOutcomeIcon: View {
+    let outcome: PullRequestDetail.Check.Outcome
+
+    var body: some View {
+        let (symbol, color): (String, Color) = switch outcome {
+        case .success: ("checkmark.circle.fill", Theme.success)
+        case .failure: ("xmark.circle.fill", Theme.danger)
+        case .pending: ("clock.fill", Theme.warning)
+        case .neutral: ("minus.circle.fill", Theme.textTertiary)
+        case .skipped: ("arrow.uturn.right.circle", Theme.textTertiary)
+        }
+        Image(systemName: symbol).foregroundStyle(color)
+    }
+}
