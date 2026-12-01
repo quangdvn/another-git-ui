@@ -9,14 +9,14 @@ import SwiftUI
 struct ScopedHistoryView: View {
     @State private var store: ScopedHistoryStore
     let repository: RepositoryStore
-    let onScope: (HistoryScope) -> Void
+    let onOpen: (RepositoryDestination) -> Void
     let onClose: () -> Void
     @State private var selection: String?
 
-    init(store: ScopedHistoryStore, repository: RepositoryStore, onScope: @escaping (HistoryScope) -> Void, onClose: @escaping () -> Void) {
+    init(store: ScopedHistoryStore, repository: RepositoryStore, onOpen: @escaping (RepositoryDestination) -> Void, onClose: @escaping () -> Void) {
         _store = State(initialValue: store)
         self.repository = repository
-        self.onScope = onScope
+        self.onOpen = onOpen
         self.onClose = onClose
     }
 
@@ -113,7 +113,7 @@ struct ScopedHistoryView: View {
 
     @ViewBuilder private var detail: some View {
         if let revision = store.fileRevisions.first(where: { $0.id == selection }) {
-            CommitDetailView(store: repository.commitStore(for: revision.commit), gitHub: repository.info?.gitHub, focus: revision.change.path, onHistory: onScope)
+            CommitDetailView(store: repository.commitStore(for: revision.commit), gitHub: repository.info?.gitHub, focus: revision.change.path, onOpen: onOpen)
                 .id(revision.id)
         } else if let revision = store.lineRevisions.first(where: { $0.id == selection }) {
             LineRevisionView(revision: revision, path: store.scope.path)

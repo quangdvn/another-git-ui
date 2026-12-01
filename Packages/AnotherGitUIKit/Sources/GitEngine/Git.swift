@@ -70,15 +70,38 @@ public struct Git: Sendable {
         "GIT_INDEX_FILE": nil,
     ]
 
-    func command(_ arguments: [String], in repository: Repository?, outputLimit: Int? = nil) -> Command {
+    func command(_ arguments: [String], in repository: Repository?, outputLimit: Int? = nil, timeout: Duration? = .seconds(30)) -> Command {
         let location = repository?.locationArguments ?? []
         // A repository's own config can name commands git runs for fsmonitor, and signature checks run gpg per commit.
         let settings = ["-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
-        var command = Command(path, location + settings + arguments, environment: Self.environment)
+        var command = Command(path, location + settings + arguments, environment: Self.environment, timeout: timeout)
         if let outputLimit {
             command.outputLimit = outputLimit
         }
         return command
+    }
+
+    /// Streams the output of `git <arguments>` line by line; ending the iteration stops git.
+    func stream(_ arguments: [String], in repository: Repository?, timeout: Duration? = .seconds(30)) -> AsyncThrowingStream<String, any Error> {
+        let records = runner.records(command(arguments, in: repository, timeout: timeout), separator: 0x0A)
+        let gitPath = path
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await record in records {
+                        continuation.yield(String(decoding: record, as: UTF8.self))
+                    }
+                    continuation.finish()
+                } catch ShellError.launchFailed {
+                    continuation.finish(throwing: GitError.notInstalled(path: gitPath))
+                } catch let ShellError.failed(_, _, stderr) {
+                    continuation.finish(throwing: GitError.failed(command: arguments.first ?? "", message: stderr.trimmingCharacters(in: .whitespacesAndNewlines)))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     /// Runs `git <arguments>`; a non-zero exit throws with git's message unless it's in `allowedExits`.

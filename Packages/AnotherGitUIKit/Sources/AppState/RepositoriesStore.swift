@@ -75,11 +75,13 @@ public final class RepositoryStore {
     public private(set) var error: String?
 
     @ObservationIgnored let git: Git
+    @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
     @ObservationIgnored private var layout = GraphLayout()
 
-    public init(repository: Repository, git: Git) {
+    public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil) {
         self.repository = repository
         self.git = git
+        self.lookUpPullRequests = lookUpPullRequests
     }
 
     /// Describes the repository and loads the first page of history, both at once: only a detached HEAD needs another walk.
