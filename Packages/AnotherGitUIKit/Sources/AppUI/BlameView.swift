@@ -1,0 +1,214 @@
+import AppKit
+import AppState
+import GitEngine
+import GitHubAPI
+import Highlight
+import SwiftUI
+
+/// What replaces the graph in a repository's window: a file's or some lines' history, or a file's blame.
+enum RepositoryDestination: Hashable {
+    case history(HistoryScope)
+    case blame(path: String, revision: String)
+}
+
+/// A file's blame at a revision. Beside each block of lines: an age bar (GitHub's 10 steps, oldest faintest) and the
+/// commit that last changed it; hovering over the gutter shows that commit and its pull request.
+struct BlameView: View {
+    @State private var store: BlameStore
+    let onClose: () -> Void
+    @State private var tokens: [[SyntaxToken]] = []
+    @Environment(\.openURL) private var openURL
+
+    init(store: BlameStore, onClose: @escaping () -> Void) {
+        _store = State(initialValue: store)
+        self.onClose = onClose
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.text.rectangle")
+                    .foregroundStyle(Theme.accentStrong)
+                Text("Blame of")
+                    .font(Theme.heading(16))
+                    .foregroundStyle(Theme.text)
+                Text(store.path)
+                    .font(.callout.monospaced())
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("at \(store.revision.prefix(7))")
+                    .font(.callout.monospaced())
+                    .foregroundStyle(Theme.textTertiary)
+                if store.isBlaming {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer()
+                AgeLegend()
+                Button("Done", action: onClose)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            if let error = store.error {
+                ProblemNote(message: error, command: nil)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                ScrollView {
+                    BlameLines(store: store, tokens: tokens) { openURL($0) }
+                        .padding(.vertical, 8)
+                }
+            }
+        }
+        .background(Theme.canvas)
+        .task { await store.load() }
+        .task(id: store.lines.count) {
+            guard let language = SyntaxLanguage(path: store.path), !store.lines.isEmpty else { return }
+            tokens = await SyntaxHighlighter.shared.highlight(store.lines.joined(separator: "\n"), as: language)
+        }
+    }
+}
+
+/// The lines of a blame, lazily, so a file of thousands of lines scrolls smoothly.
+struct BlameLines: View {
+    let store: BlameStore
+    let tokens: [[SyntaxToken]]
+    let openURL: (URL) -> Void
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(store.lines.indices, id: \.self) { index in
+                let owner = index < store.owners.count ? store.owners[index] : nil
+                let above = index > 0 && index - 1 < store.owners.count ? store.owners[index - 1] : nil
+                let startsBlock = index == 0 || owner?.commit.id != above?.commit.id
+                BlameLineRow(
+                    number: index + 1,
+                    text: store.lines[index],
+                    tokens: index < tokens.count ? tokens[index] : nil,
+                    owner: owner,
+                    startsBlock: startsBlock,
+                    age: owner.flatMap { store.ages[$0.commit.id] },
+                    pullRequest: owner.flatMap { store.pullRequests[$0.commit.id] },
+                    currentPath: store.path,
+                    openURL: openURL
+                )
+            }
+        }
+    }
+}
+
+struct BlameLineRow: View {
+    static let gutterWidth: CGFloat = 260
+
+    let number: Int
+    let text: String
+    let tokens: [SyntaxToken]?
+    let owner: BlameRun?
+    let startsBlock: Bool
+    let age: Int?
+    let pullRequest: CommitPullRequest?
+    let currentPath: String
+    let openURL: (URL) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            gutter
+                .frame(width: Self.gutterWidth, alignment: .leading)
+                .padding(.leading, 12)
+                .padding(.trailing, 8)
+                .contentShape(.rect)
+                .help(tooltip)
+                .contextMenu {
+                    if let pullRequest {
+                        Button("Open Pull Request #\(pullRequest.number)") { openURL(pullRequest.url) }
+                    }
+                    if let owner {
+                        Button("Copy Commit ID") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(owner.commit.id, forType: .string)
+                        }
+                    }
+                }
+            LineNumber(number: number)
+            Text(DiffText.styled(text, tokens: tokens))
+                .font(Theme.code)
+                .foregroundStyle(Theme.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 1)
+                .padding(.leading, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The age bar and the line between blocks take the row's full height, even when the code wraps.
+        .background(alignment: .leading) {
+            (age.map(Self.color) ?? Theme.border.opacity(0.5)).frame(width: 4)
+        }
+        .overlay(alignment: .top) {
+            if startsBlock, number > 1 {
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
+        }
+    }
+
+    @ViewBuilder private var gutter: some View {
+        if startsBlock, let owner {
+            HStack(spacing: 6) {
+                Text(owner.commit.summary)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let pullRequest {
+                    Text("#\(pullRequest.number)")
+                        .foregroundStyle(Theme.info)
+                }
+                Text(owner.commit.authorDate.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+            .font(.caption)
+            .padding(.vertical, 2)
+        } else {
+            Color.clear.frame(height: 1)
+        }
+    }
+
+    private var tooltip: String {
+        guard let owner else { return "" }
+        var lines = [
+            owner.commit.summary,
+            "\(owner.commit.authorName) · \(owner.commit.authorDate.formatted(date: .abbreviated, time: .shortened)) · \(owner.commit.id.prefix(7))",
+        ]
+        if let pullRequest {
+            lines.append("#\(pullRequest.number) \(pullRequest.title)")
+        }
+        if owner.path != currentPath {
+            lines.append("Written in \(owner.path)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Age 1 (oldest) is faint and age 10 (newest) is the full accent, as on GitHub.
+    static func color(_ age: Int) -> Color {
+        Theme.accent.opacity(0.12 + 0.088 * Double(min(max(age, 1), 10) - 1))
+    }
+}
+
+/// "Older" to "Newer" in the ten age colors.
+struct AgeLegend: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Older")
+            HStack(spacing: 1) {
+                ForEach(1...10, id: \.self) { age in
+                    BlameLineRow.color(age).frame(width: 6, height: 10)
+                }
+            }
+            Text("Newer")
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.textTertiary)
+        .accessibilityHidden(true)
+    }
+}

@@ -83,9 +83,18 @@ public final class AppModel {
         if let store = histories[repository] {
             return store
         }
-        let store = RepositoryStore(repository: repository, git: git)
+        let store = RepositoryStore(repository: repository, git: git) { [weak self] gitHub, ids in
+            guard let client = await self?.client(forHost: gitHub.host) else { return [:] }
+            return try await client.pullRequests(forCommits: ids, owner: gitHub.owner, name: gitHub.name)
+        }
         histories[repository] = store
         return store
+    }
+
+    /// A client for `host`: the selected account's when it's on that host, else the first signed-in account there.
+    private func client(forHost host: String) -> GitHubClient? {
+        let candidates = [accounts.selection].compactMap { $0 } + accounts.accounts.map(\.id)
+        return candidates.first { $0.host == host }.flatMap { session(for: $0)?.client }
     }
 
     /// Removes the repository from the list. Its files stay as they are.

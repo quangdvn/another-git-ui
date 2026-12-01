@@ -46,10 +46,23 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - The history replaces the graph until Done (Esc). A file's entries show that file's diff with "Show all files", and a line entry shows only the hunks for the tracked lines.
      - The pull request diff has no menu yet: without a local clone that's step 8.
      - Verified with fixture tests (rename followed with paging; `-L` keeps only the commits that touched the line) and light and dark snapshots.
-6. [ ] Blame gutter:
+6. [x] Blame gutter:
    - Stream `git blame --porcelain`.
    - Color by an age heatmap: commit-time quantiles mapped to 1–10, like GitHub's `age`.
    - Hover shows the commit and its linked PR (`associatedPullRequests`; confirm the field name by introspection).
+   - Done 2026-12-02 (`feat/blame`):
+     - "Blame File" sits on a commit diff's file header. A file the commit deleted is blamed from the parent.
+     - The file's lines come first (`cat-file blob`, up to 4 MB). Then `blame --incremental -M -C` streams in and fills the gutter about every 100 ms.
+     - Ages run from 1 to 10 by where each commit's time ranks among the file's commits.
+     - Hovering anywhere in a block's gutter shows the summary, author, date, ID and PR, plus the old path for lines written before a rename. The context menu has Open Pull Request and Copy Commit ID.
+     - Introspection confirmed `Commit.associatedPullRequests(first:after:before:last:orderBy:)`. PRs are fetched 100 commits per aliased `object(oid:)` query, which costs 1 point, through the account on the remote's host. `object(oid:)` takes SHA-256 IDs.
+     - Deviation from the skill's STTextView: the blame is SwiftUI rows, like the diff. Per-line gutters and hovers are simpler that way, and no new dependency is needed.
+     - Verified with:
+       - fixture tests (owners after edits and a rename, CRLF, age steps);
+       - PR lookup tests (aliases, only object IDs in the document, batches of 100);
+       - a live lookup (this repo: `9577561→#17`, `b8e2205→#16`);
+       - light and dark snapshots.
+     - On `DiffView.swift` (568 lines), blame takes 99 ms with `-C` and 36 ms without.
 7. [ ] Compare: a branch/ref picker that shows ahead/behind lists and a diff stat (`A...B`).
 8. [ ] No local clone: use GraphQL `Commit.history(path:)` and `Commit.blame(path:)` through `repository.object(expression:)`.
 9. [ ] PR worktree (explicit user action):

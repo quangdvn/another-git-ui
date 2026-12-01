@@ -134,4 +134,52 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    @Test func blameRendersInLightAndDark() async throws {
+        func commit(_ id: String, _ summary: String, _ author: String, daysAgo: Double) -> BlameCommit {
+            let date = Date().addingTimeInterval(-daysAgo * 86_400)
+            return BlameCommit(id: String(repeating: id, count: 32), authorName: author, authorEmail: "", authorDate: date, committerDate: date, summary: summary)
+        }
+        let old = commit("0a", "chore: initial commit", "Ada", daysAgo: 400)
+        let lanes = commit("c3", "feat: assign lanes in topological order", "Linus", daysAgo: 30)
+        let limit = commit("d4", "fix: fold lanes past the limit", "Grace", daysAgo: 1)
+        let lines = [
+            "public struct GraphLayout: Sendable {",
+            "    public let maxLanes: Int",
+            "    private var lanes: [String?] = []",
+            "",
+            "    public static let defaultMaxLanes = 12",
+            "}",
+        ]
+        let owners = [old, lanes, lanes, old, limit, old]
+        let ages = Git.ageLevels([old, lanes, limit])
+        let pullRequests = [
+            lanes.id: CommitPullRequest(number: 15, title: "feat: commit graph with lanes", url: URL(string: "https://github.com/octo/app/pull/15")!, state: "MERGED"),
+            limit.id: CommitPullRequest(number: 16, title: "fix: fold lanes", url: URL(string: "https://github.com/octo/app/pull/16")!, state: "MERGED"),
+        ]
+        let tokens = await SyntaxHighlighter.shared.highlight(lines.joined(separator: "\n"), as: .swift)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Spacer()
+                    AgeLegend()
+                }
+                .padding(12)
+                ForEach(lines.indices, id: \.self) { index in
+                    BlameLineRow(
+                        number: index + 1, text: lines[index], tokens: tokens[index],
+                        owner: BlameRun(commit: owners[index], lines: (index + 1)..<(index + 2), path: index == 0 ? "Lanes.swift" : "GraphLayout.swift"),
+                        startsBlock: index == 0 || owners[index].id != owners[index - 1].id,
+                        age: ages[owners[index].id], pullRequest: pullRequests[owners[index].id], currentPath: "GraphLayout.swift"
+                    ) { _ in }
+                }
+            }
+            .padding(.bottom, 8)
+            .frame(width: 900, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "blame-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

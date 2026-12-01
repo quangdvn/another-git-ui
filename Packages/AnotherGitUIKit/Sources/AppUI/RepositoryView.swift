@@ -6,8 +6,8 @@ import SwiftUI
 struct RepositoryView: View {
     let store: RepositoryStore
     @State private var selection: HistoryRow.ID?
-    /// A file's or some lines' history, opened from a diff's context menu, in place of the graph.
-    @State private var scope: HistoryScope?
+    /// A history or a blame, opened from a diff's context menu, in place of the graph.
+    @State private var destination: RepositoryDestination?
     @FocusState private var isHistoryFocused: Bool
 
     var body: some View {
@@ -17,17 +17,23 @@ struct RepositoryView: View {
                 .padding(.top, 20)
                 .padding(.bottom, 12)
             Rectangle().fill(Theme.border).frame(height: 1)
-            if let scope {
-                ScopedHistoryView(store: store.historyStore(for: scope), repository: store, onScope: { self.scope = $0 }) {
-                    self.scope = nil
+            switch destination {
+            case .history(let scope):
+                ScopedHistoryView(store: store.historyStore(for: scope), repository: store, onOpen: { destination = $0 }) {
+                    destination = nil
                 }
-                .id(scope)
-            } else {
+                .id(destination)
+            case .blame(let path, let revision):
+                BlameView(store: store.blameStore(path: path, revision: revision)) {
+                    destination = nil
+                }
+                .id(destination)
+            case nil:
                 HSplitView {
                     history
                         .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
                     if let row = store.rows.first(where: { $0.id == selection }) {
-                        CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { scope = $0 }
+                        CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
                             .id(row.id)
                             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                     }

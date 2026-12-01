@@ -56,6 +56,12 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **A 404 often means no access** (private repo or missing scope). Compare `X-OAuth-Scopes` with `X-Accepted-OAuth-Scopes`.
 - **Actions job logs:** `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs` redirects (302) to a short-lived URL. Drop the `Authorization` header when following that redirect.
   - The first hop goes through `send(…, followRedirects: false)`. Its task delegate refuses the redirect, so the token never reaches the blob host.
+- **Commit → pull request** (introspected 2026-12-02):
+  - Use `Commit.associatedPullRequests(first:after:before:last:orderBy:)`. The first node is usually the PR that merged the commit.
+  - Batch the lookups as aliases: `c0: object(oid: "<id>") { ... on Commit { associatedPullRequests(first: 1) { nodes { number title url state } } } }`. 16, or 100, aliases cost 1 point.
+  - `object(oid:)` takes 64-hex SHA-256 IDs.
+  - Commits GitHub doesn't have come back null.
+  - Put only validated lowercase hex IDs into the document.
 - **Merging:**
   - `mergePullRequest` takes `expectedHeadOid`, so a push made after the user confirms fails the merge instead of merging unseen commits.
   - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.

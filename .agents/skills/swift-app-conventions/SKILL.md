@@ -50,7 +50,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - Same-node tie-breaks: a bare `@variable` yields to any other capture, then the more specific name wins, then the later pattern wins (tree-sitter's own rule). Grammars disagree on where they put their catch-all.
 - Commit graph: rows have one fixed height (`GraphCell.rowHeight`) in a `LazyVStack` with no spacing, because a `List`'s row insets would break the lines between rows. Each row's `Canvas` draws its `GraphRow`.
   - The `Canvas` renderer closure isn't main-actor isolated, so statics it reads must be `nonisolated`.
-- Whole files of code (blame, file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
+- Blame is SwiftUI rows (`BlameLineRow`), like the diff, not STTextView: each line gets a gutter, a hover, and an age bar as a row background.
+- Whole files of code without a gutter (a plain file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
 ## Design (CR-01: Claude-style content on Liquid Glass)

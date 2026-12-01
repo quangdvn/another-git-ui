@@ -91,6 +91,29 @@ struct GitHubAPILiveTests {
         #expect(files.count == detail.fileCount)
     }
 
+    /// Two of this repository's merged commits (SHA-256 IDs, which `object(oid:)` takes as they are).
+    @Test func pullRequestsBehindCommitsOfThisRepository() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let commits = [
+            "9577561692b692a3d81af87bb9c11f9ffefb9b1bd1f35ccd8dc9b57b84fb2b51",
+            "b8e22057bb9912e02a475b65647bf5cd6a2c7e8d076f6ae1f9e81f38b8a82cb2",
+        ]
+
+        let found = try await github.pullRequests(forCommits: commits, owner: "quangdvn", name: "another-git-ui")
+
+        print("live: commit pull requests \(commits.map { "\($0.prefix(7))→#\(found[$0]?.number ?? 0)" })")
+        #expect(found[commits[0]]?.number == 17)
+        #expect(found[commits[1]]?.number == 16)
+        #expect(found[commits[0]]?.state == "MERGED")
+    }
+
     @Test func actionsJobLogOfAPublicPullRequest() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())

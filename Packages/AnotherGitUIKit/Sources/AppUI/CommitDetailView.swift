@@ -12,8 +12,8 @@ struct CommitDetailView: View {
     let gitHub: GitHubRepository?
     /// Shows only this file (from a file's history) until "Show all files".
     let focus: String?
-    /// Opens a file's or some lines' history from the diff's context menus.
-    let onHistory: ((HistoryScope) -> Void)?
+    /// Opens a history or a blame from the diff's context menus.
+    let onOpen: ((RepositoryDestination) -> Void)?
     @AppStorage("diffLayout") private var layout: DiffLayout = .unified
     @State private var toggled: Set<String> = []
     @State private var items: [DiffItem] = []
@@ -21,11 +21,11 @@ struct CommitDetailView: View {
     @State private var showsAllFiles = false
     @Environment(\.openURL) private var openURL
 
-    init(store: CommitStore, gitHub: GitHubRepository?, focus: String? = nil, onHistory: ((HistoryScope) -> Void)? = nil) {
+    init(store: CommitStore, gitHub: GitHubRepository?, focus: String? = nil, onOpen: ((RepositoryDestination) -> Void)? = nil) {
         _store = State(initialValue: store)
         self.gitHub = gitHub
         self.focus = focus
-        self.onHistory = onHistory
+        self.onOpen = onOpen
     }
 
     var body: some View {
@@ -58,7 +58,7 @@ struct CommitDetailView: View {
                             .padding(20)
                     }
                     DiffRows(items: items, layout: layout, toggle: toggle, openOnGitHub: commitURL.map { url in { openURL(url) } }, syntax: syntax,
-                             onHistory: onHistory.map { open in { request in scope(for: request).map(open) } }) { _ in
+                             onHistory: onOpen.map { open in { request in destination(for: request).map(open) } }) { _ in
                         EmptyView()
                     } composer: { _, _ in
                         EmptyView()
@@ -93,27 +93,33 @@ struct CommitDetailView: View {
         "\(store.detail?.files.count ?? -1)|\(layout)|\(toggled.sorted())|\(isFocused)"
     }
 
-    /// Lines on the new side are traced from this commit; deleted lines, and hunks that only delete, from its first
-    /// parent, under the file's old path if it was renamed.
-    private func scope(for request: HistoryRequest) -> HistoryScope? {
+    /// Lines on the new side are traced from this commit; deleted lines, hunks that only delete, and files this commit
+    /// deleted, from its first parent, under the file's old path if it was renamed.
+    private func destination(for request: HistoryRequest) -> RepositoryDestination? {
         let commit = store.commit
         let parent = commit.parents.first
-        let oldPath = { (path: String) in store.detail?.files.first { $0.path == path }?.previousPath ?? path }
+        let file = { (path: String) in store.detail?.files.first { $0.path == path } }
+        let oldPath = { (path: String) in file(path)?.previousPath ?? path }
         switch request {
         case .file(let path):
-            return .file(path: path, revision: commit.id)
+            return .history(.file(path: path, revision: commit.id))
+        case .blame(let path):
+            if file(path)?.status == .deleted {
+                return parent.map { .blame(path: oldPath(path), revision: $0) }
+            }
+            return .blame(path: path, revision: commit.id)
         case .line(let path, let line):
             if line.kind == .deletion {
                 guard let number = line.oldLine, let parent else { return nil }
-                return .lines(path: oldPath(path), lines: number...number, revision: parent)
+                return .history(.lines(path: oldPath(path), lines: number...number, revision: parent))
             }
-            return line.newLine.map { .lines(path: path, lines: $0...$0, revision: commit.id) }
+            return line.newLine.map { .history(.lines(path: path, lines: $0...$0, revision: commit.id)) }
         case .hunk(let path, let hunk):
             if hunk.newCount > 0 {
-                return .lines(path: path, lines: hunk.newStart...(hunk.newStart + hunk.newCount - 1), revision: commit.id)
+                return .history(.lines(path: path, lines: hunk.newStart...(hunk.newStart + hunk.newCount - 1), revision: commit.id))
             }
             guard hunk.oldCount > 0, let parent else { return nil }
-            return .lines(path: oldPath(path), lines: hunk.oldStart...(hunk.oldStart + hunk.oldCount - 1), revision: parent)
+            return .history(.lines(path: oldPath(path), lines: hunk.oldStart...(hunk.oldStart + hunk.oldCount - 1), revision: parent))
         }
     }
 
