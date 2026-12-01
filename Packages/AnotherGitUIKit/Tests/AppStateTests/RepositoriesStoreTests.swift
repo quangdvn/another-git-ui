@@ -1,0 +1,57 @@
+import Foundation
+import GitEngine
+import Shell
+import Testing
+@testable import AppState
+
+@MainActor
+@Suite struct RepositoriesStoreTests {
+    /// Answers like git for a worktree at `/work/hello` (opened from a subfolder), and like a plain folder elsewhere.
+    static let runner = FakeCommandRunner { command in
+        let arguments = command.arguments
+        guard arguments.starts(with: ["-C", "/work/hello"]) || arguments.starts(with: ["-C", "/work/hello/Sources"]) else {
+            return .exited(128, stderr: "fatal: not a git repository (or any of the parent directories): .git")
+        }
+        if arguments.contains("--show-toplevel") {
+            return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+        }
+        if arguments.contains("symbolic-ref") {
+            return .exited(0, stdout: "main\n")
+        }
+        if arguments.contains("--verify") {
+            return .exited(0, stdout: "0123456789abcdef0123456789abcdef01234567\n")
+        }
+        return .exited(1)
+    }
+
+    @Test func linksEachRepositoryOnceAndRemembersThem() async throws {
+        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let git = Git(runner: Self.runner)
+
+        let store = RepositoriesStore(git: git, defaults: defaults)
+        let added = await store.add(URL(fileURLWithPath: "/work/hello/Sources"))
+        await store.add(URL(fileURLWithPath: "/work/hello"))
+
+        #expect(added == Repository(path: "/work/hello"))
+        #expect(store.repositories == [Repository(path: "/work/hello")])
+        #expect(RepositoriesStore(git: git, defaults: defaults).repositories == [Repository(path: "/work/hello")])
+
+        store.remove(Repository(path: "/work/hello"))
+        #expect(RepositoriesStore(git: git, defaults: defaults).repositories.isEmpty)
+    }
+
+    @Test func aFolderThatIsNotARepositoryIsExplained() async throws {
+        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = RepositoriesStore(git: Git(runner: Self.runner), defaults: defaults)
+
+        let added = await store.add(URL(fileURLWithPath: "/work/notes"))
+
+        #expect(added == nil)
+        #expect(store.repositories.isEmpty)
+        #expect(store.addError == "/work/notes isn't a git repository. Choose the folder that contains its .git folder.")
+    }
+}

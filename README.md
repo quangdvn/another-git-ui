@@ -30,11 +30,20 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
 - The app never switches, adds or removes gh accounts.
 - If the app can't find `gh` when it's launched from Finder, set the path in **Settings**.
 
+## Local repositories
+
+- To add a repository, do any of the following:
+  - Choose **Add Repository…** in the sidebar (⌘O).
+  - Drop its folder on the sidebar or on the Dock icon.
+  - Run `open -a "Another Git UI" <folder>`.
+- The app only reads repositories with `/usr/bin/git` (`git -C <folder> …`), and saves only their paths. It never takes `index.lock`, runs your fsmonitor hook, or writes to a repository unless you ask it to.
+- Large histories load a page at a time. A repository with a commit-graph shows its first page much faster. For git/git, the first page takes about 80 ms with a commit-graph and about 0.8 s without one.
+
 ## Layout
 
 - `project.yml`: the XcodeGen spec for the app target.
-- `App/`: the thin app target (scenes, composition root, assets).
-- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `AppState` and `AppUI`, plus their tests.
+- `App/`: the thin app target (scenes, composition root, assets, `Info.plist`).
+- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `AppState` and `AppUI`, plus their tests.
 - `.agents/`: plans, change requests and skills for AI-assisted development. Start with [AGENTS.md](AGENTS.md).
 
 ## License

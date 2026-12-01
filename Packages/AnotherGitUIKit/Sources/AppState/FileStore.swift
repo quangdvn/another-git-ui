@@ -5,6 +5,8 @@ public enum SettingsKey {
     public static let ghPath = "ghPathOverride"
     public static let selectedAccount = "selectedAccount"
     public static let notifyReviewRequests = "notifyReviewRequests"
+    /// The linked local repositories, as JSON.
+    public static let repositories = "repositories"
 }
 
 /// Per-account files such as JSON snapshots. Never holds tokens.

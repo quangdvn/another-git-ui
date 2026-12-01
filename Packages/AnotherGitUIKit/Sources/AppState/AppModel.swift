@@ -1,16 +1,18 @@
 import Foundation
 import GHAuth
+import GitEngine
 import GitHubAPI
 import Observation
 import Shell
 
-/// The app's long-lived state: the gh setup check, the accounts, and each account's inbox.
+/// The app's long-lived state: the gh setup check, the accounts, each account's inbox, and the linked repositories.
 /// It outlives the window, so the menu bar keeps working when the window is closed.
 @MainActor
 @Observable
 public final class AppModel {
     public let setup: SetupCheckStore
     public let accounts: AccountsStore
+    public let repositories: RepositoriesStore
 
     private struct Session {
         let client: GitHubClient
@@ -20,6 +22,8 @@ public final class AppModel {
 
     @ObservationIgnored private var sessions: [AccountID: Session] = [:]
     @ObservationIgnored private var pullRequests: [String: PullRequestStore] = [:]
+    @ObservationIgnored private var histories: [Repository: RepositoryStore] = [:]
+    @ObservationIgnored private let git: Git
     @ObservationIgnored private let runner: any CommandRunner
     @ObservationIgnored private let notifier: any ReviewRequestNotifier
     @ObservationIgnored private let tokens: TokenProvider
@@ -41,6 +45,9 @@ public final class AppModel {
         self.setup = SetupCheckStore(setupCheck: setupCheck)
         self.accounts = AccountsStore(defaults: defaults)
         self.tokens = TokenProvider(cli: GhCLI(path: GhLocator.knownPaths[0], runner: runner))
+        let git = Git(runner: runner)
+        self.git = git
+        self.repositories = RepositoriesStore(git: git, defaults: defaults)
         self.files = files
         self.defaults = defaults
         self.makeTransport = makeTransport
@@ -69,6 +76,22 @@ public final class AppModel {
         let store = PullRequestStore(summary: summary, client: client)
         pullRequests[key] = store
         return store
+    }
+
+    /// The history of a linked repository, kept while the app runs.
+    public func repository(_ repository: Repository) -> RepositoryStore {
+        if let store = histories[repository] {
+            return store
+        }
+        let store = RepositoryStore(repository: repository, git: git)
+        histories[repository] = store
+        return store
+    }
+
+    /// Removes the repository from the list. Its files stay as they are.
+    public func unlink(_ repository: Repository) {
+        repositories.remove(repository)
+        histories[repository] = nil
     }
 
     /// Each account gets one client (its own URLSession and ETags), shared by its inbox and poller.

@@ -1,0 +1,96 @@
+import Foundation
+import os
+import Shell
+
+let log = Logger(subsystem: "io.github.quangdvn.AnotherGitUI", category: "GitEngine")
+
+/// Where a repository lives: a worktree (`git -C <path>`), or a bare repository (`git --git-dir=<path>`),
+/// since implicit bare-repository discovery can be turned off (`safe.bareRepository=explicit`).
+public struct Repository: Sendable, Hashable, Codable {
+    public var path: String
+    public var isBare: Bool
+
+    public init(path: String, isBare: Bool = false) {
+        self.path = path
+        self.isBare = isBare
+    }
+
+    var locationArguments: [String] {
+        isBare ? ["--git-dir=\(path)"] : ["-C", path]
+    }
+
+    /// The folder name, without a bare repository's `.git` suffix.
+    public var name: String {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        return isBare && name.hasSuffix(".git") && name.count > 4 ? String(name.dropLast(4)) : name
+    }
+}
+
+public enum GitError: Error, Sendable, Equatable, LocalizedError {
+    case notInstalled(path: String)
+    case notARepository(path: String)
+    case failed(command: String, message: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notInstalled(let path):
+            "Git isn't available at \(path). Install the Command Line Tools with `xcode-select --install`."
+        case .notARepository(let path):
+            "\(path) isn't a git repository. Choose the folder that contains its .git folder."
+        case .failed(let command, let message):
+            "git \(command) failed: \(message)"
+        }
+    }
+}
+
+/// Runs the git CLI read-only, with machine-readable output: no pager, no prompts and no optional locks,
+/// so a refresh never takes `index.lock` while the user works in a terminal or an editor.
+public struct Git: Sendable {
+    public static let defaultPath = "/usr/bin/git"
+
+    public let path: String
+    let runner: any CommandRunner
+
+    public init(path: String = Git.defaultPath, runner: any CommandRunner) {
+        self.path = path
+        self.runner = runner
+    }
+
+    static let environment: [String: String?] = [
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_PAGER": "cat",
+        // Inherited overrides would point every command at some other repository.
+        "GIT_DIR": nil,
+        "GIT_WORK_TREE": nil,
+        "GIT_INDEX_FILE": nil,
+    ]
+
+    func command(_ arguments: [String], in repository: Repository?) -> Command {
+        let location = repository?.locationArguments ?? []
+        // A repository's own config can name commands git runs for fsmonitor, and signature checks run gpg per commit.
+        let settings = ["-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
+        return Command(path, location + settings + arguments, environment: Self.environment)
+    }
+
+    /// Runs `git <arguments>`; a non-zero exit throws with git's message unless it's in `allowedExits`.
+    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = []) async throws -> CommandOutput {
+        let output: CommandOutput
+        do {
+            output = try await runner.run(command(arguments, in: repository))
+        } catch ShellError.launchFailed {
+            throw GitError.notInstalled(path: path)
+        } catch let error as ShellError {
+            throw GitError.failed(command: arguments.first ?? "", message: error.localizedDescription)
+        }
+        if case .exited(let code) = output.termination, code == 0 || allowedExits.contains(code) {
+            return output
+        }
+        throw GitError.failed(command: arguments.first ?? "", message: output.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// `git version 2.54.0 (Apple Git-157)`.
+    public func version() async throws -> String {
+        try await run(["version"], in: nil).stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
