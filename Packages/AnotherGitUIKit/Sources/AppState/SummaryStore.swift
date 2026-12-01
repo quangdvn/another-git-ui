@@ -1,0 +1,97 @@
+import Foundation
+import GitEngine
+import GitHubAPI
+import Observation
+import Summaries
+
+/// "Explain": a summary of a pull request or a commit, written on request by a language model (Apple Intelligence
+/// on this Mac in the app).
+@MainActor
+@Observable
+public final class SummaryStore {
+    public enum State: Equatable, Sendable {
+        case idle
+        case working(SummaryProgress)
+        /// The summary, and who wrote it.
+        case done(String, by: String)
+        case failed(String)
+    }
+
+    public private(set) var state: State = .idle
+
+    @ObservationIgnored private let makeModel: @Sendable () throws -> any TextModel
+    @ObservationIgnored private let change: @MainActor () async throws -> Change
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    public init(makeModel: @escaping @Sendable () throws -> any TextModel, change: @escaping @MainActor () async throws -> Change) {
+        self.makeModel = makeModel
+        self.change = change
+    }
+
+    public var isWorking: Bool {
+        if case .working = state { true } else { false }
+    }
+
+    /// Starts `explain()` in the background, so it goes on when the view that asked goes away.
+    public func start() {
+        guard !isWorking else { return }
+        task = Task { await explain() }
+    }
+
+    /// Stops a summary nobody will see, such as a commit's after another commit is selected.
+    public func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    public func explain() async {
+        guard !isWorking else { return }
+        state = .working(SummaryProgress(done: 0, total: 1))
+        let started = ContinuousClock.now
+        do {
+            let model = try makeModel()
+            let change = try await change()
+            let summary = try await Summarizer(model: model).explain(change) { @MainActor [weak self] progress in
+                self?.state = .working(progress)
+            }
+            state = .done(summary, by: model.name)
+            log.notice("summary: \(change.kind.rawValue, privacy: .public) files=\(change.files.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        } catch is CancellationError {
+            state = .idle
+        } catch {
+            state = .failed(error.localizedDescription)
+            log.error("summary: failed: \(String(describing: error), privacy: .private)")
+        }
+    }
+}
+
+extension PullRequestStore {
+    /// The pull request as the summarizer reads it: the description, and each changed file's diff.
+    func changeToExplain() async throws -> Change {
+        if detail == nil {
+            await load()
+        }
+        if files == nil {
+            await loadFiles()
+        }
+        guard let files else {
+            throw SummaryError.unavailable(filesError ?? "The pull request's files didn't load.")
+        }
+        return Change(kind: .pullRequest, title: summary.title, description: detail?.bodyText ?? "",
+                      files: files.map { Change.File(path: $0.path, hunks: $0.hunks) })
+    }
+}
+
+extension CommitStore {
+    /// The commit as the summarizer reads it: the message, and each changed file's diff.
+    func changeToExplain() async throws -> Change {
+        if detail == nil {
+            await load()
+        }
+        guard let detail else {
+            throw SummaryError.unavailable(error ?? "The commit's changes didn't load.")
+        }
+        return Change(kind: .commit, title: commit.subject, description: detail.body,
+                      files: detail.files.map { Change.File(path: $0.path, hunks: $0.hunks) })
+    }
+}

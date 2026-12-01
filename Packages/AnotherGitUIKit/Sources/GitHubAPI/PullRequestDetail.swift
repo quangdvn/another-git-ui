@@ -109,6 +109,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var deletions: Int
     public var changedFiles: Int
     public var bodyHTML: String
+    /// The description as plain text, for a summary.
+    public var bodyText: String = ""
     public var requestedReviewers: [String]
     public var latestReviews: [Review]
     public var files: [File]
@@ -150,7 +152,7 @@ enum PullRequestQuery {
           autoMergeRequest { enabledAt }
           repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod }
           additions deletions changedFiles
-          bodyHTML
+          bodyHTML bodyText
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
           latestReviews(first: 20) { nodes { author { login } state submittedAt } }
           files(first: 100) { totalCount nodes { path additions deletions changeType viewerViewedState } }
@@ -267,6 +269,7 @@ enum PullRequestQuery {
         var deletions: Int
         var changedFiles: Int
         var bodyHTML: String
+        var bodyText: String?
         var reviewRequests: Nodes<Reviewer>
         var latestReviews: Nodes<Review>
         var files: Nodes<File>?
@@ -295,7 +298,7 @@ enum PullRequestQuery {
                 viewerCanDisableAutoMerge: viewerCanDisableAutoMerge ?? false,
                 viewerCanUpdate: viewerCanUpdate ?? false,
                 reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),
-                additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML,
+                additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML, bodyText: bodyText ?? "",
                 requestedReviewers: reviewRequests.items.compactMap { $0.requestedReviewer.flatMap { $0.login ?? $0.name } },
                 latestReviews: latestReviews.items.map { .init(author: $0.author?.login, state: $0.state, submittedAt: $0.submittedAt) },
                 files: files.map {

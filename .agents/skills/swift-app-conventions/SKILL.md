@@ -15,7 +15,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 | `Highlight` | tree-sitter grammars and their bundled queries; syntax tokens for code and diff lines (`SyntaxHighlighter` actor) | `Diff` |
 | `GitHubAPI` | transport, REST/GraphQL requests, models, ETag store, rate limits | `Diff` |
 | `GitEngine` | git commands and parsers | `Shell` |
-| `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine` |
+| `Summaries` | "Explain": prompts, packing a diff into parts, the `TextModel` protocol and its Foundation Models adapter | `Diff` |
+| `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine`, `Summaries` |
 | `AppUI` | SwiftUI views and AppKit bridges | `AppState` |
 
 - The app target (`App/`) holds only `@main`, the scenes, the composition root (where the real implementations are built), assets, Info.plist and entitlements.
@@ -28,6 +29,12 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Services are `actor`s or `Sendable` structs. Models are `Sendable` value types, and `Codable` when they cross the API or cache boundary.
 - Load view data with `.task(id:)`, which cancels automatically, and pass cancellation on to requests and child processes.
 - Don't use `Task.detached`, GCD or Combine in new code unless an Apple API requires it.
+- Foundation Models (checked 2026-12-02 on macOS 27.2):
+  - The on-device model has an 8,192-token context. It reads about 400 tokens/s and writes much more slowly, so cap answers with `maximumResponseTokens`.
+  - Use a new `LanguageModelSession` per request.
+  - A small model follows a short example of the answer's form better than rules or placeholders, which it copies as labels.
+  - `PrivateCloudComputeLanguageModel` reports `.available` but fails with `ModelManagerError 1046`. It needs a managed entitlement Apple grants to eligible teams, so a build from source can't use it.
+  - Live checks: `AGUI_LIVE=1 swift test --filter "SummarizerLiveTests|SummaryLiveTests"`.
 - C callbacks (Carbon hot keys, as in `GlobalHotKey.swift`):
   - Use a file-scope function, which is nonisolated, and pass `Unmanaged.passUnretained(self).toOpaque()` as its user data.
   - Inside it, call `MainActor.assumeIsolated`. Carbon delivers on the main thread.

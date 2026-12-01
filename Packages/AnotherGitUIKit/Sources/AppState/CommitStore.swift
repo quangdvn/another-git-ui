@@ -1,6 +1,7 @@
 import Foundation
 import GitEngine
 import Observation
+import Summaries
 
 /// One commit's detail: its message body, committer and changed files with their diffs.
 @MainActor
@@ -11,12 +12,20 @@ public final class CommitStore {
     public private(set) var detail: CommitDetail?
     public private(set) var error: String?
 
-    @ObservationIgnored private let git: Git
+    /// "Explain" for this commit.
+    @ObservationIgnored public private(set) lazy var explanation = SummaryStore(makeModel: makeTextModel) { [weak self] in
+        guard let self else { throw CancellationError() }
+        return try await self.changeToExplain()
+    }
 
-    public init(commit: Commit, repository: Repository, git: Git) {
+    @ObservationIgnored private let git: Git
+    @ObservationIgnored private let makeTextModel: @Sendable () throws -> any TextModel
+
+    public init(commit: Commit, repository: Repository, git: Git, makeTextModel: @escaping @Sendable () throws -> any TextModel = { try FoundationTextModel() }) {
         self.commit = commit
         self.repository = repository
         self.git = git
+        self.makeTextModel = makeTextModel
     }
 
     public func load() async {

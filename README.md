@@ -52,6 +52,13 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
 - `another-git-ui://repo?path=<folder>` opens a linked repository. For a folder that isn't linked yet, the app asks before it runs git there, because any app or web page can send a link.
 - From a terminal: `open "another-git-ui://pr/octo-org/app/42"`.
 
+## Summaries
+
+- **Explain**, on a pull request or a commit, writes a short summary with Apple Intelligence on this Mac. Nothing leaves the Mac.
+  - A long change is read in parts first, so it can take up to a minute.
+  - Summaries can be wrong, so check them against the diff.
+- It needs Apple Intelligence turned on, in System Settings ▸ Apple Intelligence & Siri.
+
 ## Shortcuts and Spotlight
 
 - **Open Pull Request** opens a pull request picked from your inbox. A shortcut that saves one keeps working after it leaves the inbox.

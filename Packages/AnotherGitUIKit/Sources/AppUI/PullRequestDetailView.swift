@@ -70,6 +70,9 @@ struct PullRequestDetailContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
+            if let store, store.explanation.state != .idle {
+                SummaryCard(store: store.explanation)
+            }
             if let errorMessage {
                 ProblemNote(message: errorMessage, command: nil)
                     .padding(12)
@@ -123,6 +126,12 @@ struct PullRequestDetailContent: View {
                     .foregroundStyle(Theme.textTertiary)
                     .textSelection(.enabled)
                 Spacer()
+                if let store {
+                    Button("Explain", systemImage: "sparkles", action: store.explanation.start)
+                        .buttonStyle(.glass)
+                        .disabled(store.explanation.isWorking)
+                        .help("Summarize this pull request with Apple Intelligence, on this Mac")
+                }
                 Button("Open on GitHub") { openURL(summary.url) }
                     .buttonStyle(.glass)
                 if model != nil, detail?.state == .open {
