@@ -28,6 +28,11 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Services are `actor`s or `Sendable` structs. Models are `Sendable` value types, and `Codable` when they cross the API or cache boundary.
 - Load view data with `.task(id:)`, which cancels automatically, and pass cancellation on to requests and child processes.
 - Don't use `Task.detached`, GCD or Combine in new code unless an Apple API requires it.
+- C callbacks (Carbon hot keys, as in `GlobalHotKey.swift`):
+  - Use a file-scope function, which is nonisolated, and pass `Unmanaged.passUnretained(self).toOpaque()` as its user data.
+  - Inside it, call `MainActor.assumeIsolated`. Carbon delivers on the main thread.
+  - Read only `nonisolated let`s or `nonisolated static let`s before that call.
+  - Unregister in an `isolated deinit`.
 
 ## Testability
 

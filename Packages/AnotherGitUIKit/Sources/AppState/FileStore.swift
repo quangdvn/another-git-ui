@@ -9,6 +9,8 @@ public enum SettingsKey {
     public static let repositories = "repositories"
     /// The command palette's recent item IDs, most recent first.
     public static let paletteRecents = "paletteRecents"
+    /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
+    public static let globalHotKey = "globalHotKey"
 }
 
 /// Per-account files such as JSON snapshots. Never holds tokens.

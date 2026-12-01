@@ -17,7 +17,19 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - light and dark snapshots;
        - a real run where navigation through the model selected a repository opened with `open -a`.
      - Pressing ⌘K in the real app wasn't possible: UI scripting is off, and Computer Use can't be turned on in an unattended chat.
-2. [ ] Global hotkey to show or hide the window, configurable by the user. If a package is needed, use sindresorhus/KeyboardShortcuts pinned `exact:`, after user approval.
+2. [x] Global hotkey to show or hide the window, configurable by the user. If a package is needed, use sindresorhus/KeyboardShortcuts pinned `exact:`, after user approval.
+   - Done 2026-12-02 (`feat/global-hotkey`), with no package: Carbon's `RegisterEventHotKey`, which needs no Accessibility permission. That's also what KeyboardShortcuts uses.
+     - Settings ▸ Keyboard has a recorder, a real Button so it's focusable and works with VoiceOver.
+       - A shortcut needs ⌘, ⌥ or ⌃, unless it's a function key.
+       - Esc cancels and Delete removes.
+       - The current hot key is paused while recording.
+       - "Another app already uses …" appears on `eventHotKeyExistsErr`.
+     - There's no default, so the app never takes a combination the user didn't choose. The shortcut is saved as `globalHotKey` {keyCode, modifiers, display}.
+     - A press hides the app when it's in front with a window. Otherwise it unhides and opens the main window (through the menu-bar label's `openWindow`, so a closed window comes back) and activates the app.
+     - Verified with:
+       - 6 tests: recording rules, save and restore; the Carbon `kEventHotKeyPressed` event reaching only the controller whose ID it carries; a duplicate shortcut being reported; the recorder in a window (a plain letter rejected, ⌃⌥⌘F12 recorded, Esc keeps it, Delete removes it); light and dark snapshots.
+       - A real run where the app registered a shortcut saved with `defaults write` at launch (`hotkey: registered ⌃⌥⌘F12`).
+     - Not verified: pressing the shortcut in the real app. This machine doesn't allow input injection (`CGPreflightPostEventAccess` is false, Accessibility isn't trusted).
 3. [ ] App Intents and App Shortcuts: "Open pull request" and "Show review requests" (Spotlight and Shortcuts).
 4. [ ] Deep links: URL scheme `another-git-ui://` (`/pr/<owner>/<repo>/<n>`, `/repo?path=<path>`) handled with `onOpenURL`.
 5. [ ] AI summaries with Foundation Models: "Explain this PR / commit" from the diff and description.

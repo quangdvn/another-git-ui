@@ -41,9 +41,12 @@ public struct MenuBarContent: View {
 /// The menu-bar icon, with the number of open review requests beside it.
 public struct MenuBarLabel: View {
     private let model: AppModel
+    private let hotKey: HotKeyController?
+    @Environment(\.openWindow) private var openWindow
 
-    public init(model: AppModel) {
+    public init(model: AppModel, hotKey: HotKeyController? = nil) {
         self.model = model
+        self.hotKey = hotKey
     }
 
     public var body: some View {
@@ -58,6 +61,11 @@ public struct MenuBarLabel: View {
         }
         .onChange(of: count, initial: true) {
             uiLog.notice("menu-bar: reviewRequested=\(count, privacy: .public)")
+        }
+        // The label is there for the app's lifetime, so the hot key can reopen a closed window through it.
+        .onAppear {
+            let openWindow = openWindow
+            hotKey?.openMainWindow = { openWindow(id: WindowID.main) }
         }
     }
 }
