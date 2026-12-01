@@ -88,6 +88,36 @@ public final class PullRequestStore {
         detail?.files.first { $0.path == path }?.isViewed
     }
 
+    /// Adds a line comment to the viewer's pending review, starting one if needed.
+    @discardableResult
+    public func addComment(path: String, line: Int, side: String, body: String) async -> Bool {
+        guard let detail else { return false }
+        return await perform("comment") {
+            let reviewID = if let pending = detail.pendingReviewID {
+                pending
+            } else {
+                try await client.startReview(pullRequestID: detail.id)
+            }
+            try await client.addReviewComment(reviewID: reviewID, path: path, line: line, side: side, body: body)
+        }
+    }
+
+    /// Submits the pending review, or posts a one-step review when there are no pending comments.
+    @discardableResult
+    public func submitReview(_ event: ReviewEvent, body: String) async -> Bool {
+        guard let detail else { return false }
+        return await perform("submit \(event.rawValue)") {
+            try await client.submitReview(pullRequestID: detail.id, pendingReviewID: detail.pendingReviewID, event: event, body: body)
+        }
+    }
+
+    public func discardReview() async {
+        guard let reviewID = detail?.pendingReviewID else { return }
+        await perform("discard review") {
+            try await client.deleteReview(reviewID: reviewID)
+        }
+    }
+
     /// Runs a mutation, then reloads the detail so threads show GitHub's state.
     @discardableResult
     private func perform(_ name: String, _ mutation: () async throws -> Void) async -> Bool {

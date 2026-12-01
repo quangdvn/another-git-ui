@@ -52,4 +52,52 @@ struct GitHubAPIWriteTests {
         print("live-write: unviewed=\(!(detail.files.first { $0.path == file.path }?.isViewed ?? true))")
         #expect(detail.files.first { $0.path == file.path }?.isViewed == false)
     }
+
+    @Test func pendingReviewSubmitDiscardAndSelfApproval() async throws {
+        let (repository, number, owner) = try target()
+        let github = try await client(login: owner)
+        var detail = try await github.pullRequest(repository: repository, number: number)
+        if let leftover = detail.pendingReviewID {
+            try await github.deleteReview(reviewID: leftover)
+        }
+        let file = try #require(detail.files.first)
+        let threadsBefore = detail.threadCount
+
+        let review = try await github.startReview(pullRequestID: detail.id)
+        try await github.addReviewComment(
+            reviewID: review, path: file.path, line: 1, side: "RIGHT",
+            body: "Suggestion from the smoke test:\n\(Suggestion.block(["# Throwaway (edited by a suggestion)"]))"
+        )
+        detail = try await github.pullRequest(repository: repository, number: number)
+        print("live-write: pending=\(detail.pendingReviewID == review) pendingComments=\(detail.pendingCommentCount)")
+        #expect(detail.pendingReviewID == review)
+        #expect(detail.pendingCommentCount == 1)
+
+        try await github.submitReview(pullRequestID: detail.id, pendingReviewID: review, event: .comment, body: "Smoke test review from Another Git UI.")
+        detail = try await github.pullRequest(repository: repository, number: number)
+        print("live-write: submitted threads \(threadsBefore)→\(detail.threadCount) latest=\(detail.latestReviews.map { "\($0.author ?? "?"):\($0.state)" }) pending=\(detail.pendingReviewID ?? "none")")
+        // `latestReviews` leaves out the author's own reviews, so the thread count is the evidence here.
+        #expect(detail.pendingReviewID == nil)
+        #expect(detail.threadCount == threadsBefore + 1)
+
+        let discarded = try await github.startReview(pullRequestID: detail.id)
+        try await github.addReviewComment(reviewID: discarded, path: file.path, line: 2, side: "RIGHT", body: "This one gets discarded.")
+        try await github.deleteReview(reviewID: discarded)
+        // The thread count can include the discarded thread for a few seconds after the delete.
+        for _ in 0..<5 {
+            detail = try await github.pullRequest(repository: repository, number: number)
+            if detail.threadCount == threadsBefore + 1 { break }
+            try await Task.sleep(for: .seconds(1.5))
+        }
+        print("live-write: discarded pending=\(detail.pendingReviewID ?? "none") threads=\(detail.threadCount)")
+        #expect(detail.pendingReviewID == nil)
+        #expect(detail.threadCount == threadsBefore + 1)
+
+        do {
+            try await github.submitReview(pullRequestID: detail.id, pendingReviewID: nil, event: .approve, body: "")
+            Issue.record("GitHub accepted a self-approval")
+        } catch {
+            print("live-write: self-approval refused: \(error.localizedDescription)")
+        }
+    }
 }

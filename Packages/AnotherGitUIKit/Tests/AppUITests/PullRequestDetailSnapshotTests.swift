@@ -14,7 +14,7 @@ import Testing
         )
         let detail = PullRequestDetail(
             id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
-            author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
+            viewerDidAuthor: false, author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
             baseRef: "main", headRef: "feat/commit-graph", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
             reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
             requestedReviewers: ["octo-two"],

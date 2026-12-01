@@ -77,6 +77,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var repository: String
     public var state: State
     public var isDraft: Bool
+    /// GitHub doesn't let authors approve their own pull request.
+    public var viewerDidAuthor: Bool
     public var author: String?
     public var authorAvatarURL: URL?
     public var createdAt: Date
@@ -127,7 +129,7 @@ enum PullRequestQuery {
           id number title url state isDraft createdAt updatedAt
           author { login avatarUrl(size: 64) }
           baseRefName headRefName headRefOid
-          mergeable reviewDecision
+          mergeable reviewDecision viewerDidAuthor
           additions deletions changedFiles
           bodyHTML
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
@@ -226,6 +228,7 @@ enum PullRequestQuery {
         var headRefOid: String
         var mergeable: String
         var reviewDecision: String?
+        var viewerDidAuthor: Bool
         var additions: Int
         var deletions: Int
         var changedFiles: Int
@@ -242,7 +245,7 @@ enum PullRequestQuery {
             return PullRequestDetail(
                 id: id, number: number, title: title, url: url, repository: repository,
                 state: PullRequestDetail.State(rawValue: state) ?? .open, isDraft: isDraft,
-                author: author?.login, authorAvatarURL: author?.avatarUrl, createdAt: createdAt, updatedAt: updatedAt,
+                viewerDidAuthor: viewerDidAuthor, author: author?.login, authorAvatarURL: author?.avatarUrl, createdAt: createdAt, updatedAt: updatedAt,
                 baseRef: baseRefName, headRef: headRefName, headOid: headRefOid,
                 mergeable: PullRequestDetail.Mergeable(rawValue: mergeable) ?? .unknown,
                 reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),

@@ -55,7 +55,12 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **GitHub hosts SHA-256 repos.** This repo advertises `object-format=sha256`, while `cli/cli` advertises `sha1`. Treat `sha` and `oid` as opaque hex strings of 40 or 64 characters.
 - **A 404 often means no access** (private repo or missing scope). Compare `X-OAuth-Scopes` with `X-Accepted-OAuth-Scopes`.
 - **Actions job logs:** `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs` redirects (302) to a short-lived URL. Drop the `Authorization` header when following that redirect.
-- **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event.
+- **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event. GitHub's error text is "Review Can not approve your own pull request".
+- **Reviews, verified 2026-12-01 on a throwaway PR:**
+  - `latestReviews` leaves out the PR author's own reviews.
+  - REST single comments and replies each create a `COMMENTED` review with an empty body.
+  - For a few seconds after `deletePullRequestReview`, `reviewThreads.totalCount` still counts the discarded thread.
+  - A failed mutation returns `{"data":{"field":null},"errors":[…]}`, so check `errors` even when `data` is present.
 
 ## Testing
 

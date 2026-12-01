@@ -10,7 +10,7 @@ import Testing
       "createdAt":"2026-11-28T10:00:00Z","updatedAt":"2026-11-30T10:00:00Z",
       "author":{"login":"octo-one","avatarUrl":"https://avatars.githubusercontent.com/u/1?s=64"},
       "baseRefName":"main","headRefName":"feat/graph","headRefOid":"4bd4cb52ffe8b0a3f1d7e3c2b1a0918273645546372819a0b1c2d3e4f5a6b7c8",
-      "mergeable":"MERGEABLE","reviewDecision":"CHANGES_REQUESTED","additions":120,"deletions":8,"changedFiles":3,
+      "mergeable":"MERGEABLE","reviewDecision":"CHANGES_REQUESTED","viewerDidAuthor":false,"additions":120,"deletions":8,"changedFiles":3,
       "bodyHTML":"<p>Adds the <code>Canvas</code> graph.</p>",
       "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","name":"core"}},{"requestedReviewer":{"__typename":"User","login":"octo-two"}}]},
       "latestReviews":{"nodes":[{"author":{"login":"octo-three"},"state":"CHANGES_REQUESTED","submittedAt":"2026-11-29T12:00:00Z"}]},

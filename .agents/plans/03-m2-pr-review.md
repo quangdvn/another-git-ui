@@ -32,11 +32,16 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
    - Verified so far: parser tests (CRLF, unicode, no newline at EOF, git preamble, split pairing), unified and split snapshots in light and dark, and live paging of `cli/cli#15178` (4 files, 440 lines, 2 per page).
    - Not done yet: the Instruments scroll check on a 1,000+ line file.
 4. [x] Threads appear inline at their lines; outdated threads go in a separate list. Support reply, resolve and unresolve.
-5. [ ] Pending review:
+5. [x] Pending review:
    - Flow: `addPullRequestReview` (pending) → `addPullRequestReviewThread` (single- or multi-line via `startLine`/`line`, and side) → `submitPullRequestReview` with `COMMENT`, `APPROVE` or `REQUEST_CHANGES`.
    - Suggestions: a fenced `suggestion` block built from the selected range.
    - Discarding the pending review.
    → verify: on a throwaway PR in `quangdvn/another-git-ui`, add comments, reply, resolve and submit `COMMENT`, then check on github.com. Test approval only on someone else's PR (GitHub doesn't allow approving your own)
+   - Done 2026-12-01 (`feat/pending-review`), on throwaway PR #8:
+     - The live run covered start review, a line comment with a suggestion (pending, 1 comment), submit `COMMENT` (the thread count went up), start and discard a second review, and a self-approval (refused: "Can not approve your own pull request").
+     - PR #8 has been closed and its branch deleted.
+     - The UI comments on single lines (a "+" in each line's gutter). The API already supports ranges (`startLine`); a range-selection UI comes later.
+     - Approve and Request changes are disabled on your own PR (`viewerDidAuthor`).
 6. [x] `markFileAsViewed` and its un-mark counterpart (confirm the un-mark mutation's name by introspection).
    - Done 2026-12-01 (`feat/review-threads`):
      - Introspection confirmed `unmarkFileAsViewed`.

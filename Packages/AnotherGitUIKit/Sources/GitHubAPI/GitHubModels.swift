@@ -110,3 +110,19 @@ public enum JSONValue: Sendable, Equatable, Decodable {
         }
     }
 }
+
+extension JSONValue {
+    /// Follows object keys, e.g. `data["addPullRequestReview", "pullRequestReview", "id"]`.
+    public subscript(_ keys: String...) -> JSONValue? {
+        var value: JSONValue? = self
+        for key in keys {
+            guard case .object(let object)? = value else { return nil }
+            value = object[key]
+        }
+        return value
+    }
+
+    public var string: String? {
+        if case .string(let value) = self { value } else { nil }
+    }
+}
