@@ -19,10 +19,11 @@ import Testing
         {"path":"Sources/Old.swift","additions":0,"deletions":8,"changeType":"DELETED","viewerViewedState":"UNVIEWED"},
         {"path":"README.md","additions":20,"deletions":0,"changeType":"MODIFIED","viewerViewedState":"DISMISSED"}]},
       "reviewThreads":{"totalCount":2,"nodes":[
-        {"id":"T_1","isResolved":false,"isOutdated":false,"path":"Sources/Graph.swift","line":12,"startLine":10,"viewerCanResolve":true,"viewerCanReply":true,
+        {"id":"T_1","isResolved":false,"isOutdated":false,"path":"Sources/Graph.swift","line":12,"startLine":10,"diffSide":"LEFT","viewerCanResolve":true,"viewerCanReply":true,
          "comments":{"nodes":[{"id":"C_1","author":{"login":"octo-three","avatarUrl":null},"body":"Use `Canvas` here?","bodyHTML":"<p>Use <code>Canvas</code> here?</p>","createdAt":"2026-11-29T12:00:00Z"}]}},
         {"id":"T_2","isResolved":true,"isOutdated":true,"path":"Sources/Old.swift","line":null,"startLine":null,"viewerCanResolve":true,"viewerCanReply":true,
          "comments":{"nodes":[]}}]},
+      "reviews":{"nodes":[{"id":"PRR_pending","comments":{"totalCount":2}}]},
       "statusCheckRollup":{"state":"FAILURE","contexts":{"nodes":[
         {"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/octo-org/app/actions/runs/1/job/11","databaseId":11},
         {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":null,"databaseId":12},
@@ -49,6 +50,9 @@ import Testing
         #expect(detail.files.map(\.isViewed) == [true, false, false])
         #expect(detail.fileCount == 3)
         #expect(detail.threads.map(\.line) == [12, nil])
+        #expect(detail.threads.map(\.side) == ["LEFT", "RIGHT"])
+        #expect(detail.pendingReviewID == "PRR_pending")
+        #expect(detail.pendingCommentCount == 2)
         #expect(detail.threads[0].comments.first?.body == "Use `Canvas` here?")
         #expect(detail.checks.map(\.outcome) == [.success, .failure, .pending, .pending])
         #expect(detail.checks.map(\.name) == ["build", "test", "lint", "ci/legacy"])

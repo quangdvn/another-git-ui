@@ -66,11 +66,7 @@ public final class AppModel {
         if let store = pullRequests[key] {
             return store
         }
-        let store = PullRequestStore(
-            summary: summary,
-            fetch: { try await client.pullRequest(repository: summary.repository, number: summary.number) },
-            fetchFiles: { try await client.pullRequestFiles(repository: summary.repository, number: summary.number) }
-        )
+        let store = PullRequestStore(summary: summary, client: client)
         pullRequests[key] = store
         return store
     }

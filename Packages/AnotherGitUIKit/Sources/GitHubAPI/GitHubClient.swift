@@ -35,6 +35,7 @@ public enum GraphQLValue: Sendable, Encodable, ExpressibleByStringLiteral, Expre
     case string(String)
     case int(Int)
     case bool(Bool)
+    case null
 
     public init(stringLiteral value: String) { self = .string(value) }
     public init(integerLiteral value: Int) { self = .int(value) }
@@ -46,6 +47,7 @@ public enum GraphQLValue: Sendable, Encodable, ExpressibleByStringLiteral, Expre
         case .string(let value): try container.encode(value)
         case .int(let value): try container.encode(value)
         case .bool(let value): try container.encode(value)
+        case .null: try container.encodeNil()
         }
     }
 }
@@ -122,6 +124,16 @@ public actor GitHubClient {
             throw GitHubError.graphQL(envelope.errors ?? [])
         }
         return GraphQLResponse(data: value, errors: envelope.errors ?? [], ssoPartialOrganizations: Self.ssoPartialOrganizations(response))
+    }
+
+    /// Runs a mutation. Unlike queries, a failed mutation returns `{"field": null}` plus errors, so any error throws.
+    @discardableResult
+    public func mutate(_ document: String, variables: [String: GraphQLValue]) async throws -> GraphQLResponse<JSONValue> {
+        let response = try await graphQL(document, variables: variables, as: JSONValue.self)
+        guard response.errors.isEmpty else {
+            throw GitHubError.graphQL(response.errors)
+        }
+        return response
     }
 
     public static let decoder: JSONDecoder = {
