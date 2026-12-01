@@ -59,10 +59,14 @@ struct Fixture {
 
     /// Writes `file` (default `<message>.txt`) and commits it.
     func commit(_ message: String, file: String? = nil, date: Int) throws {
-        let url = root.appending(path: file ?? "\(message).txt")
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("\(message)\n".utf8).write(to: url)
+        try write(Data("\(message)\n".utf8), to: file ?? "\(message).txt")
         try git("add", "-A")
         try git("commit", "-q", "-m", message, date: date)
+    }
+
+    func write(_ contents: Data, to file: String) throws {
+        let url = root.appending(path: file)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try contents.write(to: url)
     }
 }

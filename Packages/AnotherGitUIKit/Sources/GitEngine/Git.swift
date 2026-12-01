@@ -30,6 +30,8 @@ public enum GitError: Error, Sendable, Equatable, LocalizedError {
     case notInstalled(path: String)
     case notARepository(path: String)
     case failed(command: String, message: String)
+    /// The output passed the limit the caller set.
+    case tooLarge(command: String)
 
     public var errorDescription: String? {
         switch self {
@@ -39,6 +41,8 @@ public enum GitError: Error, Sendable, Equatable, LocalizedError {
             "\(path) isn't a git repository. Choose the folder that contains its .git folder."
         case .failed(let command, let message):
             "git \(command) failed: \(message)"
+        case .tooLarge(let command):
+            "git \(command) printed more than the app loads at once."
         }
     }
 }
@@ -66,20 +70,26 @@ public struct Git: Sendable {
         "GIT_INDEX_FILE": nil,
     ]
 
-    func command(_ arguments: [String], in repository: Repository?) -> Command {
+    func command(_ arguments: [String], in repository: Repository?, outputLimit: Int? = nil) -> Command {
         let location = repository?.locationArguments ?? []
         // A repository's own config can name commands git runs for fsmonitor, and signature checks run gpg per commit.
         let settings = ["-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
-        return Command(path, location + settings + arguments, environment: Self.environment)
+        var command = Command(path, location + settings + arguments, environment: Self.environment)
+        if let outputLimit {
+            command.outputLimit = outputLimit
+        }
+        return command
     }
 
     /// Runs `git <arguments>`; a non-zero exit throws with git's message unless it's in `allowedExits`.
-    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = []) async throws -> CommandOutput {
+    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = [], outputLimit: Int? = nil) async throws -> CommandOutput {
         let output: CommandOutput
         do {
-            output = try await runner.run(command(arguments, in: repository))
+            output = try await runner.run(command(arguments, in: repository, outputLimit: outputLimit))
         } catch ShellError.launchFailed {
             throw GitError.notInstalled(path: path)
+        } catch ShellError.outputTooLarge {
+            throw GitError.tooLarge(command: arguments.first ?? "")
         } catch let error as ShellError {
             throw GitError.failed(command: arguments.first ?? "", message: error.localizedDescription)
         }

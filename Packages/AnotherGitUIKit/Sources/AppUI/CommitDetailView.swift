@@ -1,0 +1,203 @@
+import AppKit
+import AppState
+import Diff
+import GitEngine
+import GitHubAPI
+import Highlight
+import SwiftUI
+
+/// A commit: its message, author and committer, then every changed file's diff (against the first parent).
+struct CommitDetailView: View {
+    @State private var store: CommitStore
+    let gitHub: GitHubRepository?
+    @AppStorage("diffLayout") private var layout: DiffLayout = .unified
+    @State private var toggled: Set<String> = []
+    @State private var items: [DiffItem] = []
+    @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
+    @Environment(\.openURL) private var openURL
+
+    init(store: CommitStore, gitHub: GitHubRepository?) {
+        _store = State(initialValue: store)
+        self.gitHub = gitHub
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                CommitHeader(commit: store.commit, detail: store.detail, openOnGitHub: commitURL.map { url in { openURL(url) } })
+                    .padding(20)
+                if let error = store.error {
+                    ProblemNote(message: error, command: nil)
+                        .padding(.horizontal, 20)
+                } else if let detail = store.detail {
+                    ChangesBar(files: files, layout: $layout)
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                    if detail.isPatchTooLarge {
+                        Text("This commit's diff is too large to show, so its files are listed without their changes.")
+                            .font(.callout)
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(20)
+                    } else if detail.files.isEmpty {
+                        // Common for merges such as "Sync with …", whose tree matches the first parent's.
+                        Text(store.commit.parents.count > 1 ? "No file changes against the first parent." : "No file changes.")
+                            .font(.callout)
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(20)
+                    }
+                    DiffRows(items: items, layout: layout, toggle: toggle, openOnGitHub: commitURL.map { url in { openURL(url) } }, syntax: syntax) { _ in
+                        EmptyView()
+                    } composer: { _, _ in
+                        EmptyView()
+                    }
+                    .padding(.bottom, 24)
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(40)
+                }
+            }
+        }
+        .background(Theme.canvas)
+        .task { await store.load() }
+        .task(id: itemsKey) {
+            items = DiffItem.make(files, layout: layout, toggled: toggled)
+        }
+        .task(id: store.detail?.files.count) {
+            await highlightDiff(files) { syntax = $0 }
+        }
+    }
+
+    private var files: [PullRequestFile] {
+        (store.detail?.files ?? []).map(PullRequestFile.init(changed:))
+    }
+
+    private var itemsKey: String {
+        "\(store.detail?.files.count ?? -1)|\(layout)|\(toggled.sorted())"
+    }
+
+    /// GitHub shows the commit only once it's pushed; an unpushed one gives a 404 there.
+    private var commitURL: URL? {
+        gitHub.flatMap { URL(string: "https://\($0.host)/\($0.owner)/\($0.name)/commit/\(store.commit.id)") }
+    }
+
+    private func toggle(_ path: String) {
+        if toggled.contains(path) {
+            toggled.remove(path)
+        } else {
+            toggled.insert(path)
+        }
+    }
+}
+
+struct CommitHeader: View {
+    let commit: Commit
+    let detail: CommitDetail?
+    let openOnGitHub: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(commit.subject)
+                .font(Theme.heading(20))
+                .foregroundStyle(Theme.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if let body = detail?.body, !body.isEmpty {
+                Text(body)
+                    .font(.callout)
+                    .foregroundStyle(Theme.textSecondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Monogram(text: commit.authorName, size: 22)
+                Text(people)
+                    .font(.callout)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+            }
+            HStack(spacing: 6) {
+                ForEach(commit.refs, id: \.self) { RefPill(ref: $0) }
+                Text(commit.id.prefix(12))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Theme.textTertiary)
+                    .textSelection(.enabled)
+                    .help(commit.id)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(commit.id, forType: .string)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .help("Copy the full commit ID")
+                if !commit.parents.isEmpty {
+                    Text(commit.parents.count > 1 ? "Parents" : "Parent")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                    ForEach(commit.parents, id: \.self) { parent in
+                        Text(parent.prefix(7))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.textTertiary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Spacer()
+                if let openOnGitHub {
+                    Button("Open on GitHub", action: openOnGitHub)
+                        .buttonStyle(.glass)
+                }
+            }
+        }
+    }
+
+    private var people: String {
+        let authored = "\(commit.authorName) authored \(commit.authorDate.formatted(.relative(presentation: .named)))"
+        guard let detail, detail.committerName != commit.authorName else { return authored }
+        return "\(authored) · \(detail.committerName) committed \(detail.committerDate.formatted(.relative(presentation: .named)))"
+    }
+}
+
+/// How many files changed, with their lines added and removed, and the unified/split switch.
+struct ChangesBar: View {
+    let files: [PullRequestFile]
+    @Binding var layout: DiffLayout
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
+                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 3) {
+                Text("+\(files.reduce(0) { $0 + $1.additions })").foregroundStyle(Theme.success)
+                Text("−\(files.reduce(0) { $0 + $1.deletions })").foregroundStyle(Theme.danger)
+            }
+            .font(.callout.monospacedDigit())
+            Spacer()
+            Picker("Layout", selection: $layout) {
+                Text("Unified").tag(DiffLayout.unified)
+                Text("Split").tag(DiffLayout.split)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 160)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+}
+
+extension PullRequestFile {
+    /// A local change in the shape the diff view takes, with GitHub's status names.
+    init(changed file: ChangedFile) {
+        let lines = file.hunks?.flatMap(\.lines) ?? []
+        let status = switch file.status {
+        case .added: "added"
+        case .deleted: "removed"
+        case .modified: "modified"
+        case .renamed: "renamed"
+        case .copied: "copied"
+        case .typeChanged: "changed"
+        }
+        self.init(path: file.path, previousPath: file.previousPath, status: status, additions: lines.count(where: { $0.kind == .addition }),
+                  deletions: lines.count(where: { $0.kind == .deletion }), hunks: file.hunks)
+    }
+}

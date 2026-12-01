@@ -74,7 +74,7 @@ public final class RepositoryStore {
     public private(set) var isLoading = false
     public private(set) var error: String?
 
-    @ObservationIgnored private let git: Git
+    @ObservationIgnored let git: Git
     @ObservationIgnored private var layout = GraphLayout()
 
     public init(repository: Repository, git: Git) {

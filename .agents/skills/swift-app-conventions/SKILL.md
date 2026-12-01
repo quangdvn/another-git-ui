@@ -46,6 +46,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Diffs are SwiftUI rows in one flattened `LazyVStack` (`DiffItem`), so review threads can sit between lines. Row backgrounds go on the row, not on the gutter text, so they cover wrapped lines.
 - Syntax colors: `SyntaxHighlighter.shared` (an actor) returns tokens per `DiffLine.id`. Deleted lines are parsed with the old side, everything else with the new side. Views color the tokens with `Theme.syntax…`, and lines without tokens stay plain.
   - The grammar's query `.bundle` lives in the app's Resources, or next to the test bundle. `Bundle.main` alone doesn't find it under `swift test`.
+  - A grammar compiles its query on first use, once per launch: Swift took 628 ms in a Debug build, on the actor, never on the main thread.
   - Same-node tie-breaks: a bare `@variable` yields to any other capture, then the more specific name wins, then the later pattern wins (tree-sitter's own rule). Grammars disagree on where they put their catch-all.
 - Commit graph: rows have one fixed height (`GraphCell.rowHeight`) in a `LazyVStack` with no spacing, because a `List`'s row insets would break the lines between rows. Each row's `Canvas` draws its `GraphRow`.
   - The `Canvas` renderer closure isn't main-actor isolated, so statics it reads must be `nonisolated`.
