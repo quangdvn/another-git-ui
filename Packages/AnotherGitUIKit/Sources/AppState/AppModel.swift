@@ -13,6 +13,8 @@ public final class AppModel {
     public let setup: SetupCheckStore
     public let accounts: AccountsStore
     public let repositories: RepositoriesStore
+    public let navigation = Navigation()
+    public let palette: CommandPaletteStore
 
     private struct Session {
         let client: GitHubClient
@@ -52,6 +54,7 @@ public final class AppModel {
         let git = Git(runner: runner)
         self.git = git
         self.repositories = RepositoriesStore(git: git, defaults: defaults)
+        self.palette = CommandPaletteStore(defaults: defaults)
         self.files = files
         self.defaults = defaults
         self.makeTransport = makeTransport
@@ -66,6 +69,31 @@ public final class AppModel {
 
     public func inbox(for account: AccountID) -> InboxStore? {
         session(for: account)?.inbox
+    }
+
+    /// What the command palette can find: the inbox's pull requests (each once, in its first section),
+    /// the linked repositories, then the commands.
+    public var paletteItems: [PaletteItem] {
+        var items: [PaletteItem] = []
+        if let inbox = inbox?.inbox {
+            var seen = Set<PullRequestSummary.ID>()
+            for section in InboxSection.allCases {
+                for pullRequest in inbox[section].pullRequests where seen.insert(pullRequest.id).inserted {
+                    items.append(.pullRequest(pullRequest, in: section))
+                }
+            }
+        }
+        items += repositories.repositories.map(PaletteItem.repository)
+        items += PaletteCommand.all(accounts: accounts.accounts.map(\.id), selected: accounts.selection).map(PaletteItem.command)
+        return items
+    }
+
+    /// Opens the command palette with what it can find now, or closes it.
+    public func togglePalette() {
+        if !navigation.isPaletteShown {
+            palette.open(paletteItems)
+        }
+        navigation.isPaletteShown.toggle()
     }
 
     /// The detail store for a pull request from the selected account's inbox, kept while the app runs.

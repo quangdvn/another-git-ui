@@ -29,6 +29,9 @@ struct AnotherGitUIApp: App {
             RootView(model: model)
         }
         .defaultSize(width: 1040, height: 700)
+        .commands {
+            AppCommands(model: model)
+        }
 
         Settings {
             SettingsView(model: model)

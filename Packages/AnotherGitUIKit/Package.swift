@@ -53,7 +53,7 @@ let package = Package(
         .testTarget(name: "GitHubAPITests", dependencies: ["GitHubAPI", "GHAuth", "Shell"]),
         .testTarget(name: "GitEngineTests", dependencies: ["GitEngine", "Shell", "Diff"]),
         .testTarget(name: "AppStateTests", dependencies: ["AppState", "GHAuth", "GitHubAPI", "GitEngine", "Shell"]),
-        .testTarget(name: "AppUITests", dependencies: ["AppUI", "AppState", "GHAuth", "GitHubAPI", "GitEngine", "Diff", "Highlight"]),
+        .testTarget(name: "AppUITests", dependencies: ["AppUI", "AppState", "GHAuth", "GitHubAPI", "GitEngine", "Diff", "Highlight", "Shell"]),
     ],
     swiftLanguageModes: [.v6]
 )
