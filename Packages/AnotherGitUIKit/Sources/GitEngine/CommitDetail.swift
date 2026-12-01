@@ -59,15 +59,29 @@ extension Git {
         // `diff-tree -m --first-parent` still prints one diff per parent; naming both trees doesn't.
         let trees = commit.parents.first.map { [$0, commit.id] } ?? ["--root", commit.id]
         async let message = run(["show", "-s", "--format=%b%x00%cn%x00%ce%x00%ct", commit.id, "--"], in: repository).stdout
-        async let names = run(["diff-tree", "-r", "-z", "--name-status", "-M", "--no-commit-id"] + trees + ["--"], in: repository).stdout
-        async let patch = run(["diff-tree", "-p", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository, outputLimit: patchLimit).stdout
+        async let diff = changes(trees, in: repository, patchLimit: patchLimit)
 
         let fields = String(decoding: try await message, as: UTF8.self).components(separatedBy: "\0")
         guard fields.count == 4 else {
             throw GitError.failed(command: "show", message: "unexpected output")
         }
+        let (files, isTooLarge) = try await diff
+        return CommitDetail(
+            body: fields[0].trimmingCharacters(in: .whitespacesAndNewlines),
+            committerName: fields[1],
+            committerEmail: fields[2],
+            committerDate: Date(timeIntervalSince1970: TimeInterval(fields[3].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0),
+            files: files,
+            isPatchTooLarge: isTooLarge
+        )
+    }
+
+    /// The files changed between two trees (or, after `--root`, in a root commit) with their hunks, from
+    /// `diff-tree --name-status -z` and `diff-tree -p` run at once. Past `patchLimit` the files come without hunks.
+    func changes(_ trees: [String], in repository: Repository, patchLimit: Int) async throws -> (files: [ChangedFile], isPatchTooLarge: Bool) {
+        async let names = run(["diff-tree", "-r", "-z", "--name-status", "-M", "--no-commit-id"] + trees + ["--"], in: repository).stdout
+        async let patch = run(["diff-tree", "-p", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository, outputLimit: patchLimit).stdout
         var files = Self.parseNameStatus(try await names)
-        var isTooLarge = false
         do {
             let sections = Self.fileSections(try await patch)
             // Both commands list files in the same order; if they ever disagree, show the files without diffs.
@@ -77,17 +91,10 @@ extension Git {
                     files[index].hunks = section.contains("\nBinary files ") || section.contains("\nGIT binary patch") ? nil : UnifiedDiff.parse(section)
                 }
             }
+            return (files, false)
         } catch GitError.tooLarge {
-            isTooLarge = true
+            return (files, true)
         }
-        return CommitDetail(
-            body: fields[0].trimmingCharacters(in: .whitespacesAndNewlines),
-            committerName: fields[1],
-            committerEmail: fields[2],
-            committerDate: Date(timeIntervalSince1970: TimeInterval(fields[3].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0),
-            files: files,
-            isPatchTooLarge: isTooLarge
-        )
     }
 
     /// `--name-status -z`: a status (`M`, `A`, `D`, `T`, or `R`/`C` with a similarity score), then one path,

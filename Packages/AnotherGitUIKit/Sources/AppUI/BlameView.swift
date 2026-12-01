@@ -5,10 +5,11 @@ import GitHubAPI
 import Highlight
 import SwiftUI
 
-/// What replaces the graph in a repository's window: a file's or some lines' history, or a file's blame.
+/// What replaces the graph in a repository's window: a file's or some lines' history, a file's blame, or a comparison.
 enum RepositoryDestination: Hashable {
     case history(HistoryScope)
     case blame(path: String, revision: String)
+    case compare
 }
 
 /// A file's blame at a revision. Beside each block of lines: an age bar (GitHub's 10 steps, oldest faintest) and the
