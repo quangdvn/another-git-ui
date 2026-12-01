@@ -38,7 +38,14 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
      - It reuses `DiffRows` with syntax colors and the unified/split switch, and offers "Open on GitHub" when the repository has a GitHub remote.
      - Verified with fixture tests (rename with edits, delete, a path with a space, a binary file, CRLF, message body and committer, a merge, a root commit, the size limit) and light and dark snapshots.
      - Real run: this repo's newest commit, `files=8 lines=546` in 78 ms. On git/git, a treeless clone fetched the trees on first view (2.1 s, then 58 ms).
-5. [ ] File history (`--follow`) and line history (`-L`), opened from the code/diff view's context menu.
+5. [x] File history (`--follow`) and line history (`-L`), opened from the code/diff view's context menu.
+   - Done 2026-12-02 (`feat/file-history`):
+     - `Git.fileHistory` follows renames, gives each commit the path the file had then, and pages.
+     - `Git.lineHistory` runs `-L` from the revision being viewed, up to 200 commits.
+     - The commit diff has context menus: Show File History (file header), Show History of These Lines (hunk header) and Show History of This Line. A deleted line is traced from the parent under its old path.
+     - The history replaces the graph until Done (Esc). A file's entries show that file's diff with "Show all files", and a line entry shows only the hunks for the tracked lines.
+     - The pull request diff has no menu yet: without a local clone that's step 8.
+     - Verified with fixture tests (rename followed with paging; `-L` keeps only the commits that touched the line) and light and dark snapshots.
 6. [ ] Blame gutter:
    - Stream `git blame --porcelain`.
    - Color by an age heatmap: commit-time quantiles mapped to 1–10, like GitHub's `age`.

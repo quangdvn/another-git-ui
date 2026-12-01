@@ -21,6 +21,21 @@ public struct Commit: Sendable, Hashable, Identifiable {
     }
 
     public var shortID: String { String(id.prefix(7)) }
+
+    /// From the seven fields of `Git.commitFormat`.
+    init?(fields: ArraySlice<String>) {
+        guard fields.count == 7, let id = fields.first, !id.isEmpty else { return nil }
+        let field = Array(fields)
+        self.init(
+            id: id,
+            parents: field[1].split(separator: " ").map(String.init),
+            authorName: field[2],
+            authorEmail: field[3],
+            authorDate: Date(timeIntervalSince1970: TimeInterval(field[4]) ?? 0),
+            refs: Ref.parse(field[5]),
+            subject: field[6]
+        )
+    }
 }
 
 /// A branch, remote branch or tag pointing at a commit, or a detached HEAD.
@@ -75,6 +90,9 @@ public struct Ref: Sendable, Hashable {
 extension Git {
     public static let pageSize = 500
 
+    /// Seven fields, NUL-separated: ID, parents, author name and email, author time, decorations (`--decorate=full`), subject.
+    static let commitFormat = "%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s"
+
     /// One page of history in topological order (children before their parents) across branches and remote branches,
     /// plus HEAD when it's detached. Tags show up as decorations; walking them too costs ~110 ms more on git/git.
     /// Each page re-runs git with `--skip`, so memory holds only the pages shown. Without a commit-graph, git walks the
@@ -88,7 +106,7 @@ extension Git {
     public func log(_ repository: Repository, includingHead: Bool = false, skip: Int = 0, limit: Int = Git.pageSize) async throws -> [Commit] {
         var arguments = [
             "log", "--topo-order", "-z", "--decorate=full",
-            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s",
+            "--format=\(Self.commitFormat)",
             "-n", String(limit), "--skip=\(skip)",
             "--branches", "--remotes",
         ]
@@ -111,18 +129,10 @@ extension Git {
         commits.reserveCapacity(fields.count / 7)
         var index = 0
         while index + 7 <= fields.count {
-            let field = Array(fields[index..<index + 7])
+            if let commit = Commit(fields: fields[index..<index + 7]) {
+                commits.append(commit)
+            }
             index += 7
-            guard !field[0].isEmpty else { continue }
-            commits.append(Commit(
-                id: field[0],
-                parents: field[1].split(separator: " ").map(String.init),
-                authorName: field[2],
-                authorEmail: field[3],
-                authorDate: Date(timeIntervalSince1970: TimeInterval(field[4]) ?? 0),
-                refs: Ref.parse(field[5]),
-                subject: field[6]
-            ))
         }
         return commits
     }

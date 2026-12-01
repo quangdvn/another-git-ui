@@ -96,4 +96,42 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    @Test func scopedHistoryRendersInLightAndDark() throws {
+        let renamed = ChangedFile(path: "Sources/GitEngine/GraphLayout.swift", previousPath: "Sources/GitEngine/Lanes.swift", status: .renamed)
+        let revisions = [
+            (Self.commits[2], ChangedFile(path: renamed.path, status: .modified)),
+            (Self.commits[4], renamed),
+            (Self.commits[7], ChangedFile(path: "Sources/GitEngine/Lanes.swift", status: .added)),
+        ]
+        let hunks = UnifiedDiff.parse("""
+        @@ -12,2 +12,2 @@ public struct GraphLayout: Sendable {
+        -    public static let defaultMaxLanes = 8
+        +    public static let defaultMaxLanes = 12
+        """)
+        let file = PullRequestFile(path: renamed.path, previousPath: nil, status: "modified", additions: 1, deletions: 1, hunks: hunks)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(revisions, id: \.0.id) { commit, change in
+                        ScopedRow(commit: commit, note: ScopedHistoryView.note(change), isSelected: commit.id == revisions[0].0.id) {}
+                    }
+                }
+                .padding(.vertical, 8)
+                Rectangle().fill(Theme.border).frame(height: 1)
+                CommitHeader(commit: Self.commits[2], detail: nil, openOnGitHub: nil)
+                    .padding(20)
+                DiffRows(items: DiffItem.make([file], layout: .unified, toggled: []), layout: .unified, toggle: { _ in }, openOnGitHub: nil) { _ in
+                    EmptyView()
+                } composer: { _, _ in
+                    EmptyView()
+                }
+            }
+            .frame(width: 720, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "scoped-history-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

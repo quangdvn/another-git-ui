@@ -6,6 +6,8 @@ import SwiftUI
 struct RepositoryView: View {
     let store: RepositoryStore
     @State private var selection: HistoryRow.ID?
+    /// A file's or some lines' history, opened from a diff's context menu, in place of the graph.
+    @State private var scope: HistoryScope?
     @FocusState private var isHistoryFocused: Bool
 
     var body: some View {
@@ -15,13 +17,20 @@ struct RepositoryView: View {
                 .padding(.top, 20)
                 .padding(.bottom, 12)
             Rectangle().fill(Theme.border).frame(height: 1)
-            HSplitView {
-                history
-                    .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
-                if let row = store.rows.first(where: { $0.id == selection }) {
-                    CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub)
-                        .id(row.id)
-                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            if let scope {
+                ScopedHistoryView(store: store.historyStore(for: scope), repository: store, onScope: { self.scope = $0 }) {
+                    self.scope = nil
+                }
+                .id(scope)
+            } else {
+                HSplitView {
+                    history
+                        .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                    if let row = store.rows.first(where: { $0.id == selection }) {
+                        CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { scope = $0 }
+                            .id(row.id)
+                            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
         }
