@@ -114,6 +114,32 @@ struct GitHubAPILiveTests {
         #expect(found[commits[0]]?.state == "MERGED")
     }
 
+    /// This repository's README at a fixed commit on main: what a pull request without a local clone shows.
+    @Test func historyAndBlameOfAFileWithoutAClone() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let revision = "8cb5533a90cd1dd5065c48e19f4ad36963152344be683fe14e9e098f0897d0b8"
+
+        let history = try await github.fileHistory(owner: "quangdvn", name: "another-git-ui", revision: revision, path: "README.md")
+        let blame = try await github.blame(owner: "quangdvn", name: "another-git-ui", revision: revision, path: "README.md")
+
+        let lines = blame.text?.split(separator: "\n", omittingEmptySubsequences: false).count ?? 0
+        let covered = blame.ranges.reduce(0) { $0 + $1.lines.count }
+        print("live: README history=\(history.count) [\(history.compactMap { $0.pullRequest.map { "#\($0.number)" } }.joined(separator: ","))] blame ranges=\(blame.ranges.count) lines=\(covered) ages=\(Set(blame.ranges.map(\.age)).sorted())")
+        #expect(history.count >= 2)
+        #expect(history.contains { $0.pullRequest?.number == 14 })
+        #expect(blame.text != nil)
+        // The ranges cover every line; the text ends with a newline, which leaves one empty piece.
+        #expect(covered == lines - 1)
+        #expect(blame.ranges.allSatisfy { (1...10).contains($0.age) })
+    }
+
     @Test func actionsJobLogOfAPublicPullRequest() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())

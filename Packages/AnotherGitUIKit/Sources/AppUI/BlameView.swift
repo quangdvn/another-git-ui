@@ -58,7 +58,7 @@ struct BlameView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 ScrollView {
-                    BlameLines(store: store, tokens: tokens) { openURL($0) }
+                    BlameLines(lines: store.lines, owners: store.owners, ages: store.ages, pullRequests: store.pullRequests, tokens: tokens, currentPath: store.path) { openURL($0) }
                         .padding(.vertical, 8)
                 }
             }
@@ -72,27 +72,32 @@ struct BlameView: View {
     }
 }
 
-/// The lines of a blame, lazily, so a file of thousands of lines scrolls smoothly.
+/// The lines of a blame, lazily, so a file of thousands of lines scrolls smoothly. Local and GitHub blames share it.
 struct BlameLines: View {
-    let store: BlameStore
+    let lines: [String]
+    /// By line index from 0; nil until known.
+    let owners: [BlameRun?]
+    let ages: [String: Int]
+    let pullRequests: [String: CommitPullRequest]
     let tokens: [[SyntaxToken]]
+    let currentPath: String
     let openURL: (URL) -> Void
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(store.lines.indices, id: \.self) { index in
-                let owner = index < store.owners.count ? store.owners[index] : nil
-                let above = index > 0 && index - 1 < store.owners.count ? store.owners[index - 1] : nil
+            ForEach(lines.indices, id: \.self) { index in
+                let owner = index < owners.count ? owners[index] : nil
+                let above = index > 0 && index - 1 < owners.count ? owners[index - 1] : nil
                 let startsBlock = index == 0 || owner?.commit.id != above?.commit.id
                 BlameLineRow(
                     number: index + 1,
-                    text: store.lines[index],
+                    text: lines[index],
                     tokens: index < tokens.count ? tokens[index] : nil,
                     owner: owner,
                     startsBlock: startsBlock,
-                    age: owner.flatMap { store.ages[$0.commit.id] },
-                    pullRequest: owner.flatMap { store.pullRequests[$0.commit.id] },
-                    currentPath: store.path,
+                    age: owner.flatMap { ages[$0.commit.id] },
+                    pullRequest: owner.flatMap { pullRequests[$0.commit.id] },
+                    currentPath: currentPath,
                     openURL: openURL
                 )
             }

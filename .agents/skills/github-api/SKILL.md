@@ -62,6 +62,11 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - `object(oid:)` takes 64-hex SHA-256 IDs.
   - Commits GitHub doesn't have come back null.
   - Put only validated lowercase hex IDs into the document.
+- **History and blame without a clone** (introspected 2026-12-02):
+  - Go through `repository.object(expression: <commit>)`, using `... on Commit { history(path:first:) }` or `... on Commit { blame(path:) { ranges { startingLine endingLine age commit } } }`. `age` is already 1–10.
+  - Read the text with a second alias, `file: object(expression: "<commit>:<path>") { ... on Blob { text isBinary isTruncated } }`.
+  - A blame with each range's `associatedPullRequests(first: 1)` and the blob costs 1 point (120 ranges measured).
+  - There's no line-range history (`-L`) in the API.
 - **Merging:**
   - `mergePullRequest` takes `expectedHeadOid`, so a push made after the user confirms fails the merge instead of merging unseen commits.
   - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.
