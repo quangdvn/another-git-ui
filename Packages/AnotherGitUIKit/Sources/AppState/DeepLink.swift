@@ -38,6 +38,27 @@ public enum DeepLink: Equatable, Sendable {
         }
     }
 
+    /// The link to a pull request; nil when its repository isn't `owner/name`.
+    public init?(pullRequest: PullRequestSummary) {
+        let parts = pullRequest.repository.split(separator: "/").map(String.init)
+        guard parts.count == 2 else { return nil }
+        self = .pullRequest(owner: parts[0], name: parts[1], number: pullRequest.number)
+    }
+
+    public var url: URL {
+        var components = URLComponents()
+        components.scheme = Self.scheme
+        switch self {
+        case .pullRequest(let owner, let name, let number):
+            components.host = "pr"
+            components.path = "/\(owner)/\(name)/\(number)"
+        case .repository(let path):
+            components.host = "repo"
+            components.queryItems = [URLQueryItem(name: "path", value: path)]
+        }
+        return components.url!
+    }
+
     /// Owners and repository names on GitHub use letters, digits, `-`, `_` and `.`.
     private static func isNameCharacter(_ character: Character) -> Bool {
         character.isASCII && (character.isLetter || character.isNumber || "-_.".contains(character))

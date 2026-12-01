@@ -31,7 +31,7 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - SwiftPM:
   - Resolution problems: `xcodebuild -resolvePackageDependencies -project AnotherGitUI.xcodeproj`.
   - Packages with macros or plugins in CLI builds: add `-skipMacroValidation -skipPackagePluginValidation`.
-- Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = "-"`, "Sign to Run Locally"). Verified 2026-12-01: Debug builds are signed without the runtime flag (`flags=0x2(adhoc)`, plus the debug dylib), and Release builds get `flags=0x10002(adhoc,runtime)`. Both launch.
+- Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = -` in `Config/Signing.xcconfig`, "Sign to Run Locally"). That xcconfig ends with `#include? "Local.xcconfig"`, a git-ignored file where a contributor can set `DEVELOPMENT_TEAM`. Target settings in `project.yml` override xcconfig values, so keep signing settings out of `project.yml`. Verified 2026-12-01: Debug builds are signed without the runtime flag (`flags=0x2(adhoc)`, plus the debug dylib), and Release builds get `flags=0x10002(adhoc,runtime)`. Both launch.
 
 ## Verify behaviour (required before calling anything "done")
 
@@ -63,4 +63,4 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 | strict-concurrency errors | fix the isolation (`@MainActor`, `actor`, `Sendable`); use `@unchecked Sendable` or `nonisolated(unsafe)` only with a comment that proves it is safe |
 | app launched with `open` can't find `gh` | expected (launchd PATH); see skill `gh-auth` |
 | `Undefined symbols … _tree_sitter_<lang>_external_scanner_*` | the grammar's manifest adds `src/scanner.c` only if a relative `FileManager.fileExists` check passes, which fails when it is a dependency. Pin a release that lists `scanner.c` in `sources` (why JavaScript, Python and YAML are pinned to older releases) |
-| `com.apple.appintents … Code=4097` errors in the unified log of a Debug run | Apple's App Intents registration for an ad-hoc build, not our code |
+| `com.apple.appintents … Code=4097` errors in the unified log of a Debug run | linkd rejects ad-hoc builds: `log show --predicate 'process == "linkd"'` shows "Unable to get teamId … Rejecting invalid client due to requiresValidatedBundle". The intents are still extracted (`Contents/Resources/Metadata.appintents/extract.actionsdata`) and indexed, but they only run in a team-signed build. Set one in the git-ignored `Config/Local.xcconfig` (see `Config/Local.xcconfig.example`) |

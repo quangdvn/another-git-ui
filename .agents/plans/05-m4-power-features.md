@@ -30,7 +30,20 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - 6 tests: recording rules, save and restore; the Carbon `kEventHotKeyPressed` event reaching only the controller whose ID it carries; a duplicate shortcut being reported; the recorder in a window (a plain letter rejected, ⌃⌥⌘F12 recorded, Esc keeps it, Delete removes it); light and dark snapshots.
        - A real run where the app registered a shortcut saved with `defaults write` at launch (`hotkey: registered ⌃⌥⌘F12`).
      - Not verified: pressing the shortcut in the real app. This machine doesn't allow input injection (`CGPreflightPostEventAccess` is false, Accessibility isn't trusted).
-3. [ ] App Intents and App Shortcuts: "Open pull request" and "Show review requests" (Spotlight and Shortcuts).
+3. [x] App Intents and App Shortcuts: "Open pull request" and "Show review requests" (Spotlight and Shortcuts).
+   - Done 2026-12-02 (`feat/app-intents`):
+     - `App/AppIntents.swift` holds both intents, both with `supportedModes = .foreground`:
+       - `OpenPullRequestIntent` takes a `PullRequestEntity`.
+       - `ShowReviewRequestsIntent` returns the count with a dialog.
+     - `PullRequestEntity`'s ID is the PR's `another-git-ui://pr/…` link. Suggestions come from the inbox, and text search uses the palette's ranking.
+     - `AnotherGitUIShortcuts` provides two App Shortcuts with phrases.
+     - The model reaches the intents through `AppDependencyManager`. The logic is in AppState (`pullRequests(matching:)`, `showReviewRequests()`, `DeepLink.url`), and `model.openMainWindow` reopens a closed window.
+     - Verified with:
+       - 4 AppState tests;
+       - the built app's `Metadata.appintents/extract.actionsdata`, which lists both actions, the entity and both shortcuts with their phrases;
+       - linkd indexing the bundle at launch.
+     - Found: linkd rejects an ad-hoc build at run time ("Unable to get teamId … Rejecting invalid client due to requiresValidatedBundle"), so running the actions needs a team-signed build. Added the opt-in `Config/Signing.xcconfig` with `#include? "Local.xcconfig"` (git-ignored; example included). The default is still ad hoc.
+     - Not verified: running an action. There's no signing identity on this machine, and `shortcuts run` only runs user shortcuts.
 4. [x] Deep links: URL scheme `another-git-ui://` (`/pr/<owner>/<repo>/<n>`, `/repo?path=<path>`) handled with `onOpenURL`.
    - Done 2026-12-02 (`feat/deep-links`):
      - The URL type is in `project.yml`. `DeepLink` parses both forms strictly: owner and name characters are checked, the number must be positive, and the path must be absolute (`~` is expanded).

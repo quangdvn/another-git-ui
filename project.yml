@@ -19,6 +19,10 @@ targets:
     dependencies:
       - package: AnotherGitUIKit
         products: [AppUI, AppState, GHAuth, GitHubAPI, GitEngine, Diff, Highlight, Shell]
+    # Ad hoc by default; Config/Local.xcconfig (not committed) can sign with your own team.
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     settings:
       base:
         PRODUCT_NAME: AnotherGitUI
@@ -32,8 +36,7 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 quangdvn. MIT License."
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: App/AnotherGitUI.entitlements
-        # Local builds only: ad-hoc "Sign to Run Locally". No sandbox, so gh can read its own config and Keychain item.
-        CODE_SIGN_IDENTITY: "-"
+        # Signing is in Config/Signing.xcconfig. No sandbox, so gh can read its own config and Keychain item.
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: NO
     info:
