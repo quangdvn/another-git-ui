@@ -10,7 +10,7 @@ Verified on macOS 27.2 with gh 2.106.0 (two github.com accounts, tokens stored i
 ## Contract
 
 1. **Locate gh.** Apps launched from Finder or the Dock get launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`). It has no Homebrew, so `gh` is not found by name.
-   - Try in order: the path saved in Settings, then `$SHELL -lc 'command -v gh'` (login shell, ~200 ms, once per launch, 3 s timeout), then `/opt/homebrew/bin/gh`, `/usr/local/bin/gh` and `/opt/local/bin/gh`.
+   - Try in order: the path saved in Settings, then `$SHELL -lc 'command -v gh'` (login shell, ~200 ms, once per launch, 3 s timeout), then `/opt/homebrew/bin/gh`, `/usr/local/bin/gh` and `/opt/local/bin/gh`. If `$SHELL` is unset, use the account's shell from `getpwuid` (verified under `env -i`).
    - Cache the absolute path. If launching it fails, resolve it again once.
 2. **List accounts** with `gh auth status --json hosts`. With `--json` the exit code is 0 even when an account has problems, so read each account's `state`.
    ```json
@@ -20,6 +20,12 @@ Verified on macOS 27.2 with gh 2.106.0 (two github.com accounts, tokens stored i
    - The output never contains tokens.
    - `scopes` is a single string separated by `", "`.
    - Every account is listed, not only the active one.
+   - Verified 2026-12-01 (gh 2.106.0):
+     - It validates every token online, so it takes ~1.1 s.
+     - A bad token gives `"state":"error"` with `"error":"HTTP 401: Bad credentials (…)"` and no `scopes` key.
+     - No accounts gives `{"hosts":{}}`, exit 0, and a notice on stderr.
+     - `tokenSource` can be a hosts-file path instead of `keyring`.
+     - Old gh fails with `unknown flag: --json`.
 3. **Read a token** with `gh auth token -h <host> -u <login>`; it prints to stdout. This works for inactive accounts too (~170–230 ms). For expiring credentials (`gh auth login --expiring`, gh ≥ 2.103), gh refreshes the token before printing; `--no-refresh` skips that.
 4. **Keep tokens in memory only**, in an `actor` keyed by host+login. On HTTP 401:
    - Drop the cached token, read it again once, and retry the request once.

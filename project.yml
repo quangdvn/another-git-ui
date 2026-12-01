@@ -1,0 +1,44 @@
+name: AnotherGitUI
+options:
+  bundleIdPrefix: io.github.quangdvn
+  deploymentTarget:
+    macOS: "26.0"
+  xcodeVersion: "27.2"
+
+packages:
+  AnotherGitUIKit:
+    path: Packages/AnotherGitUIKit
+
+targets:
+  AnotherGitUI:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        type: syncedFolder
+    dependencies:
+      - package: AnotherGitUIKit
+        products: [AppUI, AppState, GHAuth, Shell]
+    settings:
+      base:
+        PRODUCT_NAME: AnotherGitUI
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.quangdvn.AnotherGitUI
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Another Git UI
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 quangdvn. MIT License."
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: App/AnotherGitUI.entitlements
+        # Local builds only: ad-hoc "Sign to Run Locally". No sandbox, so gh can read its own config and Keychain item.
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+    scheme:
+      testTargets:
+        - package: AnotherGitUIKit/ShellTests
+        - package: AnotherGitUIKit/GHAuthTests
+        - package: AnotherGitUIKit/AppStateTests
+        - package: AnotherGitUIKit/AppUITests

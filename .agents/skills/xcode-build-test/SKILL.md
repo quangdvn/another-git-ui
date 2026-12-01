@@ -21,15 +21,17 @@ swift test --package-path Packages/AnotherGitUIKit          # fast and headless:
 xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI \
   -destination 'platform=macOS' -derivedDataPath .build/xcode -quiet build   # or: test
 open .build/xcode/Build/Products/Debug/AnotherGitUI.app     # launchd env, same as Finder
-osascript -e 'quit app "AnotherGitUI"'
+pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that pid>
 ```
 
-- Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUITests/<Suite>`.
-- On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures.
+- Quit with `kill <pid>` (literal PID from `pgrep`). `osascript … quit app` may trigger an Automation consent prompt.
+- Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
+- `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
+- On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures. `appintentsmetadataprocessor … Metadata extraction skipped` is Xcode's note for apps that don't link App Intents, not our code.
 - SwiftPM:
   - Resolution problems: `xcodebuild -resolvePackageDependencies -project AnotherGitUI.xcodeproj`.
   - Packages with macros or plugins in CLI builds: add `-skipMacroValidation -skipPackagePluginValidation`.
-- Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = "-"`, "Sign to Run Locally"). Developer ID signing is only for releases (skill `macos-release`).
+- Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = "-"`, "Sign to Run Locally"). Verified 2026-12-01: Debug builds are signed without the runtime flag (`flags=0x2(adhoc)`, plus the debug dylib), and Release builds get `flags=0x10002(adhoc,runtime)`. Both launch.
 
 ## Verify behaviour (required before calling anything "done")
 
@@ -37,9 +39,10 @@ osascript -e 'quit app "AnotherGitUI"'
   `log show --last 5m --info --debug --style compact --predicate 'subsystem == "io.github.quangdvn.AnotherGitUI"'`
   Use `log stream` with the same predicate while you exercise the app.
 - **Snapshots:** in a `@MainActor` test:
-  - Render the view with `ImageRenderer(content: view.frame(width: 900, height: 600))`.
-  - Write `nsImage` as a PNG to `$TMPDIR` and open it with the image viewer tool to check the layout.
-  - AppKit-backed views (e.g. STTextView) don't render through ImageRenderer. Host them in an `NSView` and use `cacheDisplay(in:to:)`.
+  - Render the view with `ImageRenderer` (scale 2), inside `NSAppearance(named: .darkAqua / .aqua)?.performAsCurrentDrawingAppearance { … }` and with `.environment(\.colorScheme, …)`. `Theme` colors are dynamic `NSColor`s, so they need both.
+  - Write `cgImage` as a PNG to `$TMPDIR/AnotherGitUI-snapshots/` and open it with the image viewer tool to check the layout.
+  - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run.
+- **Real run without screenshots:** `CGWindowListCopyWindowInfo` (owner PID, bounds, on-screen) needs no Screen Recording permission. On macOS 26, `MenuBarExtra` registers with the system menu bar over XPC (the app log shows `com.apple.menubar:menu-xpc-client … Session activated`), so the app owns no layer-25 window.
 - **UI flows:** add an XCUITest target only when a plan step asks for one.
 
 ## Common errors
