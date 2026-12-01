@@ -55,6 +55,11 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **GitHub hosts SHA-256 repos.** This repo advertises `object-format=sha256`, while `cli/cli` advertises `sha1`. Treat `sha` and `oid` as opaque hex strings of 40 or 64 characters.
 - **A 404 often means no access** (private repo or missing scope). Compare `X-OAuth-Scopes` with `X-Accepted-OAuth-Scopes`.
 - **Actions job logs:** `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs` redirects (302) to a short-lived URL. Drop the `Authorization` header when following that redirect.
+  - The first hop goes through `send(…, followRedirects: false)`. Its task delegate refuses the redirect, so the token never reaches the blob host.
+- **Merging:**
+  - `mergePullRequest` takes `expectedHeadOid`, so a push made after the user confirms fails the merge instead of merging unseen commits.
+  - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.
+  - Auto-merge requires the repo setting (`autoMergeAllowed`, off in this repo) and a merge that is actually blocked (`mergeStateStatus` other than `CLEAN`).
 - **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event. GitHub's error text is "Review Can not approve your own pull request".
 - **Reviews, verified 2026-12-01 on a throwaway PR:**
   - `latestReviews` leaves out the PR author's own reviews.

@@ -61,7 +61,7 @@ public actor GitHubClient {
     public static let apiVersion = "2026-03-10"
 
     public nonisolated let host: GitHubHost
-    private let transport: any HTTPTransport
+    let transport: any HTTPTransport
     private let token: TokenSource
     private let userAgent: String
     private var etags: [URL: (etag: String, body: Data)] = [:]
@@ -142,7 +142,7 @@ public actor GitHubClient {
         return decoder
     }()
 
-    private nonisolated func request(_ url: URL, token: String) -> URLRequest {
+    nonisolated func request(_ url: URL, token: String) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -152,11 +152,11 @@ public actor GitHubClient {
     }
 
     /// Sends with the cached token; on 401, reads a fresh token once and retries.
-    private func send(label: String, _ makeRequest: (String) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func send(label: String, followRedirects: Bool = true, _ makeRequest: (String) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
         let started = ContinuousClock.now
-        var (data, response) = try await transport.send(makeRequest(try await token(false)))
+        var (data, response) = try await transport.send(makeRequest(try await token(false)), followRedirects: followRedirects)
         if response.statusCode == 401 {
-            (data, response) = try await transport.send(makeRequest(try await token(true)))
+            (data, response) = try await transport.send(makeRequest(try await token(true)), followRedirects: followRedirects)
         }
         let limit = RateLimit(response)
         if let limit {
@@ -164,7 +164,9 @@ public actor GitHubClient {
         }
         let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
         log.debug("\(label, privacy: .private) → \(response.statusCode, privacy: .public) remaining=\(limit?.remaining ?? -1, privacy: .public) \(milliseconds, privacy: .public) ms")
-        try Self.check(response, data)
+        if followRedirects || !(300..<400).contains(response.statusCode) {
+            try Self.check(response, data)
+        }
         return (data, response)
     }
 

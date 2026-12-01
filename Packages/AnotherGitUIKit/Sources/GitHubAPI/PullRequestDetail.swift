@@ -8,6 +8,12 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         case merged = "MERGED"
     }
 
+    public enum MergeMethod: String, Sendable, CaseIterable {
+        case merge = "MERGE"
+        case squash = "SQUASH"
+        case rebase = "REBASE"
+    }
+
     public enum Mergeable: String, Sendable {
         case mergeable = "MERGEABLE"
         case conflicting = "CONFLICTING"
@@ -87,6 +93,17 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var headRef: String
     public var headOid: String
     public var mergeable: Mergeable
+    /// `MergeStateStatus`: CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS or UNKNOWN.
+    public var mergeStateStatus: String
+    /// The methods the repository allows, in GitHub's order.
+    public var allowedMergeMethods: [MergeMethod]
+    public var defaultMergeMethod: MergeMethod?
+    public var autoMergeAllowed: Bool
+    public var autoMergeEnabled: Bool
+    public var viewerCanEnableAutoMerge: Bool
+    public var viewerCanDisableAutoMerge: Bool
+    /// Write access, which merging needs.
+    public var viewerCanUpdate: Bool
     public var reviewDecision: PullRequestSummary.ReviewDecision?
     public var additions: Int
     public var deletions: Int
@@ -129,7 +146,9 @@ enum PullRequestQuery {
           id number title url state isDraft createdAt updatedAt
           author { login avatarUrl(size: 64) }
           baseRefName headRefName headRefOid
-          mergeable reviewDecision viewerDidAuthor
+          mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge
+          autoMergeRequest { enabledAt }
+          repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod }
           additions deletions changedFiles
           bodyHTML
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
@@ -226,9 +245,24 @@ enum PullRequestQuery {
         var baseRefName: String
         var headRefName: String
         var headRefOid: String
+        struct RepositorySettings: Decodable, Sendable {
+            var mergeCommitAllowed: Bool
+            var squashMergeAllowed: Bool
+            var rebaseMergeAllowed: Bool
+            var autoMergeAllowed: Bool
+            var viewerDefaultMergeMethod: String?
+        }
+        struct AutoMerge: Decodable, Sendable { var enabledAt: Date? }
+
         var mergeable: String
+        var mergeStateStatus: String?
         var reviewDecision: String?
         var viewerDidAuthor: Bool
+        var viewerCanUpdate: Bool?
+        var viewerCanEnableAutoMerge: Bool?
+        var viewerCanDisableAutoMerge: Bool?
+        var autoMergeRequest: AutoMerge?
+        var repository: RepositorySettings?
         var additions: Int
         var deletions: Int
         var changedFiles: Int
@@ -248,6 +282,18 @@ enum PullRequestQuery {
                 viewerDidAuthor: viewerDidAuthor, author: author?.login, authorAvatarURL: author?.avatarUrl, createdAt: createdAt, updatedAt: updatedAt,
                 baseRef: baseRefName, headRef: headRefName, headOid: headRefOid,
                 mergeable: PullRequestDetail.Mergeable(rawValue: mergeable) ?? .unknown,
+                mergeStateStatus: mergeStateStatus ?? "UNKNOWN",
+                allowedMergeMethods: [
+                    self.repository?.mergeCommitAllowed == true ? PullRequestDetail.MergeMethod.merge : nil,
+                    self.repository?.squashMergeAllowed == true ? .squash : nil,
+                    self.repository?.rebaseMergeAllowed == true ? .rebase : nil,
+                ].compactMap { $0 },
+                defaultMergeMethod: self.repository?.viewerDefaultMergeMethod.flatMap(PullRequestDetail.MergeMethod.init(rawValue:)),
+                autoMergeAllowed: self.repository?.autoMergeAllowed ?? false,
+                autoMergeEnabled: autoMergeRequest != nil,
+                viewerCanEnableAutoMerge: viewerCanEnableAutoMerge ?? false,
+                viewerCanDisableAutoMerge: viewerCanDisableAutoMerge ?? false,
+                viewerCanUpdate: viewerCanUpdate ?? false,
                 reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),
                 additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML,
                 requestedReviewers: reviewRequests.items.compactMap { $0.requestedReviewer.flatMap { $0.login ?? $0.name } },

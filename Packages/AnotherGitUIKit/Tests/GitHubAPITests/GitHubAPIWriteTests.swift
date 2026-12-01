@@ -100,4 +100,19 @@ struct GitHubAPIWriteTests {
             print("live-write: self-approval refused: \(error.localizedDescription)")
         }
     }
+
+    /// Run against a throwaway PR whose base is also a throwaway branch, so `main` never changes.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AGUI_SMOKE_MERGE"] == "1"))
+    func mergeIntoAThrowawayBase() async throws {
+        let (repository, number, owner) = try target()
+        let github = try await client(login: owner)
+        var detail = try await github.pullRequest(repository: repository, number: number)
+        try #require(detail.baseRef.hasPrefix("smoke/"), "Refusing to merge into \(detail.baseRef)")
+        let method = detail.allowedMergeMethods.contains(.squash) ? PullRequestDetail.MergeMethod.squash : try #require(detail.allowedMergeMethods.first)
+        print("live-write: merging \(detail.headRef)→\(detail.baseRef) state=\(detail.mergeStateStatus) methods=\(detail.allowedMergeMethods.map(\.rawValue)) with \(method.rawValue)")
+        try await github.merge(pullRequestID: detail.id, method: method, headOid: detail.headOid)
+        detail = try await github.pullRequest(repository: repository, number: number)
+        print("live-write: state=\(detail.state)")
+        #expect(detail.state == .merged)
+    }
 }

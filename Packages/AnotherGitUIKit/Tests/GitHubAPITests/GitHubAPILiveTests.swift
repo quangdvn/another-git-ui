@@ -6,7 +6,8 @@ import Testing
 
 /// Opt-in, read-only: `AGUI_LIVE=1 swift test --package-path Packages/AnotherGitUIKit --filter GitHubAPILiveTests`.
 /// Prints logins, statuses and rate-limit numbers only, never tokens.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1"))
+/// Serialized: the tests share one account's REST quota, which the ETag test measures.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1"))
 struct GitHubAPILiveTests {
     @Test func everyAccountReachesGitHubAndPollsWithETags() async throws {
         let runner = SubprocessRunner()
@@ -70,6 +71,40 @@ struct GitHubAPILiveTests {
         print("live: cli/cli#15178 files=\(files.count) withPatch=\(files.filter { $0.hunks != nil }.count) diffLines=\(lines)")
         #expect(files.count == 4)
         #expect(lines > 0)
+    }
+
+    /// M2 "done when": a PR with more than 300 files opens through the paginated files list.
+    @Test func pullRequestWithMoreThan300FilesOpens() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let started = ContinuousClock.now
+        let detail = try await github.pullRequest(repository: "rust-lang/rust", number: 166833)
+        let files = try await github.pullRequestFiles(repository: "rust-lang/rust", number: 166833)
+        print("live: rust-lang/rust#166833 files=\(files.count) of \(detail.fileCount) withPatch=\(files.filter { $0.hunks != nil }.count) in \(ContinuousClock.now - started)")
+        #expect(files.count > 300)
+        #expect(files.count == detail.fileCount)
+    }
+
+    @Test func actionsJobLogOfAPublicPullRequest() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+        let detail = try await github.pullRequest(repository: "cli/cli", number: 15178)
+        let check = try #require(detail.checks.first { $0.jobID != nil && $0.outcome == .success })
+        let log = try await github.jobLog(repository: "cli/cli", jobID: try #require(check.jobID))
+        print("live: job log for '\(check.name)' lines=\(log.split(separator: "\n").count) bytes=\(log.utf8.count)")
+        #expect(log.utf8.count > 100)
     }
 
     @Test func inboxCountsAndCost() async throws {
