@@ -2,9 +2,11 @@ import Foundation
 import GitEngine
 import GitHubAPI
 
-/// A link into the app: `another-git-ui://pr/<owner>/<repo>/<number>` or `another-git-ui://repo?path=<folder>`.
+/// A link into the app: `another-git-ui://pr/<owner>/<repo>/<number>` (with `?host=<host>` for GHES or GHE.com)
+/// or `another-git-ui://repo?path=<folder>`.
 public enum DeepLink: Equatable, Sendable {
-    case pullRequest(owner: String, name: String, number: Int)
+    /// `host` is nil for github.com, or when the link didn't say: then the shown account's host.
+    case pullRequest(owner: String, name: String, number: Int, host: String? = nil)
     case repository(path: String)
 
     public static let scheme = "another-git-ui"
@@ -19,12 +21,14 @@ public enum DeepLink: Equatable, Sendable {
         let parts = ([components.host ?? ""] + components.path.split(separator: "/").map(String.init)).filter { !$0.isEmpty }
         switch parts.first {
         case "pr":
+            let host = components.queryItems?.first(where: { $0.name == "host" })?.value?.lowercased()
             guard parts.count == 4, let number = Int(parts[3]), number > 0,
-                  parts[1].allSatisfy(Self.isNameCharacter), parts[2].allSatisfy(Self.isNameCharacter)
+                  parts[1].allSatisfy(Self.isNameCharacter), parts[2].allSatisfy(Self.isNameCharacter),
+                  host.map(Self.isHostName) ?? true
             else {
                 return nil
             }
-            self = .pullRequest(owner: parts[1], name: parts[2], number: number)
+            self = .pullRequest(owner: parts[1], name: parts[2], number: number, host: host == "github.com" ? nil : host)
         case "repo":
             guard parts.count == 1,
                   let path = components.queryItems?.first(where: { $0.name == "path" })?.value.map({ ($0 as NSString).expandingTildeInPath }),
@@ -38,20 +42,24 @@ public enum DeepLink: Equatable, Sendable {
         }
     }
 
-    /// The link to a pull request; nil when its repository isn't `owner/name`.
+    /// The link to a pull request, naming its host unless that's github.com; nil when its repository isn't `owner/name`.
     public init?(pullRequest: PullRequestSummary) {
         let parts = pullRequest.repository.split(separator: "/").map(String.init)
         guard parts.count == 2 else { return nil }
-        self = .pullRequest(owner: parts[0], name: parts[1], number: pullRequest.number)
+        let host = pullRequest.url.host()?.lowercased()
+        self = .pullRequest(owner: parts[0], name: parts[1], number: pullRequest.number, host: host == "github.com" ? nil : host)
     }
 
     public var url: URL {
         var components = URLComponents()
         components.scheme = Self.scheme
         switch self {
-        case .pullRequest(let owner, let name, let number):
+        case .pullRequest(let owner, let name, let number, let host):
             components.host = "pr"
             components.path = "/\(owner)/\(name)/\(number)"
+            if let host {
+                components.queryItems = [URLQueryItem(name: "host", value: host)]
+            }
         case .repository(let path):
             components.host = "repo"
             components.queryItems = [URLQueryItem(name: "path", value: path)]
@@ -62,6 +70,12 @@ public enum DeepLink: Equatable, Sendable {
     /// Owners and repository names on GitHub use letters, digits, `-`, `_` and `.`.
     private static func isNameCharacter(_ character: Character) -> Bool {
         character.isASCII && (character.isLetter || character.isNumber || "-_.".contains(character))
+    }
+
+    /// A DNS name such as `git.example.com` or `acme.ghe.com`: no port, path or user.
+    private static func isHostName(_ host: String) -> Bool {
+        host.contains(".") && !host.hasPrefix(".") && !host.hasPrefix("-")
+            && host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
     }
 }
 
@@ -79,9 +93,12 @@ extension AppModel {
     @discardableResult
     public func open(_ link: DeepLink) async -> LinkOutcome {
         switch link {
-        case .pullRequest(let owner, let name, let number):
+        case .pullRequest(let owner, let name, let number, let linkHost):
             let repository = "\(owner)/\(name)"
-            if let inbox = inbox?.inbox {
+            guard let host = linkHost ?? accounts.selection?.host else {
+                return .failed("Sign in with gh first, then check again in Setup.")
+            }
+            if accounts.selection?.host == host, let inbox = inbox?.inbox {
                 for section in InboxSection.allCases {
                     if let summary = inbox[section].pullRequests.first(where: { $0.number == number && $0.repository.lowercased() == repository.lowercased() }) {
                         navigation.show(summary.id, in: section)
@@ -90,8 +107,8 @@ extension AppModel {
                     }
                 }
             }
-            guard let account = accounts.selection, let client = client(forHost: account.host) else {
-                return .failed("Sign in with gh first, then check again in Setup.")
+            guard let client = client(forHost: host) else {
+                return .failed("No gh account is signed in to \(host). Run `gh auth login -h \(host)`, then check again in Setup.")
             }
             do {
                 let summary = try await client.pullRequestSummary(repository: repository, number: number)

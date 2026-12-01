@@ -20,9 +20,9 @@ struct PullRequestEntity: AppEntity {
     }
 
     init?(id: String) {
-        guard let url = URL(string: id), case .pullRequest(let owner, let name, let number) = DeepLink(url: url) else { return nil }
+        guard let url = URL(string: id), case .pullRequest(let owner, let name, let number, let host) = DeepLink(url: url) else { return nil }
         self.id = id
-        title = "\(owner)/\(name) #\(number)"
+        title = host.map { "\($0)/\(owner)/\(name) #\(number)" } ?? "\(owner)/\(name) #\(number)"
         subtitle = ""
     }
 

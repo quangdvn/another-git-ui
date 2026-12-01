@@ -6,11 +6,14 @@ import WebKit
 /// browser, and the view sized to its content so it sits inside a scroll view.
 struct HTMLView: View {
     let html: String
+    /// Where relative links point: the pull request's page, on github.com, GHES or GHE.com.
+    let baseURL: URL
     @State private var page: WebPage
     @State private var height: CGFloat = 24
 
-    init(html: String) {
+    init(html: String, baseURL: URL) {
         self.html = html
+        self.baseURL = baseURL
         var configuration = WebPage.Configuration()
         configuration.defaultNavigationPreferences.allowsContentJavaScript = false
         _page = State(initialValue: WebPage(configuration: configuration, navigationDecider: ExternalLinks()))
@@ -23,7 +26,7 @@ struct HTMLView: View {
             .frame(height: height)
             .task(id: html) {
                 do {
-                    for try await _ in page.load(html: Self.document(html), baseURL: URL(string: "https://github.com/")!) {}
+                    for try await _ in page.load(html: Self.document(html), baseURL: baseURL) {}
                 } catch {
                     return
                 }

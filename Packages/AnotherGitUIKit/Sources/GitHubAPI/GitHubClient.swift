@@ -146,7 +146,7 @@ public actor GitHubClient {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue(host.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         return request
     }
