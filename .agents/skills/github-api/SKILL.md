@@ -22,7 +22,8 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - On a 403 or 429 with `retry-after`, or when `x-ratelimit-remaining` is 0, back off until the reset time and show it in the UI.
 - GraphQL: 5,000 points per hour. Add `rateLimit { cost remaining resetAt }` to every query. Measured: the 4-section inbox count query costs 1 point.
 - Secondary limits: at most 900 points per minute for REST and 2,000 for GraphQL. Avoid concurrent bursts and queue writes.
-- Conditional requests: send `If-None-Match: <etag>`. A 304 does **not** count against the rate limit (verified on `/notifications`). `If-Modified-Since` returned 200 and **was** counted, so use ETags.
+- Conditional requests: send `If-None-Match: <etag>`. A 304 does **not** count against the rate limit (verified on `/notifications`; re-checked 2026-12-01 on both accounts through `GitHubClient`). `If-Modified-Since` returned 200 and **was** counted, so use ETags.
+  - `x-ratelimit-remaining` is shared by every client of that user, so it can move between two of our requests. In tests, assert that a 304 didn't *lower* it, not that it stayed equal.
 - `/notifications`: never poll faster than `X-Poll-Interval` (60 s observed).
 
 ## GraphQL schema checked against the live API

@@ -77,8 +77,8 @@ Cache       JSON snapshots in ~/Library/Application Support/AnotherGitUI/<host>/
 
 ## Milestones
 
-- [ ] M0: project setup → `01-m0-project-setup.md`
-- [ ] M1: accounts, inbox, notifications → `02-m1-auth-inbox.md`
+- [x] M0: project setup → `01-m0-project-setup.md` (PR #2)
+- [ ] M1: accounts, inbox, notifications → `02-m1-auth-inbox.md` (three PRs: github-client, inbox, notifications)
 - [ ] M2: PR review → `03-m2-pr-review.md`
 - [ ] M3: GitLens-style history → `04-m3-history.md`
 - [ ] M4: power features → `05-m4-power-features.md`

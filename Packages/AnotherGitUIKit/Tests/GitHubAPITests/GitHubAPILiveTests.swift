@@ -1,0 +1,41 @@
+import Foundation
+import GHAuth
+import Shell
+import Testing
+@testable import GitHubAPI
+
+/// Opt-in, read-only: `AGUI_LIVE=1 swift test --package-path Packages/AnotherGitUIKit --filter GitHubAPILiveTests`.
+/// Prints logins, statuses and rate-limit numbers only, never tokens.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1"))
+struct GitHubAPILiveTests {
+    @Test func everyAccountReachesGitHubAndPollsWithETags() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let accounts = try await cli.accounts().filter { $0.status == .ok }
+        #expect(!accounts.isEmpty)
+
+        for account in accounts {
+            let host = try #require(GitHubHost(account.host))
+            let github = GitHubClient(host: host, transport: URLSessionTransport()) { refresh in
+                if refresh {
+                    await tokens.invalidate(account.id)
+                }
+                return try await tokens.token(for: account.id)
+            }
+            struct User: Decodable { var login: String }
+            let user = try JSONDecoder().decode(User.self, from: try await github.get("/user").body)
+            #expect(user.login == account.login)
+
+            let first = try await github.get("/notifications")
+            let before = await github.rateLimits["core"]?.remaining
+            let second = try await github.get("/notifications")
+            let after = await github.rateLimits["core"]?.remaining
+            print("live: \(account.id) user=\(user.login) notifications first=\(first.status) second=\(second.status) notModified=\(second.isNotModified) remaining \(before ?? -1)→\(after ?? -1) poll=\(second.pollInterval ?? -1)s")
+            #expect(second.isNotModified)
+            // A 304 must not spend quota. Other tools sharing the account can move the number, so allow it to rise.
+            #expect((after ?? 0) >= (before ?? 0))
+        }
+    }
+}

@@ -32,6 +32,17 @@ public struct GhCLI: Sendable {
         try GhAccount.decodeStatus(try await run(["auth", "status", "--json", "hosts"]).stdout)
     }
 
+    /// `gh auth token -h <host> -u <login>`; works for inactive accounts and refreshes expiring tokens.
+    /// The token comes back on stdout only: never pass it to a command line or a log.
+    public func token(host: String, login: String) async throws -> String {
+        let token = try await run(["auth", "token", "-h", host, "-u", login]).stdoutText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else {
+            throw GHAuthError.commandFailed("gh returned no token for \(login)@\(host)")
+        }
+        return token
+    }
+
     func command(_ arguments: [String]) -> Command {
         Command(path, arguments, environment: Self.environment(ghPath: path, base: baseEnvironment), timeout: .seconds(5))
     }

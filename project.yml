@@ -40,5 +40,6 @@ targets:
       testTargets:
         - package: AnotherGitUIKit/ShellTests
         - package: AnotherGitUIKit/GHAuthTests
+        - package: AnotherGitUIKit/GitHubAPITests
         - package: AnotherGitUIKit/AppStateTests
         - package: AnotherGitUIKit/AppUITests

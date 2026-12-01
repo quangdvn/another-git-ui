@@ -1,0 +1,85 @@
+import Foundation
+
+/// API endpoints for github.com, GHE.com (`<name>.ghe.com`) and GitHub Enterprise Server hosts.
+public struct GitHubHost: Sendable, Hashable {
+    public let name: String
+    public let restBase: URL
+    public let graphQLURL: URL
+
+    public init?(_ name: String) {
+        let rest: String
+        let graphQL: String
+        if name == "github.com" {
+            rest = "https://api.github.com"
+            graphQL = "https://api.github.com/graphql"
+        } else if name.hasSuffix(".ghe.com") {
+            rest = "https://api.\(name)"
+            graphQL = "https://api.\(name)/graphql"
+        } else {
+            rest = "https://\(name)/api/v3"
+            graphQL = "https://\(name)/api/graphql"
+        }
+        guard let restBase = URL(string: rest), let graphQLURL = URL(string: graphQL), restBase.host() != nil else {
+            return nil
+        }
+        self.name = name
+        self.restBase = restBase
+        self.graphQLURL = graphQLURL
+    }
+}
+
+/// One `x-ratelimit-*` reading. GitHub sends a separate budget per resource (`core`, `graphql`, `search`, …).
+public struct RateLimit: Sendable, Equatable {
+    public var resource: String
+    public var limit: Int
+    public var remaining: Int
+    public var used: Int
+    public var resetAt: Date
+
+    init?(_ response: HTTPURLResponse) {
+        guard
+            let limit = response.value(forHTTPHeaderField: "x-ratelimit-limit").flatMap(Int.init),
+            let remaining = response.value(forHTTPHeaderField: "x-ratelimit-remaining").flatMap(Int.init),
+            let reset = response.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(TimeInterval.init)
+        else {
+            return nil
+        }
+        self.resource = response.value(forHTTPHeaderField: "x-ratelimit-resource") ?? "core"
+        self.limit = limit
+        self.remaining = remaining
+        self.used = response.value(forHTTPHeaderField: "x-ratelimit-used").flatMap(Int.init) ?? limit - remaining
+        self.resetAt = Date(timeIntervalSince1970: reset)
+    }
+}
+
+public struct GraphQLError: Error, Sendable, Equatable, Decodable {
+    public var message: String
+    public var type: String?
+
+    public init(message: String, type: String? = nil) {
+        self.message = message
+        self.type = type
+    }
+}
+
+public enum GitHubError: Error, Sendable, Equatable, LocalizedError {
+    /// Still 401 after reading a fresh token from gh.
+    case unauthorized
+    /// A SAML SSO org blocked the request; the URL authorizes the token (it expires after about an hour).
+    case ssoRequired(URL)
+    case rateLimited(resetAt: Date)
+    case http(status: Int, message: String)
+    case graphQL([GraphQLError])
+    case decoding(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unauthorized: "GitHub rejected the token from gh. Sign in again with gh auth login."
+        case .ssoRequired: "An organization requires single sign-on for this token."
+        case .rateLimited(let resetAt): "GitHub's rate limit is used up until \(resetAt.formatted(date: .omitted, time: .shortened))."
+        case .http(let status, let message): "GitHub returned HTTP \(status): \(message)"
+        case .graphQL(let errors): "GitHub couldn't answer the query: \(errors.map(\.message).joined(separator: "; "))"
+        case .decoding(let detail): "GitHub's response couldn't be read (\(detail))."
+        }
+    }
+}

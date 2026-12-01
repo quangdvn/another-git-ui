@@ -39,7 +39,7 @@ Branch: `m0-project-setup`, with a PR to `main` opened as quangdvn. Skills: `xco
      - Snapshot PNGs of `SetupCheckView` with fixture data look right in light and dark.
 7. [x] Repo hygiene: add a short `README.md` (what it is; requires macOS 26+ and gh; build commands; MIT license). Leave the agent rules in `.gitignore` intact.
    → verify: `git status` is clean after a build (no generated files tracked); `git check-ignore -v .agents/github_copilot/CONTINUITY.md` matches, and `.agents/plans/` is tracked
-8. [ ] Push the branch and open the PR: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh pr create --base main --fill`. After verification, squash-merge it with `gh pr merge --squash --delete-branch` (same `GH_TOKEN`).
+8. [x] Push the branch and open the PR: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh pr create --base main --fill`. After verification, squash-merge it with `gh pr merge --squash --delete-branch` (same `GH_TOKEN`).
 
 ## Done when
 
