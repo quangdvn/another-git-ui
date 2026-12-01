@@ -53,3 +53,5 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 | `no such module 'Testing'` or XCTest missing | wrong toolchain: export `DEVELOPER_DIR` |
 | strict-concurrency errors | fix the isolation (`@MainActor`, `actor`, `Sendable`); use `@unchecked Sendable` or `nonisolated(unsafe)` only with a comment that proves it is safe |
 | app launched with `open` can't find `gh` | expected (launchd PATH); see skill `gh-auth` |
+| `Undefined symbols … _tree_sitter_<lang>_external_scanner_*` | the grammar's manifest adds `src/scanner.c` only if a relative `FileManager.fileExists` check passes, which fails when it is a dependency. Pin a release that lists `scanner.c` in `sources` (why JavaScript, Python and YAML are pinned to older releases) |
+| `com.apple.appintents … Code=4097` errors in the unified log of a Debug run | Apple's App Intents registration for an ad-hoc build, not our code |

@@ -21,6 +21,13 @@ public enum Theme {
     public static let warning = Color(light: 0xC99A2E, dark: 0xD9B055)
     public static let danger = Color(light: 0xBF4D43, dark: 0xD9695F)
 
+    /// Syntax colors: the palette's accents, darkened in light mode so code keeps a 4.5:1 contrast on the canvas.
+    public static let syntaxKeyword = Color(light: 0xB4532F, dark: 0xE39274)
+    public static let syntaxString = Color(light: 0x56722F, dark: 0xA9BF86)
+    public static let syntaxNumber = Color(light: 0xA8433A, dark: 0xE38A80)
+    public static let syntaxType = Color(light: 0x8A6414, dark: 0xDDB65C)
+    public static let syntaxFunction = Color(light: 0x3A6A9B, dark: 0x8DB5DE)
+
     public static let cardRadius: CGFloat = 14
     public static let controlRadius: CGFloat = 8
 

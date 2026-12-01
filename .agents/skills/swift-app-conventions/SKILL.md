@@ -12,6 +12,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 | `Shell` | async process runner (swift-subprocess): env, timeouts, cancellation, streaming | — |
 | `GHAuth` | locating gh, accounts, token provider, config-dir watcher | `Shell` |
 | `Diff` | unified-diff hunks, line numbers, split pairing (shared by GitHub patches and `git diff`) | — |
+| `Highlight` | tree-sitter grammars and their bundled queries; syntax tokens for code and diff lines (`SyntaxHighlighter` actor) | `Diff` |
 | `GitHubAPI` | transport, REST/GraphQL requests, models, ETag store, rate limits | `Diff` |
 | `GitEngine` | git commands and parsers | `Shell` |
 | `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine` |
@@ -43,6 +44,9 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - Build display strings and diff layouts off the main actor.
   - Page or stream; never load everything up front.
 - Diffs are SwiftUI rows in one flattened `LazyVStack` (`DiffItem`), so review threads can sit between lines. Row backgrounds go on the row, not on the gutter text, so they cover wrapped lines.
+- Syntax colors: `SyntaxHighlighter.shared` (an actor) returns tokens per `DiffLine.id`. Deleted lines are parsed with the old side, everything else with the new side. Views color the tokens with `Theme.syntax…`, and lines without tokens stay plain.
+  - The grammar's query `.bundle` lives in the app's Resources, or next to the test bundle. `Bundle.main` alone doesn't find it under `swift test`.
+  - Same-node tie-breaks: a bare `@variable` yields to any other capture, then the more specific name wins, then the later pattern wins (tree-sitter's own rule). Grammars disagree on where they put their catch-all.
 - Whole files of code (blame, file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
