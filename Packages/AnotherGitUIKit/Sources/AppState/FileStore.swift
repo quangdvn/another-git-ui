@@ -4,6 +4,7 @@ import GHAuth
 public enum SettingsKey {
     public static let ghPath = "ghPathOverride"
     public static let selectedAccount = "selectedAccount"
+    public static let notifyReviewRequests = "notifyReviewRequests"
 }
 
 /// Per-account files such as JSON snapshots. Never holds tokens.

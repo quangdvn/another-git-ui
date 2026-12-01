@@ -6,6 +6,8 @@ import SwiftUI
 public struct SettingsView: View {
     private let model: AppModel
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
+    @AppStorage(SettingsKey.notifyReviewRequests) private var notifyReviewRequests = false
+    @State private var notificationsDenied = false
 
     public init(model: AppModel) {
         self.model = model
@@ -13,6 +15,17 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
+            Section {
+                Toggle("Notify me about new review requests", isOn: $notifyReviewRequests)
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text(notificationsDenied
+                     ? "Notifications are turned off for Another Git UI. Allow them in System Settings › Notifications."
+                     : "Checked about once a minute with GitHub's notifications API. Unchanged results cost no rate limit.")
+                    .font(.caption)
+                    .foregroundStyle(notificationsDenied ? Theme.warning : Theme.textSecondary)
+            }
             Section {
                 TextField("Path", text: $ghPathOverride, prompt: Text("Find automatically"))
                     .font(Theme.code)
@@ -33,6 +46,16 @@ public struct SettingsView: View {
         .frame(width: 520)
         .onChange(of: ghPathOverride) {
             model.scheduleCheck()
+        }
+        .onChange(of: notifyReviewRequests) {
+            guard notifyReviewRequests else { return }
+            Task {
+                let granted = await model.requestNotificationPermission()
+                notificationsDenied = !granted
+                if !granted {
+                    notifyReviewRequests = false
+                }
+            }
         }
     }
 

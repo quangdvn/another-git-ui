@@ -12,8 +12,15 @@ public final class AppModel {
     public let setup: SetupCheckStore
     public let accounts: AccountsStore
 
-    @ObservationIgnored private var inboxes: [AccountID: InboxStore] = [:]
+    private struct Session {
+        let client: GitHubClient
+        let inbox: InboxStore
+        let poller: NotificationsPoller
+    }
+
+    @ObservationIgnored private var sessions: [AccountID: Session] = [:]
     @ObservationIgnored private let runner: any CommandRunner
+    @ObservationIgnored private let notifier: any ReviewRequestNotifier
     @ObservationIgnored private let tokens: TokenProvider
     @ObservationIgnored private let files: any FileStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -24,10 +31,12 @@ public final class AppModel {
         runner: any CommandRunner,
         setupCheck: SetupCheck,
         files: any FileStore,
+        notifier: any ReviewRequestNotifier,
         defaults: UserDefaults = .standard,
         makeTransport: @escaping @Sendable () -> any HTTPTransport
     ) {
         self.runner = runner
+        self.notifier = notifier
         self.setup = SetupCheckStore(setupCheck: setupCheck)
         self.accounts = AccountsStore(defaults: defaults)
         self.tokens = TokenProvider(cli: GhCLI(path: GhLocator.knownPaths[0], runner: runner))
@@ -44,8 +53,13 @@ public final class AppModel {
     }
 
     public func inbox(for account: AccountID) -> InboxStore? {
-        if let store = inboxes[account] {
-            return store
+        session(for: account)?.inbox
+    }
+
+    /// Each account gets one client (its own URLSession and ETags), shared by its inbox and poller.
+    private func session(for account: AccountID) -> Session? {
+        if let session = sessions[account] {
+            return session
         }
         guard let host = GitHubHost(account.host) else {
             return nil
@@ -57,20 +71,57 @@ public final class AppModel {
             }
             return try await tokens.token(for: account)
         }
-        let store = InboxStore(account: account, files: files) { try await client.inbox() }
-        store.showSnapshot()
-        inboxes[account] = store
-        return store
+        let inbox = InboxStore(account: account, files: files) { try await client.inbox() }
+        inbox.showSnapshot()
+        let session = Session(client: client, inbox: inbox, poller: NotificationsPoller { try await client.notifications() })
+        sessions[account] = session
+        return session
     }
 
-    /// For the app's lifetime: check gh, refresh, then re-check after every login, logout or
-    /// switch made in a terminal.
+    /// For the app's lifetime: check gh and refresh, then re-check after every login, logout or switch
+    /// made in a terminal, and poll notifications for new review requests.
     public func run() async {
         await check()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.watchGhConfig() }
+            group.addTask { await self.pollNotifications() }
+        }
+    }
+
+    private func watchGhConfig() async {
         for await _ in GhConfigWatcher.changes(in: GhConfigWatcher.directory()) {
             log.notice("gh config changed")
             await check()
         }
+    }
+
+    /// Polls the selected account's notifications. In steady state these are 304s, which cost no rate limit.
+    private func pollNotifications() async {
+        while !Task.isCancelled {
+            var interval: Duration = .seconds(60)
+            if let account = accounts.selection, let session = session(for: account) {
+                do {
+                    let result = try await session.poller.poll()
+                    interval = result.interval
+                    let remaining = await session.client.rateLimits["core"]?.remaining ?? -1
+                    log.notice("notifications: \(result.isNotModified ? "304" : "200", privacy: .public) new=\(result.newReviewRequests.count, privacy: .public) remaining=\(remaining, privacy: .public) next=\(Int(interval / .seconds(1)), privacy: .public)s")
+                    if !result.newReviewRequests.isEmpty {
+                        await session.inbox.refresh()
+                        if defaults.bool(forKey: SettingsKey.notifyReviewRequests) {
+                            await notifier.post(result.newReviewRequests)
+                        }
+                    }
+                } catch {
+                    log.error("notifications: poll failed: \(String(describing: error), privacy: .private)")
+                }
+            }
+            try? await Task.sleep(for: interval)
+        }
+    }
+
+    /// Asks macOS for permission to show notifications; called when the user turns them on in Settings.
+    public func requestNotificationPermission() async -> Bool {
+        await notifier.requestPermission()
     }
 
     /// Re-runs the setup check, updates the accounts and refreshes the selected inbox.
