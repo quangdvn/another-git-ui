@@ -1,0 +1,27 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "AnotherGitUIKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "Shell", targets: ["Shell"]),
+        .library(name: "GHAuth", targets: ["GHAuth"]),
+        .library(name: "AppState", targets: ["AppState"]),
+        .library(name: "AppUI", targets: ["AppUI"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/swiftlang/swift-subprocess.git", exact: "1.0.2"),
+    ],
+    targets: [
+        .target(name: "Shell", dependencies: [.product(name: "Subprocess", package: "swift-subprocess")]),
+        .target(name: "GHAuth", dependencies: ["Shell"]),
+        .target(name: "AppState", dependencies: ["GHAuth"]),
+        .target(name: "AppUI", dependencies: ["AppState", "GHAuth"]),
+        .testTarget(name: "ShellTests", dependencies: ["Shell"]),
+        .testTarget(name: "GHAuthTests", dependencies: ["GHAuth", "Shell"]),
+        .testTarget(name: "AppStateTests", dependencies: ["AppState", "GHAuth"]),
+        .testTarget(name: "AppUITests", dependencies: ["AppUI", "AppState", "GHAuth"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
