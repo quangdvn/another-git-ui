@@ -1,3 +1,4 @@
+import AppIntents
 import AppState
 import AppUI
 import GHAuth
@@ -21,6 +22,8 @@ struct AnotherGitUIApp: App {
             makeTransport: { URLSessionTransport() }
         )
         _model = State(initialValue: model)
+        // App Intents (Shortcuts, Spotlight, Siri) reach the same model through `@Dependency`.
+        AppDependencyManager.shared.add(dependency: model)
         // Runs for the app's lifetime, so the menu bar stays current while the window is closed.
         Task { await model.run() }
     }

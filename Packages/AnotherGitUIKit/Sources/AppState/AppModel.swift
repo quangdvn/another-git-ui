@@ -15,6 +15,9 @@ public final class AppModel {
     public let repositories: RepositoriesStore
     public let navigation = Navigation()
     public let palette: CommandPaletteStore
+    /// Opens the main window, or brings it forward. Set by a view that's always there (the menu-bar label),
+    /// because only views can open SwiftUI windows; App Intents and the hot key call it.
+    @ObservationIgnored public var openMainWindow: (() -> Void)?
 
     private struct Session {
         let client: GitHubClient
@@ -74,18 +77,19 @@ public final class AppModel {
     /// What the command palette can find: the inbox's pull requests (each once, in its first section),
     /// the linked repositories, then the commands.
     public var paletteItems: [PaletteItem] {
-        var items: [PaletteItem] = []
-        if let inbox = inbox?.inbox {
-            var seen = Set<PullRequestSummary.ID>()
-            for section in InboxSection.allCases {
-                for pullRequest in inbox[section].pullRequests where seen.insert(pullRequest.id).inserted {
-                    items.append(.pullRequest(pullRequest, in: section))
-                }
-            }
-        }
+        var items = inboxPullRequests.map { PaletteItem.pullRequest($0.pullRequest, in: $0.section) }
         items += repositories.repositories.map(PaletteItem.repository)
         items += PaletteCommand.all(accounts: accounts.accounts.map(\.id), selected: accounts.selection).map(PaletteItem.command)
         return items
+    }
+
+    /// The selected account's inbox pull requests, each once, in the first section that has it.
+    public var inboxPullRequests: [(pullRequest: PullRequestSummary, section: InboxSection)] {
+        guard let inbox = inbox?.inbox else { return [] }
+        var seen = Set<PullRequestSummary.ID>()
+        return InboxSection.allCases.flatMap { section in
+            inbox[section].pullRequests.filter { seen.insert($0.id).inserted }.map { ($0, section) }
+        }
     }
 
     /// Opens the command palette with what it can find now, or closes it.

@@ -9,6 +9,9 @@ DerivedData/
 .swiftpm/
 *.xcarchive
 
+# Your own signing team, if you set one (see Config/Local.xcconfig.example).
+Config/Local.xcconfig
+
 # Agent-local, never committed: per-agent memory ledgers (.agents/<agent_name>/CONTINUITY.md).
 # Shared and committed: .agents/skills/ and .agents/plans/.
 .agents/*/

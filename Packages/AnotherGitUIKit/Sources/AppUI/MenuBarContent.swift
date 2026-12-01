@@ -62,10 +62,11 @@ public struct MenuBarLabel: View {
         .onChange(of: count, initial: true) {
             uiLog.notice("menu-bar: reviewRequested=\(count, privacy: .public)")
         }
-        // The label is there for the app's lifetime, so the hot key can reopen a closed window through it.
+        // The label is there for the app's lifetime, so the hot key and App Intents can reopen a closed window through it.
         .onAppear {
             let openWindow = openWindow
             hotKey?.openMainWindow = { openWindow(id: WindowID.main) }
+            model.openMainWindow = { openWindow(id: WindowID.main) }
         }
     }
 }

@@ -1,0 +1,6 @@
+// How the app is signed. The default is ad hoc ("Sign to Run Locally"), which is all a Mac needs to run an app
+// you built yourself. Shortcuts, Spotlight and Siri only run an app's App Intents when it's signed with a team
+// (an ad-hoc build is rejected with "Unable to get teamId"). To use them, copy Local.xcconfig.example to
+// Local.xcconfig, which git ignores, and set your own team.
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"

@@ -21,7 +21,7 @@ xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI \
 open .build/xcode/Build/Products/Debug/AnotherGitUI.app
 ```
 
-Add `-configuration Release` for an optimized build in `.build/xcode/Build/Products/Release/`. Builds are signed ad hoc ("Sign to Run Locally"), which is all a Mac needs to run an app you built yourself.
+Add `-configuration Release` for an optimized build in `.build/xcode/Build/Products/Release/`. Builds are signed ad hoc ("Sign to Run Locally"), which is all a Mac needs to run an app you built yourself. Only the Shortcuts and Spotlight actions need more (see below).
 
 ## How it uses your gh login
 
@@ -51,6 +51,14 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
 - `another-git-ui://pr/<owner>/<repo>/<number>` opens a pull request. If it's in your inbox it's selected in its section; otherwise it's looked up with the account the app is showing.
 - `another-git-ui://repo?path=<folder>` opens a linked repository. For a folder that isn't linked yet, the app asks before it runs git there, because any app or web page can send a link.
 - From a terminal: `open "another-git-ui://pr/octo-org/app/42"`.
+
+## Shortcuts and Spotlight
+
+- **Open Pull Request** opens a pull request picked from your inbox. A shortcut that saves one keeps working after it leaves the inbox.
+- **Show Review Requests** opens that section and says how many pull requests are waiting.
+- macOS only runs an app's actions when the app is signed with a team. It rejects the default ad-hoc build ("Unable to get teamId" in the log).
+  - To use the actions, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`, which git ignores, and set your team ID. A free Personal Team works.
+  - Then run `xcodegen generate` and build again.
 
 ## Layout
 
