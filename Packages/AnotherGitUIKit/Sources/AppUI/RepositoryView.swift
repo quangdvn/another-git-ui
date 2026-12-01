@@ -2,7 +2,7 @@ import AppState
 import GitEngine
 import SwiftUI
 
-/// A linked repository: what it is, and its history a page at a time.
+/// A linked repository: what it is, and its history as a graph, a page at a time.
 struct RepositoryView: View {
     let store: RepositoryStore
 
@@ -26,30 +26,114 @@ struct RepositoryView: View {
     }
 
     @ViewBuilder private var history: some View {
-        if let error = store.error, store.commits.isEmpty {
+        if let error = store.error, store.rows.isEmpty {
             ProblemNote(message: error, command: nil)
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if store.info == nil {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if store.commits.isEmpty {
+        } else if store.rows.isEmpty {
             Text("No commits yet")
                 .font(Theme.heading(18))
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(store.commits) { commit in
-                CommitRow(commit: commit)
-                    .onAppear {
-                        if commit.id == store.commits.last?.id {
-                            Task { await store.loadMore() }
-                        }
+            // Rows of one fixed height, with no gaps between them, so the graph's lines join up from row to row.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(store.rows) { row in
+                        HistoryRowView(row: row, columns: store.graphColumns)
+                            .onAppear {
+                                if row.id == store.rows.last?.id {
+                                    Task { await store.loadMore() }
+                                }
+                            }
                     }
+                }
+                .padding(.vertical, 8)
             }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
         }
+    }
+}
+
+struct HistoryRowView: View {
+    let row: HistoryRow
+    let columns: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            GraphCell(row: row.graph, columns: columns, isMerge: row.commit.parents.count > 1, isHead: row.commit.refs.contains(where: \.isHead))
+            CommitRow(commit: row.commit)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: GraphCell.rowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One row of the commit graph: lines from the children above, the commit's dot, and lines down to its parents.
+/// Lines take their lane's color; the overflow column, shared by every lane past the limit, is dashed and muted.
+struct GraphCell: View {
+    // Read by the Canvas renderer, which doesn't run on the main actor.
+    nonisolated static let rowHeight: CGFloat = 44
+    nonisolated static let laneWidth: CGFloat = 14
+    nonisolated static let palette = [Theme.accent, Theme.info, Theme.success, Theme.warning, Theme.danger, Theme.syntaxFunction]
+
+    let row: GraphRow
+    let columns: Int
+    var isMerge = false
+    var isHead = false
+
+    var body: some View {
+        Canvas { context, size in
+            let middle = size.height / 2
+            func x(_ column: Int) -> CGFloat {
+                Self.laneWidth * (CGFloat(column) + 0.5)
+            }
+            func stroke(_ column: Int, _ build: (inout Path) -> Void) {
+                var path = Path()
+                build(&path)
+                let dash: [CGFloat] = column >= GraphLayout.defaultMaxLanes ? [2, 3] : []
+                context.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
+            }
+            for column in row.passing {
+                stroke(column) { path in
+                    path.move(to: CGPoint(x: x(column), y: 0))
+                    path.addLine(to: CGPoint(x: x(column), y: size.height))
+                }
+            }
+            for column in row.incoming {
+                stroke(column) { path in
+                    path.move(to: CGPoint(x: x(column), y: 0))
+                    path.addCurve(to: CGPoint(x: x(row.lane), y: middle), control1: CGPoint(x: x(column), y: middle * 0.6), control2: CGPoint(x: x(row.lane), y: middle * 0.4))
+                }
+            }
+            for column in row.outgoing {
+                stroke(column) { path in
+                    path.move(to: CGPoint(x: x(row.lane), y: middle))
+                    path.addCurve(to: CGPoint(x: x(column), y: size.height), control1: CGPoint(x: x(row.lane), y: middle * 1.6), control2: CGPoint(x: x(column), y: middle * 1.4))
+                }
+            }
+            let radius: CGFloat = 4
+            let dot = Path(ellipseIn: CGRect(x: x(row.lane) - radius, y: middle - radius, width: radius * 2, height: radius * 2))
+            if isMerge {
+                context.fill(dot, with: .color(Theme.canvas))
+                context.stroke(dot, with: .color(Self.color(row.lane)), lineWidth: 1.6)
+            } else {
+                context.fill(dot, with: .color(Self.color(row.lane)))
+            }
+            if isHead {
+                let ring = Path(ellipseIn: CGRect(x: x(row.lane) - radius - 3, y: middle - radius - 3, width: (radius + 3) * 2, height: (radius + 3) * 2))
+                context.stroke(ring, with: .color(Theme.accentStrong), lineWidth: 1.4)
+            }
+        }
+        .frame(width: Self.laneWidth * CGFloat(max(columns, 1)))
+        .accessibilityHidden(true)
+    }
+
+    nonisolated static func color(_ column: Int) -> Color {
+        column >= GraphLayout.defaultMaxLanes ? Theme.textTertiary : palette[column % palette.count]
     }
 }
 

@@ -47,6 +47,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Syntax colors: `SyntaxHighlighter.shared` (an actor) returns tokens per `DiffLine.id`. Deleted lines are parsed with the old side, everything else with the new side. Views color the tokens with `Theme.syntax…`, and lines without tokens stay plain.
   - The grammar's query `.bundle` lives in the app's Resources, or next to the test bundle. `Bundle.main` alone doesn't find it under `swift test`.
   - Same-node tie-breaks: a bare `@variable` yields to any other capture, then the more specific name wins, then the later pattern wins (tree-sitter's own rule). Grammars disagree on where they put their catch-all.
+- Commit graph: rows have one fixed height (`GraphCell.rowHeight`) in a `LazyVStack` with no spacing, because a `List`'s row insets would break the lines between rows. Each row's `Canvas` draws its `GraphRow`.
+  - The `Canvas` renderer closure isn't main-actor isolated, so statics it reads must be `nonisolated`.
 - Whole files of code (blame, file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
