@@ -1,0 +1,60 @@
+---
+name: github-api
+description: Use when writing, testing or debugging GitHub API calls in the GitHubAPI module - GraphQL queries and mutations (inbox, PR review, blame/history), REST endpoints (PR files, notifications, Actions logs), ETag caching, rate limits, pagination, SAML SSO and large-diff edge cases.
+---
+
+# github-api: client rules and verified facts
+
+## Transport
+
+- Use one `URLSession` per account with the `.ephemeral` configuration, `urlCache = nil` and `requestCachePolicy = .reloadIgnoringLocalCacheData`. We store ETags ourselves, and URLCache would hide 304 responses from our code.
+- Base URLs:
+  - github.com: `https://api.github.com` and `https://api.github.com/graphql`
+  - GHES: `https://<host>/api/v3` and `https://<host>/api/graphql`
+  - GHE.com: `https://api.<subdomain>.ghe.com`
+- Send these headers on every request: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10` (verified; `2022-11-28` also works) and `User-Agent: AnotherGitUI/<version>`.
+- GraphQL returns HTTP 200 even when a query fails. Check `errors[]` before reading `data`, and expect partial data alongside errors.
+
+## Rate limits (record them from every response)
+
+- REST:
+  - Read the `x-ratelimit-limit|remaining|used|reset|resource` headers. The limit is 5,000 requests per hour per user.
+  - On a 403 or 429 with `retry-after`, or when `x-ratelimit-remaining` is 0, back off until the reset time and show it in the UI.
+- GraphQL: 5,000 points per hour. Add `rateLimit { cost remaining resetAt }` to every query. Measured: the 4-section inbox count query costs 1 point.
+- Secondary limits: at most 900 points per minute for REST and 2,000 for GraphQL. Avoid concurrent bursts and queue writes.
+- Conditional requests: send `If-None-Match: <etag>`. A 304 does **not** count against the rate limit (verified on `/notifications`). `If-Modified-Since` returned 200 and **was** counted, so use ETags.
+- `/notifications`: never poll faster than `X-Poll-Interval` (60 s observed).
+
+## GraphQL schema checked against the live API
+
+- `PullRequest` has `reviewThreads`, `reviewDecision`, `statusCheckRollup`, `bodyHTML`, `files`, `mergeable`, `reviewRequests`, `latestReviews`, `timelineItems` and `isInMergeQueue`.
+- Mutations: `addPullRequestReview`, `addPullRequestReviewThread`, `addPullRequestReviewThreadReply`, `submitPullRequestReview`, `resolveReviewThread`, `markFileAsViewed`, `requestReviews`, `mergePullRequest`, `enablePullRequestAutoMerge`.
+- `Commit` has:
+  - `blame(path:)`, which returns `ranges { startingLine endingLine age commit { … } }`; `age` runs from 1 (newest) to 10 (oldest)
+  - `history(path:, first:)`
+  - `statusCheckRollup`
+- Introspection allows at most 2 `__Type.fields` lookups per query (`INTROSPECTION_LIMIT_EXCEEDED`). Check one type per query before writing a decoder.
+
+## Inbox search qualifiers (verified)
+
+- `is:pr is:open review-requested:@me archived:false` includes team requests. `user-review-requested:@me` returns direct requests only.
+- `is:pr is:open author:@me archived:false`, `is:open assignee:@me archived:false`, `is:open mentions:@me archived:false`.
+- Fetch all sections in ONE query using aliases. Use `issueCount` for badges. Paginate with `pageInfo { endCursor hasNextPage }` (`first` ≤ 100).
+
+## Edge cases
+
+- **Large PRs:** the single-diff endpoint (`Accept: application/vnd.github.diff`) returns 406 above 300 files.
+  - Instead, page through `GET /repos/{o}/{r}/pulls/{n}/files?per_page=100` (up to 3,000 files).
+  - An entry can lack `patch` (binary or too large). Offer the local git diff or "Open on GitHub".
+- **SAML SSO orgs:**
+  - A 403 with `X-GitHub-SSO: required; url=<url>` means: show an "Authorize" banner with that URL (it expires after 1 h).
+  - `X-GitHub-SSO: partial-results; organizations=<ids>` means the results silently leave out those orgs. Show "results incomplete".
+- **GitHub hosts SHA-256 repos.** This repo advertises `object-format=sha256`, while `cli/cli` advertises `sha1`. Treat `sha` and `oid` as opaque hex strings of 40 or 64 characters.
+- **A 404 often means no access** (private repo or missing scope). Compare `X-OAuth-Scopes` with `X-Accepted-OAuth-Scopes`.
+- **Actions job logs:** `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs` redirects (302) to a short-lived URL. Drop the `Authorization` header when following that redirect.
+- **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event.
+
+## Testing
+
+- Put URLSession behind `HTTPTransport` and test with recorded fixtures (headers and body). Scrub tokens and use fake logins.
+- Live smoke tests are read-only by default. Mutation smoke tests run only on repos owned by `quangdvn`.
