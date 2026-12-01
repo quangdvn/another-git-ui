@@ -18,7 +18,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: AnotherGitUIKit
-        products: [AppUI, AppState, GHAuth, GitHubAPI, Diff, Highlight, Shell]
+        products: [AppUI, AppState, GHAuth, GitHubAPI, GitEngine, Diff, Highlight, Shell]
     settings:
       base:
         PRODUCT_NAME: AnotherGitUI
@@ -36,6 +36,17 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: NO
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Folders dropped on the Dock icon or passed to `open -a` link a repository. Alternate keeps Finder the default.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.folder]
     scheme:
       testTargets:
         - package: AnotherGitUIKit/ShellTests
@@ -43,5 +54,6 @@ targets:
         - package: AnotherGitUIKit/DiffTests
         - package: AnotherGitUIKit/HighlightTests
         - package: AnotherGitUIKit/GitHubAPITests
+        - package: AnotherGitUIKit/GitEngineTests
         - package: AnotherGitUIKit/AppStateTests
         - package: AnotherGitUIKit/AppUITests

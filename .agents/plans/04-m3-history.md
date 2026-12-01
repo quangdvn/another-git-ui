@@ -1,13 +1,23 @@
 # M3: GitLens-style history
 
 Goal: for local clones, show a commit graph, file and line history, and a blame heatmap. Fall back to GitHub data when there's no clone, and support "check out PR in a worktree".
-Branch: `m3-history`. Skills: `git-cli`, `github-api`, `swift-app-conventions`.
+Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/commit-graph` (3), `feat/commit-detail` (4), `feat/file-history` (5), `feat/blame` (6), `feat/compare` (7), `feat/remote-history` (8), `feat/pr-worktree` (9–10). Skills: `git-cli`, `github-api`, `swift-app-conventions`.
 
 ## Steps
 
-1. [ ] Repositories: add a local repo via `NSOpenPanel` or drag & drop and validate it with `rev-parse`. Map it to its GitHub remote (`git remote -v` gives owner/name per host), and save the paths in the cache.
-2. [ ] `GitEngine` log stream: page through `git log --topo-order -z` (recipe in the skill) into `Commit` records, with refs taken from `%D`.
+1. [x] Repositories: add a local repo via `NSOpenPanel` or drag & drop and validate it with `rev-parse`. Map it to its GitHub remote (`git remote -v` gives owner/name per host), and save the paths in the cache.
+   - Done 2026-12-02 (`feat/repositories`):
+     - Ways to add a repository: **Add Repository…** in the sidebar (⌘O, a SwiftUI `fileImporter`), dropping a folder on the sidebar, or dropping it on the Dock icon / `open -a` (a Viewer document type for folders, rank Alternate).
+     - The paths are saved as JSON in UserDefaults.
+     - Remotes come from `config -z --get-regexp`. SSH aliases resolve through `ssh -G`, and `ssh.github.com` is normalized to github.com.
+     - Real run: this repo (SHA-256, origin `git@me-github:…`) loaded with `remote=github.com`, 14 commits in 67 ms.
+2. [x] `GitEngine` log stream: page through `git log --topo-order -z` (recipe in the skill) into `Commit` records, with refs taken from `%D`.
    → verify: fixture repos in tests; on a treeless clone of git/git in a temp dir, the first page loads in ≤ 150 ms
+   - Done 2026-12-02:
+     - Fixture tests cover merges and refs, topological order, paging, SHA-256, an empty repo, a detached HEAD, a bare repo via `--git-dir`, unicode paths, a non-repo, URL parsing, and SSH aliases.
+     - The walk covers `--branches --remotes`, plus `HEAD` when detached. Tags come only from `%D`, since walking them costs ~110 ms.
+     - git/git treeless clone (86,479 commits): with a commit-graph, the first page takes a median of 73 ms (`AGUI_GIT_PERF_REPO`). In the app, a cold first open takes ~200 ms, because the first touch after idle is 2–3× slower.
+     - Without a commit-graph, the topological walk alone takes ~0.8 s. Step 10's Optimize action fixes that.
 3. [ ] Graph layout:
    - Assign lanes over the topo-ordered commits, tracking each active lane by the SHA it expects next.
    - The first parent keeps the lane; other parents take free lanes.

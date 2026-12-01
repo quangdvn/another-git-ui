@@ -1,7 +1,10 @@
+import AppKit
 import AppState
+import GitEngine
 import GitHubAPI
 import os
 import SwiftUI
+import UniformTypeIdentifiers
 
 let uiLog = Logger(subsystem: "io.github.quangdvn.AnotherGitUI", category: "AppUI")
 
@@ -13,6 +16,8 @@ public enum WindowID {
 public struct RootView: View {
     private let model: AppModel
     @State private var selection: SidebarItem? = .inbox(.reviewRequested)
+    @State private var isAddingRepository = false
+    @State private var showsAddError = false
 
     public init(model: AppModel) {
         self.model = model
@@ -28,14 +33,46 @@ public struct RootView: View {
                             .tag(SidebarItem.inbox(section))
                     }
                 }
+                Section("Repositories") {
+                    ForEach(model.repositories.repositories, id: \.self) { repository in
+                        Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
+                            .tag(SidebarItem.repository(repository))
+                            .help(repository.path)
+                            .contextMenu {
+                                Button("Show in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: repository.path)])
+                                }
+                                Button("Remove from List") { unlink(repository) }
+                            }
+                    }
+                    Button {
+                        isAddingRepository = true
+                    } label: {
+                        Label("Add Repository…", systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.textSecondary)
+                    .keyboardShortcut("o")
+                    .help("Add a local repository (⌘O), or drop its folder here")
+                }
                 Section {
                     Label("Setup", systemImage: "checklist")
                         .tag(SidebarItem.setup)
                 }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+            .dropDestination(for: URL.self) { urls, _ in
+                urls.forEach(add)
+                return !urls.isEmpty
+            }
         } detail: {
             detail
+        }
+        // A folder dropped on the Dock icon, or `open -a "Another Git UI" <folder>`.
+        .onOpenURL { url in
+            if url.isFileURL {
+                add(url)
+            }
         }
         .toolbar {
             ToolbarItemGroup {
@@ -46,6 +83,16 @@ public struct RootView: View {
                 .keyboardShortcut("r")
                 .help("Refresh (⌘R)")
             }
+        }
+        .fileImporter(isPresented: $isAddingRepository, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                add(url)
+            }
+        }
+        .alert("Couldn't add the repository", isPresented: $showsAddError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.repositories.addError ?? "")
         }
         .tint(Theme.accentStrong)
         .frame(minWidth: 820, minHeight: 540)
@@ -60,6 +107,9 @@ public struct RootView: View {
             } else {
                 NoAccountView { selection = .setup }
             }
+        case .repository(let repository):
+            RepositoryView(store: model.repository(repository))
+                .id(repository)
         case .setup, nil:
             SetupCheckView(store: model.setup) {
                 Task { await model.check() }
@@ -69,17 +119,38 @@ public struct RootView: View {
 
     private func refresh() {
         Task {
-            if case .inbox = selection, let inbox = model.inbox {
-                await inbox.refresh()
-            } else {
+            switch selection {
+            case .inbox where model.inbox != nil:
+                await model.inbox?.refresh()
+            case .repository(let repository):
+                await model.repository(repository).load()
+            default:
                 await model.check()
             }
         }
+    }
+
+    private func add(_ url: URL) {
+        Task {
+            if let repository = await model.repositories.add(url) {
+                selection = .repository(repository)
+            } else {
+                showsAddError = true
+            }
+        }
+    }
+
+    private func unlink(_ repository: Repository) {
+        if selection == .repository(repository) {
+            selection = .inbox(.reviewRequested)
+        }
+        model.unlink(repository)
     }
 }
 
 enum SidebarItem: Hashable {
     case inbox(InboxSection)
+    case repository(Repository)
     case setup
 }
 

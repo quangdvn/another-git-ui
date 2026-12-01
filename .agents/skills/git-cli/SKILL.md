@@ -12,7 +12,16 @@ description: Use when implementing, testing or debugging local git features in t
 - Always run `git -C <worktree> …`; for a bare repo, pass `--git-dir=<path>`. Never rely on the process's current directory.
   - Some environments refuse implicit bare-repo discovery. For example, agent shells on this machine inject `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n` with `safe.bareRepository=explicit`.
 - Child environment: `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `GIT_PAGER=cat`. `GIT_OPTIONAL_LOCKS=0` matters most: a status refresh must not take `index.lock` while the user works in a terminal or IDE.
-- Pass `-c color.ui=never -c core.quotepath=off`.
+- Pass `-c color.ui=never -c core.quotepath=off -c core.fsmonitor=false -c log.showSignature=false`.
+  - A repository's own config can name an fsmonitor command, which git runs on index refreshes.
+  - Signature checks run gpg on every commit.
+  - `GitEngine.Git.command` adds these flags and also clears inherited `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`.
+- Each git process costs ~10–20 ms here: the `/usr/bin/git` xcrun shim adds ~9 ms over the developer directory's git. Run independent commands concurrently (`async let`).
+- SSH remotes can use host aliases (`git@work-github:owner/name.git`).
+  - `ssh -G <alias>` prints the real `hostname` from `~/.ssh/config` without connecting.
+  - Normalize `ssh.github.com` (GitHub's SSH on port 443) to `github.com`.
+  - Pass a host to ssh only after checking it's `[A-Za-z0-9][A-Za-z0-9._-]*`, so a repository's config can't smuggle in an option such as `-E <file>`.
+  - Never keep or log remote URLs: they can carry credentials.
 - Parse only machine-readable formats: `-z`, `--porcelain=v2`, or `--format` with `%x00`/`%x1f` separators. Never parse human-readable output.
 - Stream output as an AsyncSequence of records and render progressively. Cancel the process when the view disappears.
 - Read-only by default. Commands that write (`fetch`, `checkout`, `worktree add`, `commit-graph write`, `gc`, `maintenance`) run only after an explicit user action, with a confirmation that names the command.
@@ -21,7 +30,7 @@ description: Use when implementing, testing or debugging local git features in t
 
 | Need | Command |
 |---|---|
-| Graph page | `git -C R log --topo-order -z --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s' -n 500 [--skip N] [--all]`. Split on NUL and take 7 fields per commit |
+| Graph page | `git -C R log --topo-order -z --decorate=full --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s' -n 500 --skip=N --branches --remotes [HEAD] --`. Split on NUL and take 7 fields per commit. Add `HEAD` only when it's detached: it fails on an unborn branch, while `--branches --remotes` on an empty repo prints nothing and exits 0. `--all` would also walk `refs/notes` and `refs/stash`. Tags show through `%D`, so don't walk `--tags` |
 | Commit metadata | `git -C R show -s --format='%H%x00%P%x00%an%x00%ae%x00%at%x00%B' <sha>` |
 | Commit patch | `git -C R diff-tree -p -M --root --no-commit-id <sha>` (merge commits: add `--cc`) |
 | File history | `git -C R log --follow -z --format=… -- <path>` |
@@ -29,15 +38,20 @@ description: Use when implementing, testing or debugging local git features in t
 | Blame | `git -C R blame --porcelain -M -C <rev> -- <path>`. `--incremental` streams results |
 | Status | `git -C R status --porcelain=v2 -z --branch` |
 | Compare | `git -C R log --left-right --format=… A...B` and `git -C R diff --stat -z A...B` |
-| Repo info | `git -C R rev-parse --show-toplevel --git-dir --is-bare-repository --abbrev-ref HEAD` |
+| Repo info | `git -C R rev-parse --is-bare-repository --show-object-format --absolute-git-dir --show-toplevel` (one process for a worktree; `--show-toplevel` fails in a bare repo, so retry without it, then with `--git-dir=R`). Head: `symbolic-ref -q --short HEAD` plus `rev-parse -q --verify HEAD`. Don't use `HEAD^{commit}`: the peel adds ~30 ms. Remotes: `config -z --get-regexp '^remote\..+\.url$'` |
 | PR worktree (user action) | `git -C R fetch origin pull/<n>/head`, then `git -C R worktree add --detach <dir> FETCH_HEAD`. Creates no refs |
 
-## Performance (measured on git/git: 86,479 commits, Apple Silicon)
+## Performance (measured on git/git: 86,479 commits, 1,020 tags, Apple Silicon)
 
-- First 500 commits take 114 ms.
+- First page of the graph recipe (`--topo-order -n 500 --branches --remotes`), measured 2026-12-02:
+  - Without a commit-graph, about 0.8 s. Git walks the whole history first, so `-n` and `--skip` don't help.
+  - With a commit-graph, 70–80 ms at any `--skip`.
+  - Walking `--tags` as well adds ~110 ms.
+- The first touch after the machine idles is 2–3× slower: 223 ms, then 137 ms after a 300 ms CPU spin, then 74 ms warm. Take the median of several runs when timing.
 - A full `--all --topo-order` log takes 2.26 s without a commit-graph and 0.87 s with one, producing 14 MB of output.
 - So page or stream; never hold the full history in memory.
 - If `<git-dir>/objects/info/commit-graph` is missing, offer an explicit "Optimize repository" action that runs `git commit-graph write --reachable --changed-paths`.
+  - Drop `--changed-paths` on a treeless partial clone (`remote.<name>.partialclonefilter` is `tree:0`). Its Bloom filters need every tree, which git then fetches from the remote one by one. Without the flag, git/git takes 2.6 s.
 
 ## Testing
 

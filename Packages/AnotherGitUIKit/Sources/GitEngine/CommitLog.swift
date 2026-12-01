@@ -1,0 +1,129 @@
+import Foundation
+
+public struct Commit: Sendable, Hashable, Identifiable {
+    /// The full object ID: 40 hex characters for SHA-1, 64 for SHA-256.
+    public var id: String
+    public var parents: [String]
+    public var authorName: String
+    public var authorEmail: String
+    public var authorDate: Date
+    public var refs: [Ref]
+    public var subject: String
+
+    public init(id: String, parents: [String], authorName: String, authorEmail: String, authorDate: Date, refs: [Ref], subject: String) {
+        self.id = id
+        self.parents = parents
+        self.authorName = authorName
+        self.authorEmail = authorEmail
+        self.authorDate = authorDate
+        self.refs = refs
+        self.subject = subject
+    }
+
+    public var shortID: String { String(id.prefix(7)) }
+}
+
+/// A branch, remote branch or tag pointing at a commit, or a detached HEAD.
+public struct Ref: Sendable, Hashable {
+    public enum Kind: Sendable, Hashable {
+        case head
+        case branch
+        case remoteBranch
+        case tag
+    }
+
+    public var kind: Kind
+    /// `main`, `origin/main`, `v1.0`, or `HEAD`.
+    public var name: String
+    /// The checked-out branch, or the detached HEAD.
+    public var isHead: Bool
+
+    public init(kind: Kind, name: String, isHead: Bool = false) {
+        self.kind = kind
+        self.name = name
+        self.isHead = isHead
+    }
+
+    /// Parses `%D` with `--decorate=full`: `HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main`.
+    /// Ref names can't contain spaces, so ", " separates them. `origin/HEAD` and refs outside heads, remotes and tags are left out.
+    static func parse(_ decorations: String) -> [Ref] {
+        decorations.split(separator: ", ").compactMap { item -> Ref? in
+            if item == "HEAD" {
+                return Ref(kind: .head, name: "HEAD", isHead: true)
+            }
+            var name = item
+            var isHead = false
+            if name.hasPrefix("HEAD -> ") {
+                name = name.dropFirst("HEAD -> ".count)
+                isHead = true
+            }
+            if name.hasPrefix("tag: ") {
+                name = name.dropFirst("tag: ".count)
+            }
+            for (prefix, kind) in [("refs/heads/", Kind.branch), ("refs/remotes/", .remoteBranch), ("refs/tags/", .tag)] where name.hasPrefix(prefix) {
+                let short = String(name.dropFirst(prefix.count))
+                if kind == .remoteBranch, short.hasSuffix("/HEAD") {
+                    return nil
+                }
+                return Ref(kind: kind, name: short, isHead: isHead)
+            }
+            return nil
+        }
+    }
+}
+
+extension Git {
+    public static let pageSize = 500
+
+    /// One page of history in topological order (children before their parents) across branches and remote branches,
+    /// plus HEAD when it's detached. Tags show up as decorations; walking them too costs ~110 ms more on git/git.
+    /// Each page re-runs git with `--skip`, so memory holds only the pages shown. Without a commit-graph, git walks the
+    /// whole history before the first commit (~0.8 s on git/git, whatever the page size); with one, a page takes ~80 ms.
+    public func log(_ info: RepositoryInfo, skip: Int = 0, limit: Int = Git.pageSize) async throws -> [Commit] {
+        try await log(info.repository, includingHead: Self.isDetached(info.head), skip: skip, limit: limit)
+    }
+
+    /// The same, before the head is known. `includingHead` must be false for an unborn branch, where `HEAD` names nothing;
+    /// with no refs at all, git prints nothing and succeeds.
+    public func log(_ repository: Repository, includingHead: Bool = false, skip: Int = 0, limit: Int = Git.pageSize) async throws -> [Commit] {
+        var arguments = [
+            "log", "--topo-order", "-z", "--decorate=full",
+            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s",
+            "-n", String(limit), "--skip=\(skip)",
+            "--branches", "--remotes",
+        ]
+        if includingHead {
+            arguments.append("HEAD")
+        }
+        arguments.append("--")
+        return Self.parseLog(try await run(arguments, in: repository).stdout)
+    }
+
+    public static func isDetached(_ head: RepositoryInfo.Head) -> Bool {
+        guard case .detached = head else { return false }
+        return true
+    }
+
+    /// Seven NUL-separated fields per commit, and `-z` ends each commit with another NUL.
+    static func parseLog(_ data: Data) -> [Commit] {
+        let fields = data.split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        var commits: [Commit] = []
+        commits.reserveCapacity(fields.count / 7)
+        var index = 0
+        while index + 7 <= fields.count {
+            let field = Array(fields[index..<index + 7])
+            index += 7
+            guard !field[0].isEmpty else { continue }
+            commits.append(Commit(
+                id: field[0],
+                parents: field[1].split(separator: " ").map(String.init),
+                authorName: field[2],
+                authorEmail: field[3],
+                authorDate: Date(timeIntervalSince1970: TimeInterval(field[4]) ?? 0),
+                refs: Ref.parse(field[5]),
+                subject: field[6]
+            ))
+        }
+        return commits
+    }
+}
