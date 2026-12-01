@@ -11,6 +11,8 @@ struct PullRequestDetailView: View {
     }
 
     let store: PullRequestStore
+    /// For "Check Out…", which needs the linked repositories.
+    var model: AppModel?
     @State private var tab: Tab = .overview
 
     var body: some View {
@@ -33,7 +35,8 @@ struct PullRequestDetailView: View {
                         errorMessage: store.errorMessage,
                         isLoading: store.isLoading,
                         showsDescription: true,
-                        store: store
+                        store: store,
+                        model: model
                     )
                     .padding(28)
                     .frame(maxWidth: 880, alignment: .leading)
@@ -57,8 +60,11 @@ struct PullRequestDetailContent: View {
     var showsDescription = true
     /// Nil in snapshots, which hides Merge and Log.
     var store: PullRequestStore?
+    /// Nil hides "Check Out…".
+    var model: AppModel?
     @State private var logCheck: PullRequestDetail.Check?
     @State private var showsMerge = false
+    @State private var checksOut = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -101,6 +107,11 @@ struct PullRequestDetailContent: View {
                 MergeSheet(store: store) { showsMerge = false }
             }
         }
+        .sheet(isPresented: $checksOut) {
+            if let model {
+                CheckOutSheet(model: model, pullRequest: summary) { checksOut = false }
+            }
+        }
     }
 
     private var header: some View {
@@ -114,6 +125,11 @@ struct PullRequestDetailContent: View {
                 Spacer()
                 Button("Open on GitHub") { openURL(summary.url) }
                     .buttonStyle(.glass)
+                if model != nil, detail?.state == .open {
+                    Button("Check Out…") { checksOut = true }
+                        .buttonStyle(.glass)
+                        .help("Check the pull request out in a worktree of a linked local clone")
+                }
                 if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanUpdate {
                     Button("Merge…") { showsMerge = true }
                         .buttonStyle(.glassProminent)

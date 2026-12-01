@@ -22,8 +22,10 @@ public final class AppModel {
 
     @ObservationIgnored private var sessions: [AccountID: Session] = [:]
     @ObservationIgnored private var pullRequests: [String: PullRequestStore] = [:]
-    @ObservationIgnored private var histories: [Repository: RepositoryStore] = [:]
-    @ObservationIgnored private let git: Git
+    @ObservationIgnored var histories: [Repository: RepositoryStore] = [:]
+    @ObservationIgnored let git: Git
+    /// Where pull request worktrees go: the app's own folder, so it can list and remove exactly the ones it made.
+    public let worktreeRoot: URL
     @ObservationIgnored private let runner: any CommandRunner
     @ObservationIgnored private let notifier: any ReviewRequestNotifier
     @ObservationIgnored private let tokens: TokenProvider
@@ -38,8 +40,10 @@ public final class AppModel {
         files: any FileStore,
         notifier: any ReviewRequestNotifier,
         defaults: UserDefaults = .standard,
+        worktreeRoot: URL = URL.applicationSupportDirectory.appending(path: "AnotherGitUI/Worktrees", directoryHint: .isDirectory),
         makeTransport: @escaping @Sendable () -> any HTTPTransport
     ) {
+        self.worktreeRoot = worktreeRoot
         self.runner = runner
         self.notifier = notifier
         self.setup = SetupCheckStore(setupCheck: setupCheck)
@@ -83,10 +87,10 @@ public final class AppModel {
         if let store = histories[repository] {
             return store
         }
-        let store = RepositoryStore(repository: repository, git: git) { [weak self] gitHub, ids in
+        let store = RepositoryStore(repository: repository, git: git, lookUpPullRequests: { [weak self] gitHub, ids in
             guard let client = await self?.client(forHost: gitHub.host) else { return [:] }
             return try await client.pullRequests(forCommits: ids, owner: gitHub.owner, name: gitHub.name)
-        }
+        }, worktreeRoot: worktreeRoot)
         histories[repository] = store
         return store
     }
