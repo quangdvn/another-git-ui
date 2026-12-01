@@ -7,6 +7,8 @@ public enum SettingsKey {
     public static let notifyReviewRequests = "notifyReviewRequests"
     /// The linked local repositories, as JSON.
     public static let repositories = "repositories"
+    /// The command palette's recent item IDs, most recent first.
+    public static let paletteRecents = "paletteRecents"
 }
 
 /// Per-account files such as JSON snapshots. Never holds tokens.

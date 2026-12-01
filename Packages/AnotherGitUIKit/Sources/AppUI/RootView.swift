@@ -12,20 +12,43 @@ public enum WindowID {
     public static let main = "main"
 }
 
+/// Menu commands for the main window.
+public struct AppCommands: Commands {
+    private let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Button("Go to…") {
+                // Brings the window back if it was closed; the menu-bar extra keeps the app running.
+                openWindow(id: WindowID.main)
+                model.togglePalette()
+            }
+            .keyboardShortcut("k")
+        }
+    }
+}
+
 /// The main window: a glass sidebar (system chrome) beside Claude-style content.
 public struct RootView: View {
     private let model: AppModel
-    @State private var selection: SidebarItem? = .inbox(.reviewRequested)
     @State private var isAddingRepository = false
     @State private var showsAddError = false
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: AppModel) {
         self.model = model
     }
 
     public var body: some View {
+        @Bindable var navigation = model.navigation
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: $navigation.sidebar) {
                 Section("Inbox") {
                     ForEach(InboxSection.allCases) { section in
                         Label(section.title, systemImage: section.systemImage)
@@ -68,6 +91,23 @@ public struct RootView: View {
         } detail: {
             detail
         }
+        .overlay(alignment: .top) {
+            ZStack(alignment: .top) {
+                if navigation.isPaletteShown {
+                    // A click outside the palette closes it.
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { navigation.isPaletteShown = false }
+                    CommandPaletteView(store: model.palette, onChoose: run) {
+                        navigation.isPaletteShown = false
+                    }
+                    .padding(.top, 64)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                }
+            }
+            // Only the palette animates, not the page it opens.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: navigation.isPaletteShown)
+        }
         // A folder dropped on the Dock icon, or `open -a "Another Git UI" <folder>`.
         .onOpenURL { url in
             if url.isFileURL {
@@ -76,6 +116,10 @@ public struct RootView: View {
         }
         .toolbar {
             ToolbarItemGroup {
+                Button(action: model.togglePalette) {
+                    Label("Go to…", systemImage: "magnifyingglass")
+                }
+                .help("Search pull requests, repositories and commands (⌘K)")
                 AccountPicker(model: model)
                 Button(action: refresh) {
                     Label("Refresh", systemImage: "arrow.clockwise")
@@ -100,12 +144,12 @@ public struct RootView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        switch selection {
+        switch model.navigation.sidebar {
         case .inbox(let section):
             if let store = model.inbox {
                 InboxSplitView(model: model, store: store, section: section)
             } else {
-                NoAccountView { selection = .setup }
+                NoAccountView { model.navigation.sidebar = .setup }
             }
         case .repository(let repository):
             RepositoryView(store: model.repository(repository))
@@ -117,9 +161,33 @@ public struct RootView: View {
         }
     }
 
+    /// Goes to or runs what was chosen in the palette.
+    private func run(_ item: PaletteItem) {
+        let navigation = model.navigation
+        navigation.isPaletteShown = false
+        switch item.action {
+        case .pullRequest(let pullRequest, let section):
+            navigation.show(pullRequest.id, in: section)
+        case .repository(let repository):
+            navigation.sidebar = .repository(repository)
+        case .command(.showSection(let section)):
+            navigation.sidebar = .inbox(section)
+        case .command(.addRepository):
+            isAddingRepository = true
+        case .command(.refresh):
+            refresh()
+        case .command(.setup):
+            navigation.sidebar = .setup
+        case .command(.settings):
+            openSettings()
+        case .command(.switchAccount(let account)):
+            Task { await model.select(account) }
+        }
+    }
+
     private func refresh() {
         Task {
-            switch selection {
+            switch model.navigation.sidebar {
             case .inbox where model.inbox != nil:
                 await model.inbox?.refresh()
             case .repository(let repository):
@@ -133,7 +201,7 @@ public struct RootView: View {
     private func add(_ url: URL) {
         Task {
             if let repository = await model.repositories.add(url) {
-                selection = .repository(repository)
+                model.navigation.sidebar = .repository(repository)
             } else {
                 showsAddError = true
             }
@@ -141,17 +209,11 @@ public struct RootView: View {
     }
 
     private func unlink(_ repository: Repository) {
-        if selection == .repository(repository) {
-            selection = .inbox(.reviewRequested)
+        if model.navigation.sidebar == .repository(repository) {
+            model.navigation.sidebar = .inbox(.reviewRequested)
         }
         model.unlink(repository)
     }
-}
-
-enum SidebarItem: Hashable {
-    case inbox(InboxSection)
-    case repository(Repository)
-    case setup
 }
 
 /// Chooses which gh account the app shows. gh's own active account doesn't change.

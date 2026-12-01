@@ -3,19 +3,19 @@ import GHAuth
 import GitHubAPI
 import SwiftUI
 
-/// The inbox list beside the selected pull request's detail.
+/// The inbox list beside the selected pull request's detail. Each section keeps its own selection.
 struct InboxSplitView: View {
     let model: AppModel
     let store: InboxStore
     let section: InboxSection
-    @State private var selection: PullRequestSummary.ID?
 
     var body: some View {
+        @Bindable var navigation = model.navigation
         HSplitView {
-            InboxView(store: store, section: section, selection: $selection)
+            InboxView(store: store, section: section, selection: $navigation.pullRequests[section])
                 .frame(minWidth: 320, idealWidth: 400, maxWidth: 560)
             Group {
-                if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == selection }),
+                if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == navigation.pullRequests[section] }),
                    let pullRequest = model.pullRequest(summary) {
                     PullRequestDetailView(store: pullRequest, model: model)
                         .id(summary.id)
@@ -29,7 +29,6 @@ struct InboxSplitView: View {
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onChange(of: section) { selection = nil }
     }
 }
 
@@ -61,15 +60,23 @@ struct InboxView: View {
     @ViewBuilder private var list: some View {
         let pullRequests = store.inbox?[section].pullRequests ?? []
         if !pullRequests.isEmpty {
-            List(pullRequests, selection: $selection) { pullRequest in
-                PullRequestRow(pullRequest: pullRequest)
-            }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
-            .contextMenu(forSelectionType: PullRequestSummary.ID.self) { ids in
-                Button("Open on GitHub") { open(ids, in: pullRequests) }
-            } primaryAction: { ids in
-                open(ids, in: pullRequests)
+            ScrollViewReader { proxy in
+                List(pullRequests, selection: $selection) { pullRequest in
+                    PullRequestRow(pullRequest: pullRequest)
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .contextMenu(forSelectionType: PullRequestSummary.ID.self) { ids in
+                    Button("Open on GitHub") { open(ids, in: pullRequests) }
+                } primaryAction: { ids in
+                    open(ids, in: pullRequests)
+                }
+                // A pull request chosen in the command palette may be further down.
+                .onChange(of: selection, initial: true) { _, id in
+                    if let id {
+                        proxy.scrollTo(id)
+                    }
+                }
             }
         } else if store.inbox == nil {
             ProgressView()

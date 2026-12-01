@@ -43,7 +43,11 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Write `cgImage` as a PNG to `$TMPDIR/AnotherGitUI-snapshots/` and open it with the image viewer tool to check the layout.
   - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run.
 - **Real run without screenshots:** `CGWindowListCopyWindowInfo` (owner PID, bounds, on-screen) needs no Screen Recording permission. On macOS 26, `MenuBarExtra` registers with the system menu bar over XPC (the app log shows `com.apple.menubar:menu-xpc-client … Session activated`), so the app owns no layer-25 window.
-- **UI flows:** add an XCUITest target only when a plan step asks for one.
+- **UI flows:** add an XCUITest target only when a plan step asks for one. Without UI scripting (System Events returns -1719, and Computer Use can't be turned on in an unattended chat), drive keyboard flows in-process:
+  - Host the view, or the whole `RootView` through `NSHostingController`, in an offscreen `NSWindow` (`x: -4000`) and call `makeKeyAndOrderFront`. Spin `RunLoop.current.run(until:)` about 0.15 s between steps.
+  - Send `NSEvent.keyEvent(…)` keyDown and keyUp through `window.sendEvent`. Use keyCode 125/126 with `NSDownArrowFunctionKey`/`NSUpArrowFunctionKey` and `[.function, .numericPad]` for the arrows, 36 `"\r"` for Return and 53 `"\u{1B}"` for Esc.
+  - Verified 2026-12-02: a focused SwiftUI `TextField` passes ↑, ↓ and Esc to `.onKeyPress`, Return reaches `.onSubmit`, and `@FocusState` set in `onAppear` makes the field editor first responder even inside `NavigationSplitView`.
+- **Test defaults:** `removePersistentDomain(forName:)` empties a suite but leaves its plist in `~/Library/Preferences`. Name each suite after its test (no UUIDs), and empty it first, so the number of files stays fixed.
 
 ## Common errors
 
