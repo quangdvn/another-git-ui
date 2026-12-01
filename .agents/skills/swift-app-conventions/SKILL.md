@@ -11,7 +11,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 |---|---|---|
 | `Shell` | async process runner (swift-subprocess): env, timeouts, cancellation, streaming | — |
 | `GHAuth` | locating gh, accounts, token provider, config-dir watcher | `Shell` |
-| `GitHubAPI` | transport, REST/GraphQL requests, models, ETag store, rate limits | — |
+| `Diff` | unified-diff hunks, line numbers, split pairing (shared by GitHub patches and `git diff`) | — |
+| `GitHubAPI` | transport, REST/GraphQL requests, models, ETag store, rate limits | `Diff` |
 | `GitEngine` | git commands and parsers | `Shell` |
 | `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine` |
 | `AppUI` | SwiftUI views and AppKit bridges | `AppState` |
@@ -41,7 +42,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - Use `List`/`LazyVStack` with stable ids and no `AnyView`.
   - Build display strings and diff layouts off the main actor.
   - Page or stream; never load everything up front.
-- Code and diff text: a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
+- Diffs are SwiftUI rows in one flattened `LazyVStack` (`DiffItem`), so review threads can sit between lines. Row backgrounds go on the row, not on the gutter text, so they cover wrapped lines.
+- Whole files of code (blame, file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
 ## Design (CR-01: Claude-style content on Liquid Glass)
