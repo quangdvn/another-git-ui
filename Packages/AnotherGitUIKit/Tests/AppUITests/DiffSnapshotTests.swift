@@ -1,6 +1,7 @@
 import AppKit
 import Diff
 @testable import GitHubAPI
+import Highlight
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -36,10 +37,12 @@ import Testing
     ]
 
     @Test(arguments: [DiffLayout.unified, .split])
-    func rendersInLightAndDark(_ layout: DiffLayout) throws {
+    func rendersInLightAndDark(_ layout: DiffLayout) async throws {
         let items = DiffItem.make(Self.files, layout: layout, toggled: [], threads: Self.threads)
+        let file = Self.files[0]
+        let syntax = [file.path: await SyntaxHighlighter.shared.highlight(file.hunks ?? [], as: .swift)]
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let view = DiffRows(items: items, layout: layout, toggle: { _ in }, openOnGitHub: {}, viewed: { _ in true }) {
+            let view = DiffRows(items: items, layout: layout, toggle: { _ in }, openOnGitHub: {}, viewed: { _ in true }, syntax: syntax) {
                 ReviewThreadView(thread: $0, store: nil)
             } composer: { _, _ in
                 EmptyView()

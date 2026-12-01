@@ -31,6 +31,12 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
      - Syntax highlighting with SwiftTreeSitter is a separate follow-up PR (`feat/syntax-highlighting`).
    - Verified so far: parser tests (CRLF, unicode, no newline at EOF, git preamble, split pairing), unified and split snapshots in light and dark, and live paging of `cli/cli#15178` (4 files, 440 lines, 2 per page).
    - Not done yet: the Instruments scroll check on a 1,000+ line file.
+   - Syntax highlighting done 2026-12-02 (`feat/syntax-highlighting`):
+     - A new `Highlight` module uses swift-tree-sitter 0.10.0 with nine grammars: Swift, TypeScript, TSX, JavaScript, Python, Go, JSON, YAML and Markdown (the block grammar).
+     - All versions are pinned exactly. JavaScript, Python and YAML are pinned to the last releases whose manifests list `scanner.c` (see skill `xcode-build-test`).
+     - Each file is parsed per side off the main actor, and colors arrive progressively.
+     - Verified with one test per language plus a diff-side mapping test (in `swift test` and in Xcode), and with light and dark snapshots.
+     - The app bundle carries all ten query bundles.
 4. [x] Threads appear inline at their lines; outdated threads go in a separate list. Support reply, resolve and unresolve.
 5. [x] Pending review:
    - Flow: `addPullRequestReview` (pending) → `addPullRequestReviewThread` (single- or multi-line via `startLine`/`line`, and side) → `submitPullRequestReview` with `COMMENT`, `APPROVE` or `REQUEST_CHANGES`.
@@ -74,6 +80,5 @@ Branches (one PR per feature): `feat/pr-detail` (step 1, plus read-only previews
   - `rust-lang/rust#166833` (571 files) loads its detail and all 6 pages of files (571 of 571, 570 with patches) in about 6 s: `GitHubAPILiveTests.pullRequestWithMoreThan300FilesOpens`.
   - Open follow-ups:
     - The detail query reads viewed state for the first 100 files only, so files after that show no "Viewed" toggle.
-    - Syntax highlighting (`feat/syntax-highlighting`).
     - The Instruments scroll check.
     - A UI for selecting multi-line comment ranges.

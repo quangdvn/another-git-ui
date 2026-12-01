@@ -18,7 +18,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: AnotherGitUIKit
-        products: [AppUI, AppState, GHAuth, GitHubAPI, Diff, Shell]
+        products: [AppUI, AppState, GHAuth, GitHubAPI, Diff, Highlight, Shell]
     settings:
       base:
         PRODUCT_NAME: AnotherGitUI
@@ -41,6 +41,7 @@ targets:
         - package: AnotherGitUIKit/ShellTests
         - package: AnotherGitUIKit/GHAuthTests
         - package: AnotherGitUIKit/DiffTests
+        - package: AnotherGitUIKit/HighlightTests
         - package: AnotherGitUIKit/GitHubAPITests
         - package: AnotherGitUIKit/AppStateTests
         - package: AnotherGitUIKit/AppUITests

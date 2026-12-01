@@ -1,6 +1,7 @@
 import AppState
 import Diff
 import GitHubAPI
+import Highlight
 import SwiftUI
 
 enum DiffLayout: String, CaseIterable {
@@ -100,6 +101,8 @@ struct PullRequestFilesView: View {
     @State private var toggled: Set<String> = []
     @State private var composer: ComposerTarget?
     @State private var items: [DiffItem] = []
+    /// Syntax tokens by file path, then by `DiffLine.id`.
+    @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -136,6 +139,7 @@ struct PullRequestFilesView: View {
                         viewed: { store.isViewed($0) },
                         setViewed: { path, viewed in Task { await store.setViewed(path, viewed) } },
                         onComment: { composer = $0 },
+                        syntax: syntax,
                         thread: { ReviewThreadView(thread: $0, store: store) },
                         composer: { target, lineText in
                             CommentComposer(target: target, lineText: lineText, store: store) { composer = nil }
@@ -157,6 +161,32 @@ struct PullRequestFilesView: View {
         .task { await store.loadFiles() }
         .task(id: itemsKey) {
             items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [], composer: composer)
+        }
+        .task(id: store.files?.count) { await highlight(store.files ?? []) }
+    }
+
+    /// Colors arrive file by file from the highlighter actor, every couple of thousand lines, so the plain diff shows first.
+    private func highlight(_ files: [PullRequestFile]) async {
+        let started = ContinuousClock.now
+        var result: [String: [Int: [SyntaxToken]]] = [:]
+        var lines = 0
+        var unpublished = 0
+        for file in files {
+            guard let hunks = file.hunks, let language = SyntaxLanguage(path: file.path) else { continue }
+            let tokens = await SyntaxHighlighter.shared.highlight(hunks, as: language)
+            guard !Task.isCancelled else { return }
+            result[file.path] = tokens
+            let count = hunks.reduce(0) { $0 + $1.lines.count }
+            lines += count
+            unpublished += count
+            if unpublished >= 2_000 {
+                syntax = result
+                unpublished = 0
+            }
+        }
+        syntax = result
+        if !result.isEmpty {
+            uiLog.notice("diff: highlighted files=\(result.count, privacy: .public) lines=\(lines, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
         }
     }
 
@@ -185,6 +215,8 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var setViewed: (String, Bool) -> Void = { _, _ in }
     /// Nil hides the "+" buttons (snapshots, or no write access).
     var onComment: ((ComposerTarget) -> Void)?
+    /// Syntax tokens by file path, then by `DiffLine.id`; lines without any stay plain.
+    var syntax: [String: [Int: [SyntaxToken]]] = [:]
     @ViewBuilder let thread: (PullRequestDetail.ReviewThread) -> ThreadContent
     @ViewBuilder let composer: (ComposerTarget, String) -> ComposerContent
 
@@ -210,13 +242,13 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.info.opacity(0.08))
                 case .line(let path, let line):
-                    UnifiedLineRow(line: line, onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
+                    UnifiedLineRow(line: line, tokens: syntax[path]?[line.id], onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
                 case .split(let path, let row):
                     // Both halves take the taller half's height when a line wraps.
                     HStack(spacing: 0) {
-                        SplitHalf(line: row.left, side: .old, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
+                        SplitHalf(line: row.left, side: .old, tokens: row.left.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
                         Rectangle().fill(Theme.border).frame(width: 1)
-                        SplitHalf(line: row.right, side: .new, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
+                        SplitHalf(line: row.right, side: .new, tokens: row.right.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case .unavailable:
@@ -336,13 +368,14 @@ struct FileHeaderRow: View {
 
 struct UnifiedLineRow: View {
     let line: DiffLine
+    var tokens: [SyntaxToken]?
     var onComment: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             LineNumber(number: line.oldLine)
             LineNumber(number: line.newLine)
-            DiffText(line: line)
+            DiffText(line: line, tokens: tokens)
         }
         // Backgrounds take the row's full height, so the gutters stay tinted when a long line wraps.
         .background(alignment: .leading) { line.kind.gutter.frame(width: LineNumber.width * 2) }
@@ -356,13 +389,14 @@ struct SplitHalf: View {
 
     let line: DiffLine?
     let side: Side
+    var tokens: [SyntaxToken]?
     var onComment: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             if let line {
                 LineNumber(number: side == .old ? line.oldLine : line.newLine)
-                DiffText(line: line)
+                DiffText(line: line, tokens: tokens)
             } else {
                 Color.clear.frame(maxWidth: .infinity, minHeight: 18)
             }
@@ -391,13 +425,14 @@ struct LineNumber: View {
 
 struct DiffText: View {
     let line: DiffLine
+    var tokens: [SyntaxToken]?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Text(line.kind.marker)
                 .foregroundStyle(line.kind.markerColor)
                 .frame(width: 16)
-            Text(line.text.isEmpty ? " " : line.text.replacingOccurrences(of: "\t", with: "    "))
+            Text(Self.styled(line.text, tokens: tokens))
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -412,6 +447,49 @@ struct DiffText: View {
         .font(Theme.code)
         .padding(.vertical, 1)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The line in its syntax colors. Tabs become four spaces after the token offsets are applied.
+    static func styled(_ text: String, tokens: [SyntaxToken]?) -> AttributedString {
+        guard !text.isEmpty else { return AttributedString(" ") }
+        guard let tokens, !tokens.isEmpty else { return AttributedString(text.replacingOccurrences(of: "\t", with: "    ")) }
+        let utf16 = text.utf16
+        var result = AttributedString()
+        var index = utf16.startIndex
+        var offset = 0
+        func append(upTo end: Int, _ kind: SyntaxToken.Kind?) {
+            guard end > offset, let next = utf16.index(index, offsetBy: end - offset, limitedBy: utf16.endIndex) else { return }
+            var part = AttributedString(String(text[index..<next]).replacingOccurrences(of: "\t", with: "    "))
+            if let kind {
+                part.foregroundColor = kind.color
+                if kind == .comment {
+                    part.font = Theme.code.italic()
+                }
+            }
+            result += part
+            index = next
+            offset = end
+        }
+        for token in tokens {
+            append(upTo: token.range.lowerBound, nil)
+            append(upTo: token.range.upperBound, token.kind)
+        }
+        append(upTo: utf16.count, nil)
+        return result
+    }
+}
+
+extension SyntaxToken.Kind {
+    var color: Color {
+        switch self {
+        case .keyword: Theme.syntaxKeyword
+        case .string: Theme.syntaxString
+        case .comment: Theme.textTertiary
+        case .number: Theme.syntaxNumber
+        case .type: Theme.syntaxType
+        case .function: Theme.syntaxFunction
+        case .punctuation: Theme.textSecondary
+        }
     }
 }
 
