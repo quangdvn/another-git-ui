@@ -1,9 +1,11 @@
 ---
 name: macos-release
-description: Use when preparing a distributable build - version bumps, Developer ID signing with Hardened Runtime, notarization and stapling, Sparkle 2 updates, GitHub Release assets and the Homebrew cask.
+description: Parked - the app ships as source only (owner decision 2026-12-01). Use only if the owner asks to publish binaries - version bumps, Developer ID signing with Hardened Runtime, notarization and stapling, Sparkle 2 updates, GitHub Release assets and the Homebrew cask.
 ---
 
 # macos-release
+
+> **Parked.** The owner builds and runs the app locally, and others build it from source (plan `06-m5-oss-readiness.md`). Don't add Sparkle, signing identities or notarization unless the owner asks to publish binaries.
 
 ## Prerequisites (the user owns these; agents never handle the secrets)
 

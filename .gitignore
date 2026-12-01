@@ -9,7 +9,8 @@ DerivedData/
 .swiftpm/
 *.xcarchive
 
-# Agent-local, never committed: plans (.agents/plans/) and per-agent memory ledgers
-# (.agents/<agent_name>/CONTINUITY.md). Shared skills live in .agents/skills/.
+# Agent-local, never committed: per-agent memory ledgers (.agents/<agent_name>/CONTINUITY.md).
+# Shared and committed: .agents/skills/ and .agents/plans/.
 .agents/*/
 !.agents/skills/
+!.agents/plans/

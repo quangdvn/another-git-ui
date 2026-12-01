@@ -44,6 +44,17 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Code and diff text: a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
+## Design (CR-01: Claude-style content on Liquid Glass)
+
+- Full spec: `.agents/plans/cr-01-claude-liquid-glass-design.md`.
+- Layers: navigation (sidebar, toolbar, menu bar, sheets) is system Liquid Glass, so don't override its backgrounds. Content uses `Theme` (`canvas`, `surface`, `border`, `text…`, `accent`), so views never use raw hex values or system grays.
+- Type: New York serif (`design: .serif`) for headings and detail titles, SF Pro for UI text, SF Mono for code, SHAs and paths.
+- Controls:
+  - One primary action per view: `.buttonStyle(.glassProminent)` with `.tint(Theme.accentStrong)`; secondary actions use `.glass`.
+  - Status is a `Pill` (a capsule at about 14 % tint).
+  - A fix the user must run is shown as a `CommandChip`.
+- Respect `accessibilityReduceTransparency` (solid `surface` instead of glass). Snapshot every new view in light and dark.
+
 ## Logging, errors, privacy
 
 - Log with `Logger(subsystem: "io.github.quangdvn.AnotherGitUI", category: "<Module>")`. Interpolated values default to `privacy: .private`. Never log tokens or `Authorization` headers.

@@ -1,0 +1,34 @@
+# M3: GitLens-style history
+
+Goal: for local clones, show a commit graph, file and line history, and a blame heatmap. Fall back to GitHub data when there's no clone, and support "check out PR in a worktree".
+Branch: `m3-history`. Skills: `git-cli`, `github-api`, `swift-app-conventions`.
+
+## Steps
+
+1. [ ] Repositories: add a local repo via `NSOpenPanel` or drag & drop and validate it with `rev-parse`. Map it to its GitHub remote (`git remote -v` gives owner/name per host), and save the paths in the cache.
+2. [ ] `GitEngine` log stream: page through `git log --topo-order -z` (recipe in the skill) into `Commit` records, with refs taken from `%D`.
+   → verify: fixture repos in tests; on a treeless clone of git/git in a temp dir, the first page loads in ≤ 150 ms
+3. [ ] Graph layout:
+   - Assign lanes over the topo-ordered commits, tracking each active lane by the SHA it expects next.
+   - The first parent keeps the lane; other parents take free lanes.
+   - Draw rows with `Canvas` in a virtualized list.
+   → verify: layout unit tests (linear, branch/merge, octopus, criss-cross); snapshot PNG
+4. [ ] Commit detail: metadata, changed files and diff, reusing the M2 diff view.
+5. [ ] File history (`--follow`) and line history (`-L`), opened from the code/diff view's context menu.
+6. [ ] Blame gutter:
+   - Stream `git blame --porcelain`.
+   - Color by an age heatmap: commit-time quantiles mapped to 1–10, like GitHub's `age`.
+   - Hover shows the commit and its linked PR (`associatedPullRequests`; confirm the field name by introspection).
+7. [ ] Compare: a branch/ref picker that shows ahead/behind lists and a diff stat (`A...B`).
+8. [ ] No local clone: use GraphQL `Commit.history(path:)` and `Commit.blame(path:)` through `repository.object(expression:)`.
+9. [ ] PR worktree (explicit user action):
+   - Run `fetch origin pull/<n>/head`, then `worktree add --detach <dir> FETCH_HEAD`.
+   - Offer "Reveal in Finder" and "Open in editor".
+   - List and remove worktrees the app created.
+10. [ ] "Optimize repository" action when the commit-graph is missing (`commit-graph write --reachable --changed-paths`), behind a confirmation.
+11. [ ] Open the PR as quangdvn.
+
+## Done when
+
+- History the size of git/git scrolls smoothly: the first screen shows in ≤ 150 ms and memory stays bounded (paging).
+- Blame and history match the `git` CLI output on the fixture repos, and nothing writes to a user repo without an explicit action.
