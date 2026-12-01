@@ -1,6 +1,7 @@
 import Foundation
 import GitHubAPI
 import Observation
+import Summaries
 
 /// One pull request: its detail, its files, and the review actions on it.
 /// The inbox row is enough for the header, so it shows at once; the detail loads behind it.
@@ -18,11 +19,19 @@ public final class PullRequestStore {
     /// Set when a reply, resolve or viewed change fails; cleared by the next success.
     public private(set) var actionError: String?
 
-    @ObservationIgnored private let client: GitHubClient
+    /// "Explain", kept with the pull request while the app runs.
+    @ObservationIgnored public private(set) lazy var explanation = SummaryStore(makeModel: makeTextModel) { [weak self] in
+        guard let self else { throw CancellationError() }
+        return try await self.changeToExplain()
+    }
 
-    public init(summary: PullRequestSummary, client: GitHubClient) {
+    @ObservationIgnored private let client: GitHubClient
+    @ObservationIgnored private let makeTextModel: @Sendable () throws -> any TextModel
+
+    public init(summary: PullRequestSummary, client: GitHubClient, makeTextModel: @escaping @Sendable () throws -> any TextModel = { try FoundationTextModel() }) {
         self.summary = summary
         self.client = client
+        self.makeTextModel = makeTextModel
     }
 
     public func load() async {

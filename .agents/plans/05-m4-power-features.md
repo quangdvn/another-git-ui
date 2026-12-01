@@ -56,11 +56,27 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - 7 tests: parsing and rejects; inbox hit; lookup with the selected account's token; failed lookup; no account; linked vs unlinked, with no git command run before confirmation;
        - 2 GitHubAPI tests;
        - a real run: a cold `open "another-git-ui://pr/quangdvn/another-git-ui/20"` launched the app through LaunchServices and logged `deep-link: pull request looked up` and `pull-request: loaded files=10`; an unlinked `repo?path=` logged `asking first`; once the folder was linked, the same link selected it.
-5. [ ] AI summaries with Foundation Models: "Explain this PR / commit" from the diff and description.
+5. [x] AI summaries with Foundation Models: "Explain this PR / commit" from the diff and description.
    - Check `SystemLanguageModel.default.availability`.
    - On-device by default; server models only with an explicit opt-in.
    - For long diffs, summarize per file and then combine.
    → verify: unit tests with a fake model protocol; a real run on a sample PR
+   - Done 2026-12-02 (`feat/ai-summaries`):
+     - The new `Summaries` module has a `TextModel` protocol, `Summarizer` and `FoundationTextModel`.
+       - A change that fits goes in one request.
+       - A longer one is packed into at most 8 parts (whole files; a file too big is cut short; files past the limit are named only), each summarized, then combined.
+       - Answers are capped at 200 tokens per part and 450 for the final summary. Bullets are tidied.
+     - "Explain" appears on PRs and commits.
+       - `SummaryStore` lives on `PullRequestStore` and `CommitStore`, using `bodyText` added to the PR detail query.
+       - A card shows progress, then the summary (inline Markdown, "Check:" bullets highlighted, copy, again), or why it can't run.
+       - A commit's summary is cancelled when its view goes away.
+     - On device only. `PrivateCloudComputeLanguageModel` needs a managed entitlement (`ModelManagerError 1046` without it), so the "server models only with an opt-in" rule holds automatically: nothing leaves the Mac.
+     - Verified with:
+       - 7 Summarizer tests with a fake model;
+       - 3 store tests, including a PR end to end through the fake transport;
+       - snapshots;
+       - live runs with the real model: commit `0be8c60` (14 files, 4 parts plus combine) in 86 s; PR #24 (12 files) in 49 s; PR #21 (14 files) in 66 s; PR #8 (1 file, one request) in 6 s.
+     - Clicking "Explain" in the app wasn't possible (no UI scripting). The live test drives the same `PullRequestStore.explanation`.
 6. [ ] GHES and GHE.com hosts: endpoints as in skill `github-api`; accounts still come from gh.
 7. [ ] Performance and accessibility pass:
    - Instruments (Time Profiler, Allocations) on the inbox, graph and diff views.

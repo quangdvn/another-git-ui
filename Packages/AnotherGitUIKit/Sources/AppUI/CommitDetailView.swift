@@ -31,8 +31,14 @@ struct CommitDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                CommitHeader(commit: store.commit, detail: store.detail, openOnGitHub: commitURL.map { url in { openURL(url) } })
+                CommitHeader(commit: store.commit, detail: store.detail, openOnGitHub: commitURL.map { url in { openURL(url) } },
+                             explain: store.explanation.start, isExplaining: store.explanation.isWorking)
                     .padding(20)
+                if store.explanation.state != .idle {
+                    SummaryCard(store: store.explanation)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 16)
+                }
                 if let error = store.error {
                     ProblemNote(message: error, command: nil)
                         .padding(.horizontal, 20)
@@ -73,6 +79,8 @@ struct CommitDetailView: View {
         }
         .background(Theme.canvas)
         .task { await store.load() }
+        // A summary of a commit that's no longer shown would only keep the model busy.
+        .onDisappear { store.explanation.cancel() }
         .task(id: itemsKey) {
             items = DiffItem.make(files, layout: layout, toggled: toggled)
         }
@@ -141,6 +149,8 @@ struct CommitHeader: View {
     let commit: Commit
     let detail: CommitDetail?
     let openOnGitHub: (() -> Void)?
+    var explain: (() -> Void)?
+    var isExplaining = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -190,6 +200,12 @@ struct CommitHeader: View {
                     }
                 }
                 Spacer()
+                if let explain {
+                    Button("Explain", systemImage: "sparkles", action: explain)
+                        .buttonStyle(.glass)
+                        .disabled(isExplaining)
+                        .help("Summarize this commit with Apple Intelligence, on this Mac")
+                }
                 if let openOnGitHub {
                     Button("Open on GitHub", action: openOnGitHub)
                         .buttonStyle(.glass)
