@@ -52,4 +52,39 @@ import Testing
             try await github.setThreadResolved("T_1", true)
         }
     }
+
+    @Test func pendingReviewLifecycle() async throws {
+        let (github, transport) = client(#"{"data":{"addPullRequestReview":{"pullRequestReview":{"id":"PRR_9"}}}}"#)
+        #expect(try await github.startReview(pullRequestID: "PR_1") == "PRR_9")
+
+        try await github.addReviewComment(reviewID: "PRR_9", path: "a.swift", line: 12, side: "RIGHT", body: "Nit")
+        var (query, variables) = try sent(transport)
+        #expect(query.contains("addPullRequestReviewThread"))
+        #expect(variables["line"] as? Int == 12)
+        #expect(variables["startLine"] is NSNull)
+        #expect(variables["startSide"] is NSNull)
+
+        try await github.addReviewComment(reviewID: "PRR_9", path: "a.swift", line: 14, side: "LEFT", startLine: 10, body: "Range")
+        (_, variables) = try sent(transport)
+        #expect(variables["startLine"] as? Int == 10)
+        #expect(variables["startSide"] as? String == "LEFT")
+
+        try await github.submitReview(pullRequestID: "PR_1", pendingReviewID: "PRR_9", event: .comment, body: "")
+        (query, variables) = try sent(transport)
+        #expect(query.contains("submitPullRequestReview"))
+        #expect(variables["event"] as? String == "COMMENT")
+        #expect(variables["body"] is NSNull)
+
+        try await github.submitReview(pullRequestID: "PR_1", pendingReviewID: nil, event: .approve, body: "LGTM")
+        (query, variables) = try sent(transport)
+        #expect(query.contains("addPullRequestReview(input: {pullRequestId: $pullRequest, event: $event"))
+        #expect(variables["event"] as? String == "APPROVE")
+
+        try await github.deleteReview(reviewID: "PRR_9")
+        #expect(try sent(transport).query.contains("deletePullRequestReview"))
+    }
+
+    @Test func suggestionsAreFencedBlocks() {
+        #expect(Suggestion.block(["let x = 1", "let y = 2"]) == "```suggestion\nlet x = 1\nlet y = 2\n```")
+    }
 }

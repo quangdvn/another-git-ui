@@ -16,6 +16,7 @@ enum DiffItem: Identifiable {
     case split(file: String, SplitRow)
     case unavailable(PullRequestFile)
     case thread(file: String, PullRequestDetail.ReviewThread)
+    case composer(ComposerTarget, lineText: String)
 
     var id: String {
         switch self {
@@ -25,6 +26,7 @@ enum DiffItem: Identifiable {
         case .split(let path, let row): "s:\(path):\(row.id)"
         case .unavailable(let file): "u:\(file.path)"
         case .thread(_, let thread): "t:\(thread.id)"
+        case .composer(let target, _): "c:\(target.path):\(target.lineID):\(target.side)"
         }
     }
 
@@ -37,7 +39,8 @@ enum DiffItem: Identifiable {
         _ files: [PullRequestFile],
         layout: DiffLayout,
         toggled: Set<String>,
-        threads: [PullRequestDetail.ReviewThread] = []
+        threads: [PullRequestDetail.ReviewThread] = [],
+        composer: ComposerTarget? = nil
     ) -> [DiffItem] {
         let threadsByFile = Dictionary(grouping: threads, by: \.path)
         var items: [DiffItem] = []
@@ -59,6 +62,10 @@ enum DiffItem: Identifiable {
                 placed.formUnion(matches.map(\.id))
                 return matches.map { .thread(file: file.path, $0) }
             }
+            func composerItem(on line: DiffLine?, side: String) -> [DiffItem] {
+                guard let line, let composer, composer.path == file.path, composer.lineID == line.id, composer.side == side else { return [] }
+                return [.composer(composer, lineText: line.text)]
+            }
             if let hunks = file.hunks {
                 for hunk in hunks {
                     items.append(.hunk(file: file.path, hunk))
@@ -67,11 +74,13 @@ enum DiffItem: Identifiable {
                         for line in hunk.lines {
                             items.append(.line(file: file.path, line))
                             items += threads(on: line)
+                            items += composerItem(on: line, side: line.kind == .deletion ? "LEFT" : "RIGHT")
                         }
                     case .split:
                         for row in UnifiedDiff.splitRows(hunk) {
                             items.append(.split(file: file.path, row))
                             items += threads(on: row.left) + threads(on: row.right)
+                            items += composerItem(on: row.left, side: "LEFT") + composerItem(on: row.right, side: "RIGHT")
                         }
                     }
                 }
@@ -89,6 +98,7 @@ struct PullRequestFilesView: View {
     let store: PullRequestStore
     @AppStorage("diffLayout") private var layout: DiffLayout = .unified
     @State private var toggled: Set<String> = []
+    @State private var composer: ComposerTarget?
     @State private var items: [DiffItem] = []
     @Environment(\.openURL) private var openURL
 
@@ -110,6 +120,7 @@ struct PullRequestFilesView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
+            ReviewBar(store: store)
             Rectangle().fill(Theme.border).frame(height: 1)
             if let error = store.filesError {
                 ProblemNote(message: error, command: nil).padding(20)
@@ -124,7 +135,11 @@ struct PullRequestFilesView: View {
                         openOnGitHub: { openURL(store.summary.url.appending(path: "files")) },
                         viewed: { store.isViewed($0) },
                         setViewed: { path, viewed in Task { await store.setViewed(path, viewed) } },
-                        thread: { ReviewThreadView(thread: $0, store: store) }
+                        onComment: { composer = $0 },
+                        thread: { ReviewThreadView(thread: $0, store: store) },
+                        composer: { target, lineText in
+                            CommentComposer(target: target, lineText: lineText, store: store) { composer = nil }
+                        }
                     )
                     .padding(.bottom, 24)
                 }
@@ -141,14 +156,15 @@ struct PullRequestFilesView: View {
         .background(Theme.canvas)
         .task { await store.loadFiles() }
         .task(id: itemsKey) {
-            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [])
+            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [], composer: composer)
         }
     }
 
     /// Rebuild the rows when the files, layout, collapsed files or threads change.
     private var itemsKey: String {
         let threads = (store.detail?.threads ?? []).map { "\($0.id)\($0.isResolved)\($0.comments.count)" }.joined()
-        return "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)"
+        let composer = composer.map { "\($0.path):\($0.lineID):\($0.side)" } ?? ""
+        return "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)|\(composer)"
     }
 
     private func toggle(_ path: String) {
@@ -160,14 +176,17 @@ struct PullRequestFilesView: View {
     }
 }
 
-struct DiffRows<ThreadContent: View>: View {
+struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     let items: [DiffItem]
     let layout: DiffLayout
     let toggle: (String) -> Void
     let openOnGitHub: () -> Void
     var viewed: (String) -> Bool? = { _ in nil }
     var setViewed: (String, Bool) -> Void = { _, _ in }
+    /// Nil hides the "+" buttons (snapshots, or no write access).
+    var onComment: ((ComposerTarget) -> Void)?
     @ViewBuilder let thread: (PullRequestDetail.ReviewThread) -> ThreadContent
+    @ViewBuilder let composer: (ComposerTarget, String) -> ComposerContent
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -179,6 +198,8 @@ struct DiffRows<ThreadContent: View>: View {
                     }
                 case .thread(_, let reviewThread):
                     thread(reviewThread)
+                case .composer(let target, let lineText):
+                    composer(target, lineText)
                 case .hunk(_, let hunk):
                     Text(hunk.header)
                         .font(.caption.monospaced())
@@ -188,14 +209,14 @@ struct DiffRows<ThreadContent: View>: View {
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.info.opacity(0.08))
-                case .line(_, let line):
-                    UnifiedLineRow(line: line)
-                case .split(_, let row):
+                case .line(let path, let line):
+                    UnifiedLineRow(line: line, onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
+                case .split(let path, let row):
                     // Both halves take the taller half's height when a line wraps.
                     HStack(spacing: 0) {
-                        SplitHalf(line: row.left, side: .old)
+                        SplitHalf(line: row.left, side: .old, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
                         Rectangle().fill(Theme.border).frame(width: 1)
-                        SplitHalf(line: row.right, side: .new)
+                        SplitHalf(line: row.right, side: .new, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case .unavailable:
@@ -209,6 +230,39 @@ struct DiffRows<ThreadContent: View>: View {
                 }
             }
         }
+    }
+}
+
+extension DiffRows {
+    func commentAction(_ target: ComposerTarget?) -> (() -> Void)? {
+        guard let onComment, let target else { return nil }
+        return { onComment(target) }
+    }
+}
+
+/// A small "+" in the gutter, shown while the pointer is over a line that can take a comment.
+struct CommentButton: ViewModifier {
+    let action: (() -> Void)?
+    let offset: CGFloat
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .leading) {
+                if let action, isHovering {
+                    Button(action: action) {
+                        Image(systemName: "plus")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 16, height: 16)
+                            .background(Theme.accentStrong, in: .rect(cornerRadius: 4, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Comment on this line")
+                    .padding(.leading, offset)
+                }
+            }
+            .onHover { isHovering = $0 }
     }
 }
 
@@ -282,6 +336,7 @@ struct FileHeaderRow: View {
 
 struct UnifiedLineRow: View {
     let line: DiffLine
+    var onComment: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -292,6 +347,7 @@ struct UnifiedLineRow: View {
         // Backgrounds take the row's full height, so the gutters stay tinted when a long line wraps.
         .background(alignment: .leading) { line.kind.gutter.frame(width: LineNumber.width * 2) }
         .background(line.kind.background)
+        .modifier(CommentButton(action: onComment, offset: LineNumber.width * 2 - 18))
     }
 }
 
@@ -300,6 +356,7 @@ struct SplitHalf: View {
 
     let line: DiffLine?
     let side: Side
+    var onComment: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -313,6 +370,7 @@ struct SplitHalf: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(alignment: .leading) { line?.kind.gutter.frame(width: LineNumber.width) }
         .background(line.map { $0.kind.background } ?? Theme.sunken.opacity(0.5))
+        .modifier(CommentButton(action: onComment, offset: LineNumber.width - 18))
     }
 }
 

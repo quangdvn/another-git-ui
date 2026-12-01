@@ -41,6 +41,8 @@ import Testing
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let view = DiffRows(items: items, layout: layout, toggle: { _ in }, openOnGitHub: {}, viewed: { _ in true }) {
                 ReviewThreadView(thread: $0, store: nil)
+            } composer: { _, _ in
+                EmptyView()
             }
                 .frame(width: 900)
                 .background(Theme.canvas)

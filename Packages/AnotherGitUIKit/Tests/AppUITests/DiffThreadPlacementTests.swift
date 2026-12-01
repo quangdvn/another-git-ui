@@ -38,4 +38,21 @@ import Testing
         let split = DiffItem.make([Self.file], layout: .split, toggled: [], threads: threads)
         #expect(Self.order(split) == ["one|one", "two|TWO", "onOldTwo", "onNewTWO", "three|three", "outdated"])
     }
+
+    @Test func theComposerOpensUnderItsLineAfterItsThreads() throws {
+        let line = try #require(Self.file.hunks?.first?.lines.first { $0.text == "TWO" })
+        let target = try #require(ComposerTarget.unified(path: "a.swift", line: line))
+        #expect(target.side == "RIGHT")
+        #expect(target.number == 2)
+        let items = DiffItem.make([Self.file], layout: .unified, toggled: [], threads: [Self.thread("onNewTWO", line: 2, side: "RIGHT")], composer: target)
+        let order = items.compactMap { item -> String? in
+            switch item {
+            case .line(_, let line): line.text
+            case .thread(_, let thread): thread.id
+            case .composer: "composer"
+            default: nil
+            }
+        }
+        #expect(order == ["one", "two", "TWO", "onNewTWO", "composer", "three"])
+    }
 }
