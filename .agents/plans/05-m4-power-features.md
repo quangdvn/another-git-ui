@@ -31,7 +31,18 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - A real run where the app registered a shortcut saved with `defaults write` at launch (`hotkey: registered ⌃⌥⌘F12`).
      - Not verified: pressing the shortcut in the real app. This machine doesn't allow input injection (`CGPreflightPostEventAccess` is false, Accessibility isn't trusted).
 3. [ ] App Intents and App Shortcuts: "Open pull request" and "Show review requests" (Spotlight and Shortcuts).
-4. [ ] Deep links: URL scheme `another-git-ui://` (`/pr/<owner>/<repo>/<n>`, `/repo?path=<path>`) handled with `onOpenURL`.
+4. [x] Deep links: URL scheme `another-git-ui://` (`/pr/<owner>/<repo>/<n>`, `/repo?path=<path>`) handled with `onOpenURL`.
+   - Done 2026-12-02 (`feat/deep-links`):
+     - The URL type is in `project.yml`. `DeepLink` parses both forms strictly: owner and name characters are checked, the number must be positive, and the path must be absolute (`~` is expanded).
+     - `AppModel.open(_:)` handles both:
+       - A PR already in the inbox (owner and name compared case-insensitively) is selected in its section.
+       - Any other PR is looked up with the selected account (`pullRequestSummary`, 1 point, the inbox's fields) and shown by itself (`SidebarItem.pullRequest`).
+       - A linked repository (matched by realpath) is selected. An unlinked folder returns `confirmRepository`, and RootView asks "Add this repository?" before git runs there, because any app or web page can send a link.
+       - Failures show "Couldn't open the link".
+     - Verified with:
+       - 7 tests: parsing and rejects; inbox hit; lookup with the selected account's token; failed lookup; no account; linked vs unlinked, with no git command run before confirmation;
+       - 2 GitHubAPI tests;
+       - a real run: a cold `open "another-git-ui://pr/quangdvn/another-git-ui/20"` launched the app through LaunchServices and logged `deep-link: pull request looked up` and `pull-request: loaded files=10`; an unlinked `repo?path=` logged `asking first`; once the folder was linked, the same link selected it.
 5. [ ] AI summaries with Foundation Models: "Explain this PR / commit" from the diff and description.
    - Check `SystemLanguageModel.default.availability`.
    - On-device by default; server models only with an explicit opt-in.

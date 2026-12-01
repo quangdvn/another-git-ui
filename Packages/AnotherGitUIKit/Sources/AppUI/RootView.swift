@@ -38,6 +38,11 @@ public struct RootView: View {
     private let model: AppModel
     @State private var isAddingRepository = false
     @State private var showsAddError = false
+    /// A folder from an `another-git-ui://repo` link that isn't linked yet.
+    @State private var linkedFolder: String?
+    @State private var confirmsLinkedFolder = false
+    @State private var linkError: String?
+    @State private var showsLinkError = false
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -112,6 +117,8 @@ public struct RootView: View {
         .onOpenURL { url in
             if url.isFileURL {
                 add(url)
+            } else {
+                open(url)
             }
         }
         .toolbar {
@@ -138,6 +145,17 @@ public struct RootView: View {
         } message: {
             Text(model.repositories.addError ?? "")
         }
+        .alert("Add this repository?", isPresented: $confirmsLinkedFolder, presenting: linkedFolder) { folder in
+            Button("Add Repository") { add(URL(fileURLWithPath: folder)) }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            Text("A link asked to open \(folder). Another Git UI will read its history with git.")
+        }
+        .alert("Couldn't open the link", isPresented: $showsLinkError, presenting: linkError) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
         .tint(Theme.accentStrong)
         .frame(minWidth: 820, minHeight: 540)
         .onAppear { uiLog.notice("window: appeared") }
@@ -154,6 +172,13 @@ public struct RootView: View {
         case .repository(let repository):
             RepositoryView(store: model.repository(repository))
                 .id(repository)
+        case .pullRequest(let summary):
+            if let store = model.pullRequest(summary) {
+                PullRequestDetailView(store: store, model: model)
+                    .id(summary.id)
+            } else {
+                NoAccountView { model.navigation.sidebar = .setup }
+            }
         case .setup, nil:
             SetupCheckView(store: model.setup) {
                 Task { await model.check() }
@@ -192,8 +217,31 @@ public struct RootView: View {
                 await model.inbox?.refresh()
             case .repository(let repository):
                 await model.repository(repository).load()
+            case .pullRequest(let summary):
+                await model.pullRequest(summary)?.load()
             default:
                 await model.check()
+            }
+        }
+    }
+
+    /// An `another-git-ui://` link, from a browser, a script or `open`.
+    private func open(_ url: URL) {
+        guard let link = DeepLink(url: url) else {
+            linkError = "Another Git UI doesn't know the link \(url.absoluteString)."
+            showsLinkError = true
+            return
+        }
+        Task {
+            switch await model.open(link) {
+            case .opened:
+                break
+            case .confirmRepository(let path):
+                linkedFolder = path
+                confirmsLinkedFolder = true
+            case .failed(let message):
+                linkError = message
+                showsLinkError = true
             }
         }
     }
