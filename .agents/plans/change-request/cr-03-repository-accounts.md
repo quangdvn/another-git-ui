@@ -1,6 +1,6 @@
 # CR-03: each repository knows its account
 
-Requested by the owner on 2026-12-02: "separate which repo belongs to which existing git profile; can we check the .git folder to know which profile is available in that repo? How about when we can't detect it? Maybe some highlights to indicate which." Status: done 2026-12-02 (`feat/repository-accounts`); real-run check in the QA pass.
+Requested by the owner on 2026-12-02: "separate which repo belongs to which existing git profile; can we check the .git folder to know which profile is available in that repo? How about when we can't detect it? Maybe some highlights to indicate which." Status: done 2026-12-02 (`feat/repository-accounts`); checked in a real run on 2026-12-03.
 
 ## Problem
 
@@ -56,6 +56,9 @@ Detection runs in AppState, after the accounts load and when a repository is add
   - The sidebar shows one section per account (avatar and login, shown account first), then "Other GitHub", "Local only", and "Repositories" until detection has run.
   - The header chip shows how the account was found in its help tag, with a menu to pick one. The row context menu has Account ▸ each account / Detect Automatically.
 - Evidence: `RepositoryAccountsTests` (rule order and ties, including accounts with no access not counting as readers; no access probe once a key matches; local only; reading `.pub`; lookups using the repository's own account token while another account is shown; group order), `GitEngineTests` (identity files from `ssh -G`, login-only HTTPS users), `GitHubClientTests` (keys, push, read, 404).
+- Real run of the installed build (Computer Use), 2026-12-03, with the owner's clones from three accounts:
+  - the sidebar's groups match the ground truth: each account's group holds the clones whose SSH alias key is on that account; a clone on GitHub's default key, whose public key is on no account, is under Other GitHub; a clone without a remote is under Local only;
+  - Blame in a private repository only a work account can see, while the toolbar shows the personal account, gave pull requests for 39 of its 44 commits (`blame: pull requests for 39 of 44 commits`), shown in the gutter.
 
 ## Done when
 
