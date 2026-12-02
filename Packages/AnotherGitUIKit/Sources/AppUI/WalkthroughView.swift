@@ -124,6 +124,7 @@ struct WalkthroughView: View {
                         .frame(width: 8, height: 8)
                 }
                 .buttonStyle(.plain)
+                .help(Self.pages[index].title)
             }
         }
         .accessibilityElement()

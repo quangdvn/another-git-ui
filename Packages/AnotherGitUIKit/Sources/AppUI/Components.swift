@@ -193,3 +193,24 @@ struct Monogram: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Lets its window show tooltips while another app is in front (BF-08). People often read this window with their
+/// editor active, and AppKit otherwise shows tooltips only in the active app.
+struct ToolTipsWhenInactive: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        Hook()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Hook: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.allowsToolTipsWhenApplicationIsInactive = true
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+    }
+}

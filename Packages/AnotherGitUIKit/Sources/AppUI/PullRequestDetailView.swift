@@ -136,7 +136,7 @@ struct PullRequestDetailContent: View {
                             .help("Summarize this pull request with Apple Intelligence, on this Mac")
                     }
                     Button("Open on GitHub", systemImage: "arrow.up.right.square") { openURL(summary.url) }
-                        .help("Open on GitHub")
+                        .help("Open this pull request on GitHub")
                     if model != nil, detail?.state == .open {
                         Button("Check Out…", systemImage: "arrow.down.to.line") { checksOut = true }
                             .help("Check the pull request out in a worktree of a linked local clone")

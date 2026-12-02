@@ -210,7 +210,9 @@ final class DiffTextView: NSTextView {
     private(set) var side: Side = .unified
     private(set) var rows: [DiffLine?] = []
     var path = ""
-    var onComment: ((ComposerTarget) -> Void)?
+    var onComment: ((ComposerTarget) -> Void)? {
+        didSet { updateCommentToolTips() }
+    }
     var onHistory: ((HistoryRequest) -> Void)?
     var offersLineHistory = true
 
@@ -341,8 +343,20 @@ final class DiffTextView: NSTextView {
             rowRects.append(NSRect(x: 0, y: rect.minY, width: width, height: rect.height))
             firstLineRects.append(NSRect(x: 0, y: first.minY, width: width, height: first.height))
         }
+        updateCommentToolTips()
         needsDisplay = true
         return rowRects.last?.maxY ?? 0
+    }
+
+    /// The hover `+` is drawn rather than a control, so each row that takes a comment gets a tooltip rect where it
+    /// appears (BF-08). AppKit doesn't retain a tooltip's owner, hence the static string.
+    private static let commentToolTip: NSString = "Comment on this line"
+
+    private func updateCommentToolTips() {
+        removeAllToolTips()
+        for row in firstLineRects.indices where commentTarget(row: row) != nil {
+            addToolTip(commentButtonRect(row: row), owner: Self.commentToolTip, userData: nil)
+        }
     }
 
     /// Each row's height, from the last layout.
