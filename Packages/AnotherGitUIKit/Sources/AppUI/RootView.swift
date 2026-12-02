@@ -156,12 +156,15 @@ public struct RootView: View {
     /// repositories are listed without groups.
     @ViewBuilder private var repositoryRows: some View {
         ForEach(model.repositories.pinned, id: \.self) { repositoryRow($0) }
+            .dropDestination(for: RepositoryDrag.self) { drop($0, on: .pinned, at: $1) }
         ForEach(model.repositoryGroups) { group in
             if group.kind == .pending {
                 ForEach(group.repositories, id: \.self) { repositoryRow($0) }
+                    .dropDestination(for: RepositoryDrag.self) { drop($0, on: .group(group.kind), at: $1) }
             } else {
                 DisclosureGroup(isExpanded: expansion(of: group.kind)) {
                     ForEach(group.repositories, id: \.self) { repositoryRow($0) }
+                        .dropDestination(for: RepositoryDrag.self) { drop($0, on: .group(group.kind), at: $1) }
                 } label: {
                     if case .account(let account) = group.kind {
                         RepositoryGroupHeader(kind: group.kind, avatarURL: model.accounts.avatars[account], isShown: account == model.accounts.selection,
@@ -172,6 +175,16 @@ public struct RootView: View {
                 }
             }
         }
+    }
+
+    /// A repository row dropped in the sidebar (CR-07). Drops that can't work beep, as elsewhere on the Mac.
+    private func drop(_ items: [RepositoryDrag], on destination: RepositoryDropTarget, at index: Int) {
+        guard let path = items.first?.path, let repository = model.repositories.repositories.first(where: { $0.path == path }),
+              model.canMove(repository, to: destination) else {
+            NSSound.beep()
+            return
+        }
+        Task { await model.move(repository, to: destination, at: index) }
     }
 
     private func expansion(of group: RepositoryGroup.Kind) -> Binding<Bool> {
@@ -195,6 +208,7 @@ public struct RootView: View {
                 RepositoryAccountMenu(model: model, repository: repository)
                 Button("Remove from List") { unlink(repository) }
             }
+            .draggable(RepositoryDrag(path: repository.path))
     }
 
     private var addRepositoryButton: some View {
@@ -359,4 +373,18 @@ struct RepositoryRow: View {
         .onHover { isHovering = $0 }
         .accessibilityAction(named: isPinned ? "Unpin" : "Pin to Top", togglePin)
     }
+}
+
+/// A repository row being dragged within the sidebar (CR-07). Its type is the app's own, so a drop elsewhere ignores it.
+struct RepositoryDrag: Codable, Transferable {
+    let path: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .anotherGitUIRepository)
+    }
+}
+
+extension UTType {
+    /// Declared in the app's Info.plist (`UTExportedTypeDeclarations`).
+    static let anotherGitUIRepository = UTType(exportedAs: "io.github.quangdvn.AnotherGitUI.repository")
 }

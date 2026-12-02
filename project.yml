@@ -50,6 +50,11 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.folder]
+        # A repository row dragged within the sidebar (CR-07).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.quangdvn.AnotherGitUI.repository
+            UTTypeDescription: Another Git UI repository
+            UTTypeConformsTo: [public.data]
         # another-git-ui://pr/<owner>/<repo>/<number> and another-git-ui://repo?path=<folder>
         CFBundleURLTypes:
           - CFBundleURLName: io.github.quangdvn.AnotherGitUI

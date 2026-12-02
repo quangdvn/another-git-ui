@@ -75,6 +75,25 @@ public final class RepositoriesStore {
         }
     }
 
+    /// Moves `repository` before `anchor` in the saved order, or to the end when there's none (CR-07).
+    public func move(_ repository: Repository, before anchor: Repository?) {
+        guard repository != anchor, let from = repositories.firstIndex(of: repository) else { return }
+        repositories.remove(at: from)
+        repositories.insert(repository, at: anchor.flatMap { repositories.firstIndex(of: $0) } ?? repositories.endIndex)
+        save()
+    }
+
+    /// Pins `repository` at `index` of the pinned list, moving it there if it's pinned already (CR-07).
+    public func pin(_ repository: Repository, at index: Int) {
+        var paths = pinned.map(\.path)
+        let anchor = index < paths.count ? paths[index] : nil
+        guard anchor != repository.path else { return }
+        paths.removeAll { $0 == repository.path }
+        paths.insert(repository.path, at: anchor.flatMap { paths.firstIndex(of: $0) } ?? paths.endIndex)
+        pinnedPaths = paths
+        defaults.set(pinnedPaths, forKey: SettingsKey.pinnedRepositories)
+    }
+
     /// Unlinks the repository; its files stay as they are.
     public func remove(_ repository: Repository) {
         setPinned(false, repository)

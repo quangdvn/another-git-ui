@@ -161,11 +161,11 @@ public final class AppModel {
         var local: [Repository] = []
         var pending: [Repository] = []
         for repository in repositories.repositories where !repositories.isPinned(repository) {
-            switch repositoryAccounts.states[repository] {
-            case .account(let account, _) where accounts.accounts.contains(where: { $0.id == account }): byAccount[account, default: []].append(repository)
-            case .account, .unknown: other.append(repository)
+            switch group(of: repository) {
+            case .account(let account): byAccount[account, default: []].append(repository)
+            case .other: other.append(repository)
             case .localOnly: local.append(repository)
-            case nil: pending.append(repository)
+            case .pending: pending.append(repository)
             }
         }
         var groups = accounts.accounts.map(\.id).compactMap { account in byAccount[account].map { RepositoryGroup(kind: .account(account), repositories: $0) } }
@@ -173,6 +173,46 @@ public final class AppModel {
         if !local.isEmpty { groups.append(RepositoryGroup(kind: .localOnly, repositories: local)) }
         if !pending.isEmpty { groups.append(RepositoryGroup(kind: .pending, repositories: pending)) }
         return groups
+    }
+
+    /// The group `repository` sits in when it isn't pinned.
+    func group(of repository: Repository) -> RepositoryGroup.Kind {
+        switch repositoryAccounts.states[repository] {
+        case .account(let account, _) where accounts.accounts.contains(where: { $0.id == account }): .account(account)
+        case .account, .unknown: .other
+        case .localOnly: .localOnly
+        case nil: .pending
+        }
+    }
+
+    /// Whether `repository` can be dropped on `destination` (CR-07). Any repository can be pinned or go back to its own
+    /// group, and a GitHub repository can move to another account on its host. Other GitHub and Local only take only
+    /// their own repositories, since a drop there wouldn't say which account to use.
+    public func canMove(_ repository: Repository, to destination: RepositoryDropTarget) -> Bool {
+        guard case .group(let kind) = destination, kind != group(of: repository) else { return true }
+        guard case .account(let account) = kind else { return false }
+        switch repositoryAccounts.states[repository] {
+        case .account(let current, _): return current.host == account.host
+        case .unknown(let gitHub): return gitHub.host == account.host
+        case .localOnly, nil: return false
+        }
+    }
+
+    /// Drops `repository` at `index` of `destination`'s rows (CR-07): it's reordered, pinned or unpinned, and moving it
+    /// to another account's group makes that its account.
+    public func move(_ repository: Repository, to destination: RepositoryDropTarget, at index: Int) async {
+        guard canMove(repository, to: destination) else { return }
+        switch destination {
+        case .pinned:
+            repositories.pin(repository, at: index)
+        case .group(let kind):
+            let rows = repositoryGroups.first { $0.kind == kind }?.repositories ?? []
+            repositories.setPinned(false, repository)
+            repositories.move(repository, before: index < rows.count ? rows[index] : nil)
+            if case .account(let account) = kind, group(of: repository) != kind {
+                await chooseAccount(account, for: repository)
+            }
+        }
     }
 
     /// Works out which account each linked repository belongs to. Histories already open whose account turned out
