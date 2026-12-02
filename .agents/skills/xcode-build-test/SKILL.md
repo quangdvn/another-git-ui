@@ -33,6 +33,7 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
 - `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
 - On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures. `appintentsmetadataprocessor … Metadata extraction skipped` is Xcode's note for apps that don't link App Intents, not our code.
+- Incremental builds don't repeat a file's warnings, and compiler lines start with the path (`…/DiffTextView.swift:178:27: warning: …`). To prove zero warnings, run `find Packages/AnotherGitUIKit/Sources Packages/AnotherGitUIKit/Tests -name '*.swift' -exec touch {} +`, then `swift build --package-path Packages/AnotherGitUIKit --build-tests 2>&1 | grep -E 'warning:|error:'`. A filter like `warning: .*Sources/` matches nothing and once hid 5 Swift 6 isolation warnings (2026-12-02).
 - SwiftPM:
   - Resolution problems: `xcodebuild -resolvePackageDependencies -project AnotherGitUI.xcodeproj`.
   - Packages with macros or plugins in CLI builds: add `-skipMacroValidation -skipPackagePluginValidation`.
