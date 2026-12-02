@@ -1,7 +1,9 @@
 import Foundation
 import GHAuth
 import GitEngine
+import GitHubAPI
 import Shell
+import Synchronization
 import Testing
 @testable import AppState
 
@@ -129,5 +131,79 @@ import Testing
 
         #expect(store.switchProblem == .uncommittedChanges(branch: "feature"))
         #expect(!runner.commands.contains { $0.arguments.contains("switch") })
+    }
+
+    /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.
+    static func gitHubRepository(head: String, branches: String, refs: [String]) -> FakeCommandRunner {
+        FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return .exited(0, stdout: "\(head)\n")
+            }
+            if arguments.contains("--verify") {
+                return .exited(0, stdout: String(repeating: "a", count: 40) + "\n")
+            }
+            if arguments.contains(#"^remote\..+\.url$"#) {
+                return .exited(0, stdout: "remote.origin.url\nhttps://github.com/octo/hello.git\0")
+            }
+            if arguments.contains("for-each-ref") {
+                return .exited(0, stdout: branches)
+            }
+            if arguments.contains("log") {
+                let commits = refs.enumerated().map { index, refs in
+                    [String(repeating: "\(index + 1)", count: 40), "", "Ada", "ada@example.com", "1700000000", refs, "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.joined(separator: "\0") + "\0")
+            }
+            return .exited(0)
+        }
+    }
+
+    /// CR-13: the checked-out branch's pull request is looked up under its upstream's name; the graph's pills get theirs,
+    /// Create for a pushed branch without one, and nothing for the default branch.
+    @Test func theHeadBranchAndTheGraphsPillsGetTheirPullRequests() async throws {
+        let runner = Self.gitHubRepository(
+            head: "work",
+            branches: "refs/heads/work\0*\0refs/remotes/origin/feature\nrefs/heads/main\0 \0refs/remotes/origin/main\n" +
+                "refs/remotes/origin/feature\0 \0\nrefs/remotes/origin/topic\0 \0\nrefs/remotes/origin/main\0 \0\n",
+            refs: ["HEAD -> refs/heads/work, refs/remotes/origin/feature, refs/remotes/origin/topic, refs/remotes/upstream/topic",
+                   "refs/heads/main, refs/remotes/origin/main"]
+        )
+        let pullRequest = BranchPullRequest(number: 8, title: "Graph", url: URL(string: "https://github.com/octo/hello/pull/8")!, state: .open)
+        let asked = Mutex<[String]>([])
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpBranchPullRequests: { gitHub, names in
+            asked.withLock { $0 = names }
+            #expect(gitHub == GitHubRepository(host: "github.com", owner: "octo", name: "hello"))
+            return BranchPullRequests(defaultBranch: "main", branches: [
+                "feature": .init(isOnGitHub: true, pullRequest: pullRequest), "topic": .init(isOnGitHub: true), "main": .init(isOnGitHub: true),
+            ])
+        })
+
+        await store.load()
+
+        #expect(Set(asked.withLock { $0 }) == ["feature", "topic", "main"])
+        #expect(store.headPullRequest == .pullRequest(pullRequest))
+        #expect(store.refPullRequests[Ref(kind: .branch, name: "work", isHead: true)] == .pullRequest(pullRequest))
+        #expect(store.refPullRequests[Ref(kind: .remoteBranch, name: "origin/topic")] == .create(URL(string: "https://github.com/octo/hello/compare/main...topic?expand=1")!))
+        // Another remote's branch belongs to another repository; the default branch never gets an item.
+        #expect(store.refPullRequests[Ref(kind: .remoteBranch, name: "upstream/topic")] == nil)
+        #expect(store.refPullRequests[Ref(kind: .branch, name: "main")] == nil)
+        #expect(store.refPullRequests[Ref(kind: .remoteBranch, name: "origin/main")] == nil)
+    }
+
+    /// CR-13: a branch that was never pushed says so; on the default branch there's no chip.
+    @Test(arguments: [("spike", BranchPullRequestStatus.notOnGitHub), ("main", nil)])
+    func anUnpushedBranchSaysSoAndTheDefaultBranchShowsNothing(head: String, expected: BranchPullRequestStatus?) async throws {
+        let runner = Self.gitHubRepository(head: head, branches: "refs/heads/\(head)\0*\0\n", refs: ["HEAD -> refs/heads/\(head)"])
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpBranchPullRequests: { _, names in
+            BranchPullRequests(defaultBranch: "main", branches: Dictionary(uniqueKeysWithValues: names.map { ($0, .init(isOnGitHub: $0 == "main")) }))
+        })
+
+        await store.load()
+
+        #expect(store.headPullRequest == expected)
     }
 }

@@ -1,5 +1,6 @@
 import AppState
 import GitEngine
+import GitHubAPI
 import SwiftUI
 
 /// A linked repository: what it is, its history as a graph a page at a time, and the selected commit beside it.
@@ -7,15 +8,19 @@ struct RepositoryView: View {
     let store: RepositoryStore
     /// Which account the repository's GitHub lookups use (CR-03).
     var account: RepositoryAccountChip?
+    /// Opens one of the repository's pull requests in the app (CR-13).
+    var openPullRequest: ((Int) async -> LinkOutcome)?
     @State private var selection: HistoryRow.ID?
     /// A history or a blame, opened from a diff's context menu, in place of the graph.
     @State private var destination: RepositoryDestination?
     @FocusState private var isHistoryFocused: Bool
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
-                             branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo) {
+                             branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo,
+                             pullRequest: store.headPullRequest, openPullRequest: open) {
                 destination = .compare
             }
                 .padding(.horizontal, 20)
@@ -116,12 +121,29 @@ struct RepositoryView: View {
                 .focusEffectDisabled()
                 .onKeyPress(.downArrow) { move(1, proxy) }
                 .onKeyPress(.upArrow) { move(-1, proxy) }
+                .environment(\.branchPullRequestMenu, BranchPullRequestMenu(statuses: store.refPullRequests, open: open))
             }
         }
     }
 
     private func switchTo(_ ref: Ref) {
         Task { await store.switchBranch(to: ref) }
+    }
+
+    /// Opens a branch's pull request in the app, else on GitHub if the app can't; Create opens GitHub's page (CR-13).
+    private func open(_ status: BranchPullRequestStatus) {
+        switch status {
+        case .pullRequest(let pullRequest):
+            Task {
+                if await openPullRequest?(pullRequest.number) != .opened {
+                    openURL(pullRequest.url)
+                }
+            }
+        case .create(let url):
+            openURL(url)
+        case .notOnGitHub:
+            break
+        }
     }
 
     static func title(_ problem: BranchSwitchProblem?) -> Text {
@@ -159,6 +181,7 @@ struct HistoryRowView: View {
     let row: HistoryRow
     let columns: Int
     var isSelected = false
+    @Environment(\.branchPullRequestMenu) private var menu
 
     var body: some View {
         HStack(spacing: 10) {
@@ -170,6 +193,14 @@ struct HistoryRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        // The pills' pull request items, for VoiceOver (CR-13).
+        .accessibilityActions {
+            if let menu {
+                ForEach(menu.actions(for: row.commit.refs), id: \.title) { item in
+                    Button(item.title) { menu.open(item.status) }
+                }
+            }
+        }
     }
 }
 
@@ -251,6 +282,9 @@ struct RepositoryHeader: View {
     var branches: BranchList?
     var isSwitching = false
     var switchTo: ((Ref) -> Void)?
+    /// The checked-out branch's pull request, or how to open one (CR-13).
+    var pullRequest: BranchPullRequestStatus?
+    var openPullRequest: ((BranchPullRequestStatus) -> Void)?
     /// Nil hides "Compare…".
     var onCompare: (() -> Void)?
 
@@ -280,6 +314,9 @@ struct RepositoryHeader: View {
             if let info {
                 HStack(spacing: 6) {
                     BranchMenu(head: info.head, branches: branches, isBusy: isLoading || isSwitching, switchTo: switchTo)
+                    if let pullRequest {
+                        BranchPullRequestChip(status: pullRequest, open: openPullRequest)
+                    }
                     if let gitHub = info.gitHub {
                         Pill(gitHub.host == "github.com" ? gitHub.fullName : "\(gitHub.host)/\(gitHub.fullName)", systemImage: "link", color: Theme.info)
                     }
@@ -364,6 +401,96 @@ struct BranchMenu: View {
     }
 }
 
+/// The checked-out branch's pull request beside its name (CR-13): "#42 · Open" opens it in the app, Create Pull Request…
+/// opens GitHub's page for one, and Not on GitHub says the branch has to be pushed first.
+struct BranchPullRequestChip: View {
+    let status: BranchPullRequestStatus
+    let open: ((BranchPullRequestStatus) -> Void)?
+
+    var body: some View {
+        switch status {
+        case .pullRequest(let pullRequest):
+            Button { open?(status) } label: {
+                Pill("#\(pullRequest.number) · \(Self.title(pullRequest.state))", systemImage: Self.systemImage(pullRequest.state), color: Self.color(pullRequest.state))
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Open pull request #\(pullRequest.number), \(pullRequest.title)")
+            .accessibilityLabel("Pull request #\(pullRequest.number), \(Self.title(pullRequest.state))")
+        case .create:
+            Button { open?(status) } label: {
+                Pill("Create Pull Request…", systemImage: "plus", color: Theme.success)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("This branch has no pull request. Open GitHub's page to create one.")
+        case .notOnGitHub:
+            Pill("Not on GitHub", systemImage: "icloud.slash", color: Theme.textTertiary)
+                .fixedSize()
+                .help("Push this branch to GitHub first; then a pull request can be opened from it.")
+        }
+    }
+
+    nonisolated static func title(_ state: BranchPullRequest.State) -> String {
+        switch state {
+        case .open: "Open"
+        case .draft: "Draft"
+        case .merged: "Merged"
+        case .closed: "Closed"
+        }
+    }
+
+    /// The same icons and colours as the pull request page's state pill.
+    static func systemImage(_ state: BranchPullRequest.State) -> String {
+        switch state {
+        case .open: "arrow.triangle.pull"
+        case .draft: "pencil"
+        case .merged: "arrow.triangle.merge"
+        case .closed: "xmark"
+        }
+    }
+
+    static func color(_ state: BranchPullRequest.State) -> Color {
+        switch state {
+        case .open: Theme.success
+        case .draft: Theme.textTertiary
+        case .merged: Theme.info
+        case .closed: Theme.danger
+        }
+    }
+
+    /// A branch pill's context menu item and its row's VoiceOver action.
+    nonisolated static func action(_ status: BranchPullRequestStatus) -> String? {
+        switch status {
+        case .pullRequest(let pullRequest): "Open Pull Request #\(pullRequest.number)"
+        case .create: "Create Pull Request…"
+        case .notOnGitHub: nil
+        }
+    }
+}
+
+/// The graph's branch pills and their pull requests (CR-13). Equal when the statuses are, so a redraw of the screen
+/// doesn't redraw every row.
+struct BranchPullRequestMenu: Equatable {
+    let statuses: [Ref: BranchPullRequestStatus]
+    let open: @MainActor (BranchPullRequestStatus) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.statuses == rhs.statuses
+    }
+
+    /// Each pill's item, in the row's order.
+    func actions(for refs: [Ref]) -> [(title: String, status: BranchPullRequestStatus)] {
+        refs.compactMap { ref in
+            statuses[ref].flatMap { status in BranchPullRequestChip.action(status).map { ($0, status) } }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var branchPullRequestMenu: BranchPullRequestMenu?
+}
+
 /// One commit: its refs and subject, then the short ID, author and age.
 struct CommitRow: View {
     let commit: Commit
@@ -394,11 +521,18 @@ struct CommitRow: View {
 
 struct RefPill: View {
     let ref: Ref
+    /// Set on the graph's pills only (CR-13).
+    @Environment(\.branchPullRequestMenu) private var menu
 
     var body: some View {
         // Long names truncate in the middle; the help tag has the whole name.
         CappedWidth(maxWidth: 220) { pill }
             .help(ref.name)
+            .contextMenu {
+                if let menu, let item = menu.actions(for: [ref]).first {
+                    Button(item.title) { menu.open(item.status) }
+                }
+            }
     }
 
     @ViewBuilder private var pill: some View {

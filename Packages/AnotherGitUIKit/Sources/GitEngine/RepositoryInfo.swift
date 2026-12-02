@@ -28,6 +28,11 @@ public struct RepositoryInfo: Sendable, Equatable {
     public var gitHub: GitHubRepository? {
         remotes.first { $0.name == "origin" }?.gitHub ?? remotes.lazy.compactMap(\.gitHub).first
     }
+
+    /// The name of the remote behind `gitHub`.
+    public var gitHubRemote: String? {
+        gitHub.flatMap { gitHub in remotes.first { $0.gitHub == gitHub }?.name }
+    }
 }
 
 /// A remote's name and the repository it points at. The URL itself isn't kept: it can carry credentials.
@@ -60,6 +65,19 @@ public struct GitHubRepository: Sendable, Hashable, Codable {
     }
 
     public var fullName: String { "\(owner)/\(name)" }
+
+    /// GitHub's page for opening a pull request from `head` into `base` (CR-13). Branch names keep their slashes;
+    /// characters a URL path can't hold, such as `#`, `%` or non-ASCII letters, are escaped.
+    public func compareURL(base: String, head: String) -> URL? {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "%#?;")
+        guard let base = base.addingPercentEncoding(withAllowedCharacters: allowed),
+              let head = head.addingPercentEncoding(withAllowedCharacters: allowed)
+        else {
+            return nil
+        }
+        return URL(string: "https://\(host)/\(owner)/\(name)/compare/\(base)...\(head)?expand=1")
+    }
 
     /// Parses `[user@]host:owner/name.git`, `ssh://[user@]host[:port]/owner/name.git`, `https://host/owner/name` and `git://`.
     /// `isSSH` says the host may be an alias from `~/.ssh/config`. Local paths give nil.

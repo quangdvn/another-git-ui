@@ -251,7 +251,7 @@ public struct RootView: View {
                 avatarURL: model.repositoryAccounts.account(for: repository).flatMap { model.accounts.avatars[$0] },
                 accounts: model.accounts.accounts.map(\.id),
                 choose: { account in Task { await model.chooseAccount(account, for: repository) } }
-            ))
+            ), openPullRequest: { number in await model.openPullRequest(number, in: repository) })
             .id(repository)
         case .pullRequest(let summary):
             if let store = model.pullRequest(summary) {
