@@ -27,6 +27,7 @@ Reported by the owner on 2026-12-02, with a screenshot; also QA finding F3. Stat
 3. [ ] The detail column states its minimum (`navigationSplitViewColumnWidth(min: 601)`). The window's minimum width fits the *widest* sidebar plus that: 300 + 1 + 601 = 902 pt.
    - A first try at 842 pt (narrowest sidebar + content) still overflowed by 88 pt. The split view keeps a sidebar the user widened (289 pt) instead of shrinking it.
 4. [ ] The commit's changes bar never breaks its counts ("+71" / "9" at 340 pt, seen in the real run): the counts keep their width, and the label shortens to "25 files" when "25 files changed" doesn't fit.
+5. [ ] The pull request header fits a 340 pt pane. The real run showed its content 392 pt wide, cutting off Merge and the review pills. In the header's `HStack`, the repository name has priority, so it's sized after reserving the state pill's *minimum* (truncated, 27 pt). The pill then takes its ideal width (~50 pt), leaving the icon-only buttons less than they need. The state pill gets a fixed size, so what's reserved is what it takes.
 
 → verify: in a real run (Computer Use), at the window's minimum width every screen (inbox with a PR, repository with a commit, history, Compare) fits, with nothing cut off. Clicking several commits with long subjects leaves the divider where it was.
 

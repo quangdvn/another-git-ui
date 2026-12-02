@@ -1,4 +1,5 @@
 import AppKit
+import AppState
 @testable import GitHubAPI
 import SwiftUI
 import Testing
@@ -6,46 +7,50 @@ import Testing
 
 @MainActor
 @Suite struct PullRequestDetailSnapshotTests {
+    static let summary = PullRequestSummary(
+        id: "PR_1", number: 42, title: "Add a commit graph with lane layout", url: URL(string: "https://github.com/octo-org/app/pull/42")!,
+        isDraft: false, updatedAt: Date().addingTimeInterval(-3600), repository: "octo-org/app", author: "octo-one",
+        authorAvatarURL: nil, reviewDecision: .changesRequested, checkState: .failure, additions: 120, deletions: 8, commentCount: 3
+    )
+
+    static let detail = PullRequestDetail(
+        id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
+        viewerDidAuthor: false, author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
+        baseRef: "main", headRef: "feat/commit-graph-with-lane-layout-and-overflow-column", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
+        mergeStateStatus: "BLOCKED", allowedMergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash,
+        autoMergeAllowed: true, autoMergeEnabled: false, viewerCanEnableAutoMerge: true, viewerCanDisableAutoMerge: false,
+        viewerCanUpdate: true, viewerPermission: "WRITE", reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
+        requestedReviewers: ["octo-two"],
+        latestReviews: [.init(author: "octo-three", state: "CHANGES_REQUESTED", submittedAt: Date())],
+        files: [
+            .init(path: "Sources/GitEngine/GraphLayout.swift", additions: 100, deletions: 0, changeType: "ADDED", isViewed: true),
+            .init(path: "Sources/AppUI/CommitGraphView.swift", additions: 20, deletions: 2, changeType: "MODIFIED", isViewed: false),
+            .init(path: "Sources/Old/LegacyGraph.swift", additions: 0, deletions: 6, changeType: "DELETED", isViewed: false),
+        ],
+        fileCount: 3,
+        threads: [
+            .init(id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 42, startLine: nil, side: "RIGHT", isResolved: false, isOutdated: false,
+                  viewerCanResolve: true, viewerCanReply: true,
+                  comments: [.init(id: "C_1", author: "octo-three", authorAvatarURL: nil, body: "Could the first parent keep its lane here?", bodyHTML: "", createdAt: Date()),
+                             .init(id: "C_2", author: "octo-one", authorAvatarURL: nil, body: "Done.", bodyHTML: "", createdAt: Date())]),
+            .init(id: "T_2", path: "Sources/Old/LegacyGraph.swift", line: nil, startLine: nil, side: "LEFT", isResolved: true, isOutdated: true,
+                  viewerCanResolve: true, viewerCanReply: true,
+                  comments: [.init(id: "C_3", author: "octo-two", authorAvatarURL: nil, body: "Remove this file?", bodyHTML: "", createdAt: Date())]),
+        ],
+        threadCount: 2,
+        checkState: .failure,
+        checks: [
+            .init(id: "0", name: "build", outcome: .success, url: URL(string: "https://example.com"), jobID: 1),
+            .init(id: "1", name: "test (macos-26)", outcome: .failure, url: URL(string: "https://example.com"), jobID: 2),
+            .init(id: "2", name: "lint", outcome: .pending, url: nil, jobID: 3),
+        ],
+        pendingReviewID: nil,
+        pendingCommentCount: 0
+    )
+
     @Test func rendersInLightAndDark() throws {
-        let summary = PullRequestSummary(
-            id: "PR_1", number: 42, title: "Add a commit graph with lane layout", url: URL(string: "https://github.com/octo-org/app/pull/42")!,
-            isDraft: false, updatedAt: Date().addingTimeInterval(-3600), repository: "octo-org/app", author: "octo-one",
-            authorAvatarURL: nil, reviewDecision: .changesRequested, checkState: .failure, additions: 120, deletions: 8, commentCount: 3
-        )
-        let detail = PullRequestDetail(
-            id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
-            viewerDidAuthor: false, author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
-            baseRef: "main", headRef: "feat/commit-graph-with-lane-layout-and-overflow-column", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
-            mergeStateStatus: "BLOCKED", allowedMergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash,
-            autoMergeAllowed: true, autoMergeEnabled: false, viewerCanEnableAutoMerge: true, viewerCanDisableAutoMerge: false,
-            viewerCanUpdate: true, viewerPermission: "WRITE", reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
-            requestedReviewers: ["octo-two"],
-            latestReviews: [.init(author: "octo-three", state: "CHANGES_REQUESTED", submittedAt: Date())],
-            files: [
-                .init(path: "Sources/GitEngine/GraphLayout.swift", additions: 100, deletions: 0, changeType: "ADDED", isViewed: true),
-                .init(path: "Sources/AppUI/CommitGraphView.swift", additions: 20, deletions: 2, changeType: "MODIFIED", isViewed: false),
-                .init(path: "Sources/Old/LegacyGraph.swift", additions: 0, deletions: 6, changeType: "DELETED", isViewed: false),
-            ],
-            fileCount: 3,
-            threads: [
-                .init(id: "T_1", path: "Sources/GitEngine/GraphLayout.swift", line: 42, startLine: nil, side: "RIGHT", isResolved: false, isOutdated: false,
-                      viewerCanResolve: true, viewerCanReply: true,
-                      comments: [.init(id: "C_1", author: "octo-three", authorAvatarURL: nil, body: "Could the first parent keep its lane here?", bodyHTML: "", createdAt: Date()),
-                                 .init(id: "C_2", author: "octo-one", authorAvatarURL: nil, body: "Done.", bodyHTML: "", createdAt: Date())]),
-                .init(id: "T_2", path: "Sources/Old/LegacyGraph.swift", line: nil, startLine: nil, side: "LEFT", isResolved: true, isOutdated: true,
-                      viewerCanResolve: true, viewerCanReply: true,
-                      comments: [.init(id: "C_3", author: "octo-two", authorAvatarURL: nil, body: "Remove this file?", bodyHTML: "", createdAt: Date())]),
-            ],
-            threadCount: 2,
-            checkState: .failure,
-            checks: [
-                .init(id: "0", name: "build", outcome: .success, url: URL(string: "https://example.com"), jobID: 1),
-                .init(id: "1", name: "test (macos-26)", outcome: .failure, url: URL(string: "https://example.com"), jobID: 2),
-                .init(id: "2", name: "lint", outcome: .pending, url: nil, jobID: 3),
-            ],
-            pendingReviewID: nil,
-            pendingCommentCount: 0
-        )
+        let summary = Self.summary
+        let detail = Self.detail
         // 760 pt is the usual pane; 420 pt checks that the header reflows instead of breaking words (BF-01).
         for width in [760.0, 420] {
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -59,5 +64,17 @@ import Testing
                 #expect(FileManager.default.fileExists(atPath: url.path))
             }
         }
+    }
+
+    /// BF-05: in the narrowest detail pane, with a repository name that has to truncate, the header's buttons stay inside
+    /// the pane instead of widening the content.
+    @Test func fitsTheNarrowestDetailPane() {
+        var summary = Self.summary
+        summary.repository = "octo-organization/a-repository-with-a-rather-long-name"
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: FakeHTTPTransport { _ in throw URLError(.notConnectedToInternet) }) { _ in "ghp_FAKE" }
+        let content = PullRequestDetailContent(summary: summary, detail: Self.detail, errorMessage: nil, isLoading: false, showsDescription: false,
+                                               store: PullRequestStore(summary: summary, client: client))
+        let width = SplitWidths.detail - 2 * 28
+        #expect(NSHostingController(rootView: content).sizeThatFits(in: CGSize(width: width, height: 100_000)).width <= width)
     }
 }
