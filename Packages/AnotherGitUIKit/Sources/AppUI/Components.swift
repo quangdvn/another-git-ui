@@ -39,6 +39,8 @@ public struct Pill: View {
                 Image(systemName: systemImage).imageScale(.small)
             }
             Text(title)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(color)
@@ -82,6 +84,84 @@ public struct CommandChip: View {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(1.5))
             copied = false
+        }
+    }
+}
+
+/// Lays its subviews out in rows and moves whole items to the next row, so identifiers never break mid-word.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(for: proposal.width ?? .infinity, subviews: subviews)
+        let height = rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(for: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y + (row.height - item.size.height) / 2), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private struct Row {
+        var items: [(index: Int, size: CGSize)] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func rows(for maxWidth: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            // An item wider than a whole row gets the row's width, so it truncates instead of overflowing.
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+            if !row.items.isEmpty, row.width + spacing + size.width > maxWidth {
+                rows.append(row)
+                row = Row()
+            }
+            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append((index, size))
+        }
+        if !row.items.isEmpty {
+            rows.append(row)
+        }
+        return rows
+    }
+}
+
+/// Caps a view's width without stretching it, as `frame(maxWidth:)` would.
+struct CappedWidth: Layout {
+    var maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: min(proposal.width ?? .infinity, maxWidth), height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Buttons with their titles when they fit, else with only their icons. Each button's title stays its help tag and
+/// accessibility label.
+struct AdaptiveButtons<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content() }
+                .labelStyle(.titleAndIcon)
+            HStack(spacing: 8) { content() }
+                .labelStyle(.iconOnly)
         }
     }
 }

@@ -296,6 +296,12 @@ struct RefPill: View {
     let ref: Ref
 
     var body: some View {
+        // Long names truncate in the middle; the help tag has the whole name.
+        CappedWidth(maxWidth: 220) { pill }
+            .help(ref.name)
+    }
+
+    @ViewBuilder private var pill: some View {
         switch ref.kind {
         case .head: Pill("HEAD", systemImage: "scope", color: Theme.warning)
         case .branch: Pill(ref.name, systemImage: ref.isHead ? "checkmark" : "arrow.triangle.branch", color: Theme.accentStrong)

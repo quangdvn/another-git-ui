@@ -124,44 +124,54 @@ struct PullRequestDetailContent: View {
                 Text("\(summary.repository) #\(summary.number)")
                     .font(.callout)
                     .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .textSelection(.enabled)
-                Spacer()
-                if let store {
-                    Button("Explain", systemImage: "sparkles", action: store.explanation.start)
-                        .buttonStyle(.glass)
-                        .disabled(store.explanation.isWorking)
-                        .help("Summarize this pull request with Apple Intelligence, on this Mac")
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                AdaptiveButtons {
+                    if let store {
+                        Button("Explain", systemImage: "sparkles", action: store.explanation.start)
+                            .disabled(store.explanation.isWorking)
+                            .help("Summarize this pull request with Apple Intelligence, on this Mac")
+                    }
+                    Button("Open on GitHub", systemImage: "arrow.up.right.square") { openURL(summary.url) }
+                        .help("Open on GitHub")
+                    if model != nil, detail?.state == .open {
+                        Button("Check Out…", systemImage: "arrow.down.to.line") { checksOut = true }
+                            .help("Check the pull request out in a worktree of a linked local clone")
+                    }
+                    if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanMerge {
+                        Button("Merge…", systemImage: "arrow.triangle.merge") { showsMerge = true }
+                            .buttonStyle(.glassProminent)
+                            .tint(Theme.accentStrong)
+                            .help("Merge this pull request")
+                    }
                 }
-                Button("Open on GitHub") { openURL(summary.url) }
-                    .buttonStyle(.glass)
-                if model != nil, detail?.state == .open {
-                    Button("Check Out…") { checksOut = true }
-                        .buttonStyle(.glass)
-                        .help("Check the pull request out in a worktree of a linked local clone")
-                }
-                if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanMerge {
-                    Button("Merge…") { showsMerge = true }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.accentStrong)
-                }
+                .buttonStyle(.glass)
             }
             Text(summary.title)
                 .font(Theme.display(24))
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Avatar(url: summary.authorAvatarURL, login: summary.author ?? "ghost", size: 20)
-                Text("\(summary.author.map { "@\($0)" } ?? "ghost") wants to merge")
-                    .foregroundStyle(Theme.textSecondary)
+            FlowLayout(spacing: 8, lineSpacing: 6) {
+                HStack(spacing: 8) {
+                    Avatar(url: summary.authorAvatarURL, login: summary.author ?? "ghost", size: 20)
+                    Text("\(summary.author.map { "@\($0)" } ?? "ghost") wants to merge")
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
                 if let detail {
-                    BranchChip(name: detail.headRef)
-                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(Theme.textTertiary)
-                    BranchChip(name: detail.baseRef)
+                    HStack(spacing: 6) {
+                        BranchChip(name: detail.headRef)
+                        Image(systemName: "arrow.right").font(.caption).foregroundStyle(Theme.textTertiary)
+                        BranchChip(name: detail.baseRef)
+                    }
                 }
             }
             .font(.callout)
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8, lineSpacing: 6) {
                 HStack(spacing: 4) {
                     Text("+\(detail?.additions ?? summary.additions)").foregroundStyle(Theme.success)
                     Text("−\(detail?.deletions ?? summary.deletions)").foregroundStyle(Theme.danger)
@@ -354,13 +364,17 @@ struct BranchChip: View {
     let name: String
 
     var body: some View {
-        Text(name)
-            .font(.caption.monospaced())
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Theme.sunken, in: .capsule)
+        CappedWidth(maxWidth: 260) {
+            Text(name)
+                .font(.caption.monospaced())
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Theme.sunken, in: .capsule)
+        }
+        .help(name)
     }
 }
 
