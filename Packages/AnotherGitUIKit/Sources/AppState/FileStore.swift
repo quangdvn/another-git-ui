@@ -13,6 +13,8 @@ public enum SettingsKey {
     public static let repositoryAccounts = "repositoryAccounts"
     /// The sidebar's folded repository groups (CR-05).
     public static let collapsedRepositoryGroups = "collapsedRepositoryGroups"
+    /// The walkthrough version the user finished or skipped (CR-11).
+    public static let walkthroughVersion = "walkthroughVersion"
     /// The command palette's recent item IDs, most recent first.
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
