@@ -1,6 +1,6 @@
 # CR-13: show the branch's pull request, or help open one
 
-Asked by the owner on 2026-12-03: "do we already have the UI when the branch is available but no PR created yet?" Status: open.
+Asked by the owner on 2026-12-03: "do we already have the UI when the branch is available but no PR created yet?" Status: done 2026-12-03 (`feat/branch-pull-request`).
 
 ## Answer
 
@@ -29,12 +29,12 @@ Not yet.
 
 ## Steps
 
-1. [ ] GitHubAPI: a head branch's latest pull request.
+1. [x] GitHubAPI: a head branch's latest pull request.
    - The query is `repository.pullRequests(headRefName:, states: [OPEN, MERGED, CLOSED], first: 5, orderBy: UPDATED_AT DESC)`.
    - It keeps only pull requests from this repository, not forks, and prefers an open one.
    - It also fetches the repository's default branch.
-2. [ ] AppState: the repository store looks the pull request up for HEAD after each load, with the repository's account.
-3. [ ] AppUI:
+2. [x] AppState: the repository store looks the pull request up for HEAD after each load, with the repository's account.
+3. [x] AppUI:
    - the header chip, and the branch pills' context menu items;
    - Create opens `https://<host>/<owner>/<repo>/compare/<base>...<branch>?expand=1`.
 
@@ -46,6 +46,20 @@ Not yet.
   - a branch with an open pull request shows "#n · Open" and opens it;
   - a pushed branch without one offers Create Pull Request…, which opens the compare page;
   - `main` shows no chip.
+
+- Evidence:
+  - Tests:
+    - `BranchPullRequestsTests`: an open pull request wins over a closed one, a fork's pull request reusing the name is skipped, branch names appear only in variables, and branches go 50 to a query;
+    - `compareURLsEscapeBranchNames`: slashes kept; `#`, `%` and non-ASCII letters escaped;
+    - store tests: HEAD looked up under its upstream's name; the graph's Create and pull request items; nothing for another remote's branch or the default branch; "Not on GitHub" for an unpushed branch;
+    - `aRowOffersOneItemPerPullRequest`;
+    - `pullRequestChipsRenderInLightAndDark`.
+  - A real run of the installed build on this repository (Computer Use), 2026-12-03:
+    - **Pushed, no pull request yet.** On `feat/branch-pull-request`, pushed before its pull request was opened, the chip read "Create Pull Request…". Clicking it opened GitHub's "Comparing main...feat/branch-pull-request" page in the browser. The log said `pull requests: looked up 9 branches`, for 1 point.
+    - **Open pull request.** After #61 was opened, Refresh turned the chip into "#61 · Open". Clicking it opened #61 in the app, and the log said `pull requests: opened one from a repository`.
+    - **Graph.** The context menu of the `origin/feat/switch-branches` row offered "Open Pull Request #60", which opened #60 in the app.
+    - **Default branch.** On a throwaway clone whose origin is this repository, `feat/switch-branches` showed "#60 · Open". After switching to `main` (CR-09) there was no chip.
+  - Seen in the run: the context menu's accessibility tree also lists an untitled item with the same frame as the real one. The menu is one row tall, so it isn't drawn. It's the same kind of item as QA F13's, for BF-14.
 
 ## Done when
 
