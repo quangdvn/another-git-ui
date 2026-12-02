@@ -7,17 +7,10 @@ import SwiftUI
 /// Two refs side by side: the head's commits the base lacks, the base's the head lacks, and what merging the head
 /// would bring in (the changes since they forked, `base...head`).
 struct CompareView: View {
-    enum Tab: Hashable {
-        case ahead
-        case behind
-        case files
-    }
-
     @State private var store: CompareStore
     let repository: RepositoryStore
     let onOpen: (RepositoryDestination) -> Void
     let onClose: () -> Void
-    @State private var tab: Tab = .ahead
     @State private var selection: String?
     @State private var items: [DiffItem] = []
     @State private var toggled: Set<String> = []
@@ -39,6 +32,8 @@ struct CompareView: View {
                 Text("Compare")
                     .font(Theme.heading(16))
                     .foregroundStyle(Theme.text)
+                    // Long ref names shorten the pickers instead of wrapping the title.
+                    .fixedSize()
                 RefPicker(title: "Base", refs: store.refs, selection: store.base) { ref in Task { await store.choose(base: ref) } }
                 Image(systemName: "arrow.left")
                     .foregroundStyle(Theme.textTertiary)
@@ -64,15 +59,22 @@ struct CompareView: View {
                 ProblemNote(message: error, command: nil)
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else if let comparison = store.comparison, let base = store.base, let head = store.head {
-                CompareSummary(comparison: comparison, base: base, head: head, tab: $tab)
+            } else if let emptiness = store.emptiness {
+                CompareEmptyNote(emptiness: emptiness)
+            } else if let base = store.base, let head = store.head {
+                CompareSummary(comparison: store.comparison, base: base, head: head, tab: $store.tab)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                 Rectangle().fill(Theme.border).frame(height: 1)
-                switch tab {
-                case .ahead: commits(comparison.aheadCommits, empty: "\(head.name) has nothing that \(base.name) lacks.")
-                case .behind: commits(comparison.behindCommits, empty: "\(base.name) has nothing that \(head.name) lacks.")
-                case .files: files(comparison)
+                if let comparison = store.comparison {
+                    switch store.tab {
+                    case .ahead: commits(comparison.aheadCommits, empty: "\(head.name) has nothing that \(base.name) lacks.")
+                    case .behind: commits(comparison.behindCommits, empty: "\(base.name) has nothing that \(head.name) lacks.")
+                    case .files: files(comparison)
+                    }
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 ProgressView()
@@ -81,17 +83,19 @@ struct CompareView: View {
         }
         .background(Theme.canvas)
         .task { await store.load() }
+        // A comparison that's no longer shown would only keep git busy.
+        .onDisappear { store.cancel() }
         .task(id: itemsKey) {
             let files = (store.comparison?.files ?? []).map(PullRequestFile.init(changed:))
             items = DiffItem.make(files, layout: layout, toggled: toggled)
         }
-        .task(id: store.comparison?.files.map(\.path)) {
+        .task(id: store.comparison?.files?.map(\.path)) {
             await highlightDiff((store.comparison?.files ?? []).map(PullRequestFile.init(changed:))) { syntax = $0 }
         }
     }
 
     private var itemsKey: String {
-        "\(store.base?.fullName ?? "")|\(store.head?.fullName ?? "")|\(store.comparison?.files.count ?? -1)|\(layout)|\(toggled.sorted())"
+        "\(store.base?.fullName ?? "")|\(store.head?.fullName ?? "")|\(store.comparison?.files?.count ?? -1)|\(layout)|\(toggled.sorted())"
     }
 
     @ViewBuilder private func commits(_ commits: [Commit], empty: String) -> some View {
@@ -137,10 +141,10 @@ struct CompareView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else {
+        } else if let files = comparison.files {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ChangesBar(files: comparison.files.map(PullRequestFile.init(changed:)), layout: $layout)
+                    ChangesBar(files: files.map(PullRequestFile.init(changed:)), layout: $layout)
                     Rectangle().fill(Theme.border).frame(height: 1)
                     if comparison.isPatchTooLarge {
                         Text("The diff is too large to show, so the files are listed without their changes.")
@@ -156,6 +160,9 @@ struct CompareView: View {
                     .padding(.bottom, 24)
                 }
             }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -168,22 +175,38 @@ struct CompareView: View {
     }
 }
 
-/// "feature is 2 commits ahead of and 1 behind main", and the tabs for each side and the files.
+/// Why there's nothing to compare, where a spinner would otherwise never stop (BF-12).
+struct CompareEmptyNote: View {
+    let emptiness: CompareStore.Emptiness
+
+    var body: some View {
+        Text(emptiness == .noCommits ? "No commits yet" : "Only one branch, so there's nothing to compare it with yet")
+            .font(Theme.heading(16))
+            .foregroundStyle(Theme.textTertiary)
+            .multilineTextAlignment(.center)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// "feature is 2 commits ahead of and 1 behind main", and the tabs for each side and the files. Until the comparison
+/// arrives it says "Comparing…" (BF-12).
 struct CompareSummary: View {
-    let comparison: Comparison
+    /// Nil while comparing.
+    let comparison: Comparison?
     let base: Ref
     let head: Ref
-    @Binding var tab: CompareView.Tab
+    @Binding var tab: CompareStore.Tab
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(sentence)
+            Text(Self.sentence(comparison, base: base, head: head))
                 .foregroundStyle(Theme.textSecondary)
             Spacer()
             Picker("Show", selection: $tab) {
-                Text("\(comparison.ahead) ahead").tag(CompareView.Tab.ahead)
-                Text("\(comparison.behind) behind").tag(CompareView.Tab.behind)
-                Text(comparison.files.count == 1 ? "1 file" : "\(comparison.files.count) files").tag(CompareView.Tab.files)
+                Text(comparison.map { "\($0.ahead.formatted()) ahead" } ?? "Ahead").tag(CompareStore.Tab.ahead)
+                Text(comparison.map { "\($0.behind.formatted()) behind" } ?? "Behind").tag(CompareStore.Tab.behind)
+                Text(Self.filesLabel(comparison?.files)).tag(CompareStore.Tab.files)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -191,12 +214,20 @@ struct CompareSummary: View {
         }
     }
 
-    private var sentence: String {
-        let ahead = comparison.ahead == 1 ? "1 commit" : "\(comparison.ahead) commits"
+    /// The counts are grouped as in the tabs ("3,609").
+    nonisolated static func sentence(_ comparison: Comparison?, base: Ref, head: Ref) -> String {
+        guard let comparison else { return "Comparing…" }
         if comparison.ahead == 0, comparison.behind == 0 {
             return "\(head.name) and \(base.name) point at the same history."
         }
-        return "\(head.name) is \(ahead) ahead of and \(comparison.behind) behind \(base.name)."
+        let ahead = comparison.ahead == 1 ? "1 commit" : "\(comparison.ahead.formatted()) commits"
+        return "\(head.name) is \(ahead) ahead of and \(comparison.behind.formatted()) behind \(base.name)."
+    }
+
+    /// "Files" until they're loaded.
+    nonisolated static func filesLabel(_ files: [ChangedFile]?) -> String {
+        guard let files else { return "Files" }
+        return files.count == 1 ? "1 file" : "\(files.count.formatted()) files"
     }
 }
 
@@ -216,9 +247,10 @@ struct RefPicker: View {
         } label: {
             Text(selection?.name ?? title)
                 .font(.callout.monospaced())
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .fixedSize()
-        .help(title)
+        .help(selection.map { "\(title): \($0.name)" } ?? title)
     }
 
     @ViewBuilder private func section(_ name: String, _ refs: [Ref]) -> some View {

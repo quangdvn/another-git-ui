@@ -1,6 +1,6 @@
 # BF-12: Compare's edge cases
 
-Found in the QA run on 2026-12-02 (F5, F6, F7). Status: open.
+Found in the QA run on 2026-12-02 (F5, F6, F7). Status: fixed 2026-12-03 (`fix/compare-edge-cases`).
 
 ## Symptom and cause
 
@@ -20,15 +20,15 @@ Found in the QA run on 2026-12-02 (F5, F6, F7). Status: open.
 
 ## Steps
 
-1. [ ] With no base or no head, Compare shows why instead of a spinner: "No commits yet", or "Only one branch, so there's nothing to compare it with yet". Compare… stays enabled, so the reason is one click away.
-2. [ ] Picking another base or head clears the old comparison; the summary says "Comparing…" until the new one arrives.
-3. [ ] After each comparison, a tab that's empty moves to the first non-empty one: ahead, then behind, then files.
-4. [ ] Counts are formatted the same way everywhere (`formatted()`, with grouping).
-5. [ ] GitEngine: a comparison comes in two stages.
+1. [x] With no base or no head, Compare shows why instead of a spinner: "No commits yet", or "Only one branch, so there's nothing to compare it with yet". Compare… stays enabled, so the reason is one click away.
+2. [x] Picking another base or head clears the old comparison; the summary says "Comparing…" until the new one arrives.
+3. [x] After each comparison, a tab that's empty moves to the first non-empty one: ahead, then behind, then files.
+4. [x] Counts are formatted the same way everywhere (`formatted()`, with grouping).
+5. [x] GitEngine: a comparison comes in two stages.
    - First the counts, the commit lists and the merge base; they show at once.
    - Then the files, with `--numstat` counts.
    - The Files tab shows a spinner until they arrive.
-6. [ ] F7: when the patch is too large, files keep their `--numstat` counts and say "Diff too large to show". Binary files (numstat `-`) keep "Binary file".
+6. [x] F7: when the patch is too large, files keep their `--numstat` counts and say "Diff too large to show". Binary files (numstat `-`) keep "Binary file".
 
 → verify:
 - Tests:
@@ -40,6 +40,21 @@ Found in the QA run on 2026-12-02 (F5, F6, F7). Status: open.
 - A real run:
   - on a repository with no commits: the message, no spinner;
   - on a large repository, a tag thousands of commits behind: the counts and lists show in well under a second, the files follow, and the numbers match in the sentence and the tabs.
+
+- Evidence:
+  - `CompareTests` (real repositories): the first stage has the counts, lists and merge base and no files; the files come from `changes(from:to:)`; past the patch limit files keep their `--numstat` counts and only the binary one is binary.
+  - `CompareStoreTests` (a scripted git that holds commands back): both empty states; the counts land before the files; a newer choice cancels the comparison before it, whose files never land; choosing a ref clears the old comparison; the tab rule.
+  - `compareSummaryGroupsItsCounts`, and light and dark snapshots with "Comparing…", "Binary file." and the empty note.
+  - A real run of the installed build (Computer Use), 2026-12-03:
+    - a repository with no commits: Compare says "No commits yet", with no spinner;
+    - a large public clone (8,122 commits), a release tag 6,706 commits behind as the base:
+      - the sentence says "6,706 commits ahead of and 1 behind", as the tabs do;
+      - the first stage took 67–99 ms, and the 7,090 files followed in 2.0 s (the QA run waited 6.7 s for everything);
+      - the Files tab said "Files" with a spinner until they came;
+      - every file kept its counts (7,090 files, +1,057,003 −631,053 in all) and said "Diff too large to show.";
+    - the tab rule: 0 ahead and 222 behind moved the view from Ahead to Behind, and a base with 1 behind kept it there.
+  - Found in the run and fixed: long ref names wrapped the header's title as "Compar" / "e". The title keeps its size, the pickers shorten long names in the middle, and their help names the full ref. Rechecked: one line.
+  - The first timing in the run, 14 s for the files, was my own deep accessibility query holding the main thread. The same call in-process took 1.0 s, and the run above took 2.0 s.
 
 ## Done when
 

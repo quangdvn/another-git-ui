@@ -7,19 +7,42 @@ import Observation
 @MainActor
 @Observable
 public final class CompareStore {
+    public enum Tab: Hashable, Sendable {
+        case ahead
+        case behind
+        case files
+    }
+
+    /// Why there's nothing to compare (BF-12).
+    public enum Emptiness: Equatable, Sendable {
+        case noCommits
+        /// One branch and no other ref to compare it with.
+        case onlyOneRef
+    }
+
     public let repository: Repository
     public private(set) var refs: [Ref] = []
     public private(set) var base: Ref?
     public private(set) var head: Ref?
+    /// Nil while a comparison is on its way: choosing another ref clears the one before (BF-12).
     public private(set) var comparison: Comparison?
     public private(set) var isComparing = false
     public private(set) var error: String?
+    public var tab: Tab = .ahead
+    private var hasLoadedRefs = false
 
     @ObservationIgnored private let git: Git
+    @ObservationIgnored private var comparing: Task<Void, Never>?
 
     public init(repository: Repository, git: Git) {
         self.repository = repository
         self.git = git
+    }
+
+    /// Set once the refs are loaded, when there's no base or no head to compare.
+    public var emptiness: Emptiness? {
+        guard hasLoadedRefs, base == nil || head == nil else { return nil }
+        return refs.isEmpty ? .noCommits : .onlyOneRef
     }
 
     /// Loads the refs and compares the checked-out branch with the default branch (or the next most recent ref).
@@ -33,6 +56,7 @@ public final class CompareStore {
             }
             self.base = base
             head = current
+            hasLoadedRefs = true
             await compare()
         } catch {
             self.error = error.localizedDescription
@@ -54,20 +78,71 @@ public final class CompareStore {
         await compare()
     }
 
+    /// Stops the comparison on its way, git included.
+    public func cancel() {
+        comparing?.cancel()
+    }
+
+    /// After a comparison, a tab with nothing in it gives way to the first that has something: ahead, then behind, then
+    /// files. Files still loading (nil) count as something.
+    public nonisolated static func tab(after current: Tab, ahead: Int, behind: Int, files: Int?) -> Tab {
+        func isEmpty(_ tab: Tab) -> Bool {
+            switch tab {
+            case .ahead: ahead == 0
+            case .behind: behind == 0
+            case .files: files == 0
+            }
+        }
+        guard isEmpty(current) else { return current }
+        return [Tab.ahead, .behind, .files].first { !isEmpty($0) } ?? current
+    }
+
+    /// One comparison at a time, in two stages: the counts and lists, then the files, which take much longer on a large
+    /// range. A newer choice cancels the comparison before it, so its results can't land.
     private func compare() async {
-        guard let base, let head else { return }
+        comparing?.cancel()
+        comparison = nil
+        error = nil
+        guard let base, let head else {
+            isComparing = false
+            return
+        }
         isComparing = true
-        defer { isComparing = false }
+        let task = Task { await run(base, head) }
+        comparing = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func run(_ base: Ref, _ head: Ref) async {
         let started = ContinuousClock.now
+        func elapsed() -> Int { Int((ContinuousClock.now - started) / .milliseconds(1)) }
         do {
-            let comparison = try await git.compare(base, head, in: repository)
-            // A slower answer for refs chosen earlier must not replace the current one.
-            guard base == self.base, head == self.head else { return }
-            self.comparison = comparison
-            error = nil
-            log.notice("compare: ahead=\(comparison.ahead, privacy: .public) behind=\(comparison.behind, privacy: .public) files=\(comparison.files.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            let first = try await git.compare(base, head, in: repository)
+            try Task.checkCancellation()
+            comparison = first
+            tab = Self.tab(after: tab, ahead: first.ahead, behind: first.behind, files: first.hasMergeBase ? nil : 0)
+            log.notice("compare: ahead=\(first.ahead, privacy: .public) behind=\(first.behind, privacy: .public) in \(elapsed(), privacy: .public) ms")
+            var files: [ChangedFile] = []
+            var isPatchTooLarge = false
+            if let mergeBase = first.mergeBase {
+                (files, isPatchTooLarge) = try await git.changes(from: mergeBase, to: head, in: repository)
+                try Task.checkCancellation()
+            }
+            comparison?.files = files
+            comparison?.isPatchTooLarge = isPatchTooLarge
+            tab = Self.tab(after: tab, ahead: first.ahead, behind: first.behind, files: files.count)
+            log.notice("compare: files=\(files.count, privacy: .public) tooLarge=\(isPatchTooLarge, privacy: .public) in \(elapsed(), privacy: .public) ms")
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled {
+                self.error = error.localizedDescription
+            }
+        }
+        if !Task.isCancelled {
+            isComparing = false
         }
     }
 }
