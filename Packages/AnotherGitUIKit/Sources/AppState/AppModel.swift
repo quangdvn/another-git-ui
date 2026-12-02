@@ -189,11 +189,13 @@ public final class AppModel {
                     let result = try await session.poller.poll()
                     interval = result.interval
                     let remaining = await session.client.rateLimits["core"]?.remaining ?? -1
-                    log.notice("notifications: \(result.isNotModified ? "304" : "200", privacy: .public) new=\(result.newReviewRequests.count, privacy: .public) remaining=\(remaining, privacy: .public) next=\(Int(interval / .seconds(1)), privacy: .public)s")
-                    if !result.newReviewRequests.isEmpty {
+                    log.notice("notifications: \(result.isNotModified ? "304" : "200", privacy: .public) new=\(result.candidates.count, privacy: .public) remaining=\(remaining, privacy: .public) next=\(Int(interval / .seconds(1)), privacy: .public)s")
+                    if !result.candidates.isEmpty {
                         await session.inbox.refresh()
-                        if defaults.bool(forKey: SettingsKey.notifyReviewRequests) {
-                            await notifier.post(result.newReviewRequests)
+                        let requests = NotificationsPoller.reviewRequests(result.candidates, in: session.inbox.inbox?[.reviewRequested] ?? .init(totalCount: 0, pullRequests: []))
+                        log.notice("notifications: review requests=\(requests.count, privacy: .public) of \(result.candidates.count, privacy: .public)")
+                        if !requests.isEmpty, defaults.bool(forKey: SettingsKey.notifyReviewRequests) {
+                            await notifier.post(requests)
                         }
                     }
                 } catch {
