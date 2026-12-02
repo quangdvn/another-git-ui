@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # GitHub's macOS 27 image with Xcode 27. Xcode 27.2 sits beside the default 27.1.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      # v7 checks out SHA-256 repositories such as this one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Show the toolchain
+        run: xcodebuild -version && swift --version
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: Test the package
+        run: swift test --package-path Packages/AnotherGitUIKit
+      - name: Build the app
+        run: >-
+          xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI
+          -destination 'platform=macOS' -derivedDataPath .build/xcode
+          -skipMacroValidation -skipPackagePluginValidation build
