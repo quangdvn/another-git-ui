@@ -131,6 +131,16 @@ import Testing
         #expect(parsed.isSSH == isSSH)
     }
 
+    /// CR-03: an `https://login@host` remote names its account; a token or password in that place is never kept.
+    @Test func httpsRemotesKeepOnlyALoginLikeUser() throws {
+        #expect(GitHubRepository.parseRemote("https://octo-cat@github.com/octo/hello.git")?.httpsUser == "octo-cat")
+        #expect(GitHubRepository.parseRemote("https://octo_acme@github.com/acme/tool")?.httpsUser == "octo_acme")
+        for url in ["https://user:secret@github.com/octo/hello", "https://ghp_FAKE@github.com/octo/hello",
+                    "https://github_pat_FAKE@github.com/octo/hello", "https://github.com/octo/hello", "git@github.com:octo/hello.git"] {
+            #expect(GitHubRepository.parseRemote(url)?.httpsUser == nil)
+        }
+    }
+
     @Test(arguments: ["/Users/me/repos/hello.git", "../hello", "file:///tmp/hello.git"])
     func localRemotesHaveNoGitHubRepository(url: String) {
         #expect(GitHubRepository.parse(url) == nil)
@@ -140,7 +150,9 @@ import Testing
         // As `ssh -G` reports for an alias that uses GitHub's SSH endpoint on port 443.
         let runner = FakeCommandRunner { command in
             if command.executable == "/usr/bin/ssh" {
-                return command.arguments == ["-G", "personal-github"] ? .exited(0, stdout: "user git\nhostname ssh.github.com\nport 443\n") : .exited(255)
+                return command.arguments == ["-G", "personal-github"]
+                    ? .exited(0, stdout: "user git\nhostname ssh.github.com\nport 443\nidentityfile ~/.ssh/id_ed25519_personal\nidentityfile ~/.ssh/id_rsa\n")
+                    : .exited(255)
             }
             return .exited(0, stdout: "remote.origin.url\ngit@personal-github:octo/hello.git\0remote.odd.url\ngit@-oLogFile:octo/odd.git\0")
         }
@@ -148,7 +160,8 @@ import Testing
         let remotes = try await Git(runner: runner).remotes(Repository(path: "/repo"))
 
         #expect(remotes == [
-            Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "octo", name: "hello")),
+            Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "octo", name: "hello"),
+                   identityFiles: ["~/.ssh/id_ed25519_personal", "~/.ssh/id_rsa"]),
             Remote(name: "odd", gitHub: GitHubRepository(host: "-ologfile", owner: "octo", name: "odd")),
         ])
         // A host that looks like an option never reaches ssh.

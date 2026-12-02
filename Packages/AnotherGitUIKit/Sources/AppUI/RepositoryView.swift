@@ -5,6 +5,8 @@ import SwiftUI
 /// A linked repository: what it is, its history as a graph a page at a time, and the selected commit beside it.
 struct RepositoryView: View {
     let store: RepositoryStore
+    /// Which account the repository's GitHub lookups use (CR-03).
+    var account: RepositoryAccountChip?
     @State private var selection: HistoryRow.ID?
     /// A history or a blame, opened from a diff's context menu, in place of the graph.
     @State private var destination: RepositoryDestination?
@@ -12,7 +14,7 @@ struct RepositoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading) {
+            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account) {
                 destination = .compare
             }
                 .padding(.horizontal, 20)
@@ -208,6 +210,7 @@ struct RepositoryHeader: View {
     let repository: Repository
     let info: RepositoryInfo?
     let isLoading: Bool
+    var account: RepositoryAccountChip?
     /// Nil hides "Compare…".
     var onCompare: (() -> Void)?
 
@@ -239,6 +242,9 @@ struct RepositoryHeader: View {
                     HeadPill(head: info.head)
                     if let gitHub = info.gitHub {
                         Pill(gitHub.host == "github.com" ? gitHub.fullName : "\(gitHub.host)/\(gitHub.fullName)", systemImage: "link", color: Theme.info)
+                    }
+                    if let account {
+                        account
                     }
                     if info.repository.isBare {
                         Pill("Bare", color: Theme.textTertiary)

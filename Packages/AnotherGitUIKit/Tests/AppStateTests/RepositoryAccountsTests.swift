@@ -1,0 +1,158 @@
+import Foundation
+import GHAuth
+import GitEngine
+import GitHubAPI
+import Shell
+import Synchronization
+import Testing
+@testable import AppState
+
+/// CR-03: each linked repository knows which gh account it belongs to.
+@MainActor
+@Suite struct RepositoryAccountsTests {
+    nonisolated static let personal = AccountID(host: "github.com", login: "octo")
+    nonisolated static let work = AccountID(host: "github.com", login: "octo-work")
+    nonisolated static let managed = AccountID(host: "github.com", login: "octo_acme")
+    nonisolated static let ghes = AccountID(host: "git.example.com", login: "octo")
+    nonisolated static let accounts = [personal, work, managed]
+    nonisolated static let repo = GitHubRepository(host: "github.com", owner: "acme", name: "tool")
+
+    static func decide(pin: AccountID? = nil, keyOwners: [(file: String, owners: [AccountID])] = [], httpsUser: String? = nil,
+                       access: [AccountID: RepositoryAccess]? = nil, repository: GitHubRepository = repo) -> RepositoryAccounts.State {
+        RepositoryAccounts.decide(gitHub: repository, pin: pin, accounts: accounts, keyOwners: keyOwners, httpsUser: httpsUser, access: access)
+    }
+
+    @Test func firstMatchingRuleWins() {
+        // A pin beats a matching key; a pin to an account on another host is ignored.
+        #expect(Self.decide(pin: Self.work, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.work, .pinned))
+        #expect(Self.decide(pin: Self.ghes, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.personal, .sshKey("id_personal")))
+        // The first identity file whose key is on exactly one account; a key on no account is skipped.
+        #expect(Self.decide(keyOwners: [("/k/id_rsa", []), ("~/.ssh/id_work", [Self.work])]) == .account(Self.work, .sshKey("id_work")))
+        #expect(Self.decide(httpsUser: "OCTO_acme") == .account(Self.managed, .httpsUser))
+        // Without access answers, nothing else decides.
+        #expect(Self.decide() == .unknown(Self.repo))
+    }
+
+    @Test func accessDecidesWhenKeysDont() {
+        #expect(Self.decide(access: [Self.work: .read]) == .account(Self.work, .onlyAccess))
+        #expect(Self.decide(access: [Self.personal: .none, Self.work: .read, Self.managed: .none]) == .account(Self.work, .onlyAccess))
+        #expect(Self.decide(access: [Self.personal: .read, Self.work: .push, Self.managed: .read]) == .account(Self.work, .onlyPush))
+        // A public repository everyone can read, owned by one of the accounts.
+        let own = GitHubRepository(host: "github.com", owner: "Octo", name: "tool")
+        #expect(Self.decide(access: [Self.personal: .push, Self.work: .read], repository: own) == .account(Self.personal, .onlyPush))
+        #expect(Self.decide(access: [Self.personal: .read, Self.work: .read], repository: own) == .account(Self.personal, .owner))
+        // Readable by all, owned by none of them: unknown.
+        #expect(Self.decide(access: [Self.personal: .read, Self.work: .read, Self.managed: .read]) == .unknown(Self.repo))
+    }
+
+    nonisolated static func info(_ remotes: [Remote]) -> RepositoryInfo {
+        RepositoryInfo(repository: Repository(path: "/repos/tool"), objectFormat: "sha1", head: .branch("main"), remotes: remotes)
+    }
+
+    @Test func detectsFromTheRemotesKeyWithoutAskingAboutAccess() async {
+        let probes = Mutex(0)
+        let remote = Remote(name: "origin", gitHub: Self.repo, identityFiles: ["~/.ssh/id_rsa", "~/.ssh/id_work"])
+        let lookup = RepositoryAccounts.Lookup(
+            inspect: { _ in Self.info([remote]) },
+            keys: { $0 == Self.work ? ["AAAAwork"] : ["AAAAother-\($0.login)"] },
+            access: { _, _ in probes.withLock { $0 += 1 }; return .read },
+            publicKey: { $0.hasSuffix("id_work") ? "AAAAwork" : nil }
+        )
+        let store = RepositoryAccounts(defaults: Self.defaults(#function))
+        let repository = Repository(path: "/repos/tool")
+        await store.refresh([repository], accounts: Self.accounts, lookup: lookup)
+        #expect(store.states[repository] == .account(Self.work, .sshKey("id_work")))
+        #expect(probes.withLock { $0 } == 0)
+
+        // A clone with no GitHub remote is local only.
+        let local = Repository(path: "/repos/notes")
+        await store.refresh([local], accounts: Self.accounts, lookup: RepositoryAccounts.Lookup(inspect: { _ in Self.info([Remote(name: "origin", gitHub: nil)]) }, keys: { _ in [] }, access: { _, _ in RepositoryAccess.none }))
+        #expect(store.states[local] == .localOnly)
+    }
+
+    @Test func readsOnlyThePublicKeyNextToAnIdentityFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "agui-keys-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample octo@mac\n".write(to: folder.appending(path: "id_test.pub"), atomically: true, encoding: .utf8)
+        #expect(RepositoryAccounts.publicKey(forIdentityFile: folder.appending(path: "id_test").path) == "AAAAC3NzaC1lZDI1NTE5AAAAIExample")
+        #expect(RepositoryAccounts.publicKey(forIdentityFile: folder.appending(path: "id_missing").path) == nil)
+    }
+
+    static func defaults(_ test: String) -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.RepositoryAccounts.\(test.prefix { $0 != "(" })"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    /// A repository only the work account can see uses that account's token, while the personal account is shown.
+    @Test func lookupsUseTheRepositorysOwnAccount() async throws {
+        let defaults = Self.defaults(#function)
+        defaults.set(Self.personal.storageKey, forKey: SettingsKey.selectedAccount)
+        let runner = FakeCommandRunner { command in
+            guard command.arguments.starts(with: ["auth", "token", "-h"]), command.arguments.count > 5 else { return .exited(1) }
+            return .exited(0, stdout: "gho_\(command.arguments[5])\n")
+        }
+        let transport = FakeHTTPTransport { HTTPURLResponse.reply(200, "{}", to: $0) }
+        let model = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
+                             notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { transport }
+        model.accounts.update(from: SetupReport(accounts: Self.accounts.map {
+            GhAccount(id: $0, isActive: $0 == Self.personal, status: .ok, tokenSource: "keyring", scopes: ["repo", "read:org"], gitProtocol: "ssh")
+        }))
+        let workRepo = Repository(path: "/repos/tool")
+        let other = Repository(path: "/repos/oss")
+        let lookup = RepositoryAccounts.Lookup(
+            inspect: { $0 == workRepo ? Self.info([Remote(name: "origin", gitHub: Self.repo)]) : Self.info([Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "public", name: "oss"))]) },
+            keys: { _ in [] },
+            access: { account, repository in repository.owner == "acme" ? (account == Self.work ? .push : RepositoryAccess.none) : .read }
+        )
+        await model.repositoryAccounts.refresh([workRepo, other], accounts: Self.accounts, lookup: lookup)
+        // Accounts that can't see it don't count: work is the only reader, not just the only pusher.
+        #expect(model.repositoryAccounts.states[workRepo] == .account(Self.work, .onlyAccess))
+        #expect(model.repositoryAccounts.states[other] == .unknown(GitHubRepository(host: "github.com", owner: "public", name: "oss")))
+
+        let client = try #require(model.client(for: workRepo, host: "github.com"))
+        _ = try await client.get("/user")
+        #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer gho_octo-work")
+        let fallback = try #require(model.client(for: other, host: "github.com"))
+        _ = try await fallback.get("/user")
+        #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer gho_octo")
+    }
+
+    @Test func sidebarGroupsPutTheShownAccountFirst() async throws {
+        let defaults = Self.defaults(#function)
+        defaults.set(Self.work.storageKey, forKey: SettingsKey.selectedAccount)
+        let runner = FakeCommandRunner { _ in .exited(1) }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "agui-groups-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var repositories: [Repository] = []
+        for name in ["mine", "theirs", "notes", "oss"] {
+            let url = folder.appending(path: name, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            repositories.append(Repository(path: url.path))
+        }
+        defaults.set(try JSONEncoder().encode(repositories), forKey: SettingsKey.repositories)
+        let reloaded = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
+                                notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { FakeHTTPTransport { HTTPURLResponse.reply(500, "{}", to: $0) } }
+        reloaded.accounts.update(from: SetupReport(accounts: Self.accounts.map {
+            GhAccount(id: $0, isActive: false, status: .ok, tokenSource: "keyring", scopes: ["repo", "read:org"], gitProtocol: "ssh")
+        }))
+        #expect(reloaded.repositoryGroups.map(\.kind) == [.pending])
+        let byName = Dictionary(uniqueKeysWithValues: repositories.map { ($0.name, $0) })
+        await reloaded.repositoryAccounts.refresh(repositories, accounts: Self.accounts, lookup: RepositoryAccounts.Lookup(
+            inspect: { repository in
+                switch repository.name {
+                case "mine": Self.info([Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "octo", name: "mine"))])
+                case "theirs": Self.info([Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "octo-work", name: "theirs"))])
+                case "oss": Self.info([Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "apache", name: "oss"))])
+                default: Self.info([])
+                }
+            },
+            keys: { _ in [] },
+            access: { _, _ in .read }
+        ))
+        #expect(reloaded.repositoryGroups.map(\.kind) == [.account(Self.work), .account(Self.personal), .other, .localOnly])
+        #expect(reloaded.repositoryGroups.first?.repositories == [try #require(byName["theirs"])])
+    }
+}

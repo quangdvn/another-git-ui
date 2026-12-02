@@ -1,6 +1,6 @@
 # CR-03: each repository knows its account
 
-Requested by the owner on 2026-12-02: "separate which repo belongs to which existing git profile; can we check the .git folder to know which profile is available in that repo? How about when we can't detect it? Maybe some highlights to indicate which." Status: accepted.
+Requested by the owner on 2026-12-02: "separate which repo belongs to which existing git profile; can we check the .git folder to know which profile is available in that repo? How about when we can't detect it? Maybe some highlights to indicate which." Status: done 2026-12-02 (`feat/repository-accounts`); real-run check in the QA pass.
 
 ## Problem
 
@@ -37,15 +37,25 @@ Detection runs in AppState, after the accounts load and when a repository is add
 
 ## Steps
 
-1. [ ] GitEngine: `RepositoryInfo` keeps each SSH remote's identity files (paths only, never the URL) from the same `ssh -G` call.
-2. [ ] GitHubAPI: `GitHubClient.userKeys()` and `repositoryAccess(owner:name:)`.
-3. [ ] AppState: a `RepositoryAccounts` store (detection, pins, results), and repository GitHub calls routed through the repository's account.
-4. [ ] AppUI: sidebar groups, the header chip, and the context menu.
+1. [x] GitEngine: `RepositoryInfo` keeps each SSH remote's identity files (paths only, never the URL) from the same `ssh -G` call.
+2. [x] GitHubAPI: `GitHubClient.userKeys()` and `repositoryAccess(owner:name:)`.
+3. [x] AppState: a `RepositoryAccounts` store (detection, pins, results), and repository GitHub calls routed through the repository's account.
+4. [x] AppUI: sidebar groups, the header chip, and the context menu.
 
 → verify:
 - Detection tests for each rule and for ties.
 - A routing test: a commit lookup uses the detected account's client, not the shown one.
 - A real run with the owner's clones from several accounts: groups match the ground truth (SSH key and access probe), and commits in a repository only another account can see show their pull requests.
+
+- Done 2026-12-02:
+  - `Remote` now has `identityFiles` (paths from the same `ssh -G` call) and `httpsUser`. That field holds only text that looks like a login: never `user:password`, `ghp_…`/`github_pat_…` or long strings.
+  - `GitHubClient.userKeys()` reads key bodies with each account's own token; `repositoryAccess(owner:name:)` returns `.push`, `.read`, or `.none` on 404, 403 or SSO.
+  - `RepositoryAccounts.decide` applies the rules in order: pin, SSH key, HTTPS login, the only reader, the only pusher, the owner, else unknown.
+  - Detection runs after each check and when a repository is added, one repository at a time. Keys and access answers are cached per launch. A pin re-detects only that repository, and an open history whose account changed reloads.
+  - `AppModel.client(for:host:)` routes each repository's pull-request lookups.
+  - The sidebar shows one section per account (avatar and login, shown account first), then "Other GitHub", "Local only", and "Repositories" until detection has run.
+  - The header chip shows how the account was found in its help tag, with a menu to pick one. The row context menu has Account ▸ each account / Detect Automatically.
+- Evidence: `RepositoryAccountsTests` (rule order and ties, including accounts with no access not counting as readers; no access probe once a key matches; local only; reading `.pub`; lookups using the repository's own account token while another account is shown; group order), `GitEngineTests` (identity files from `ssh -G`, login-only HTTPS users), `GitHubClientTests` (keys, push, read, 404).
 
 ## Done when
 

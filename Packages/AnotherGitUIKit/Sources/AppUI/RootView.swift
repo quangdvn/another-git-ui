@@ -61,28 +61,7 @@ public struct RootView: View {
                             .tag(SidebarItem.inbox(section))
                     }
                 }
-                Section("Repositories") {
-                    ForEach(model.repositories.repositories, id: \.self) { repository in
-                        Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
-                            .tag(SidebarItem.repository(repository))
-                            .help(repository.path)
-                            .contextMenu {
-                                Button("Show in Finder") {
-                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: repository.path)])
-                                }
-                                Button("Remove from List") { unlink(repository) }
-                            }
-                    }
-                    Button {
-                        isAddingRepository = true
-                    } label: {
-                        Label("Add Repository…", systemImage: "plus")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.textSecondary)
-                    .keyboardShortcut("o")
-                    .help("Add a local repository (⌘O), or drop its folder here")
-                }
+                repositorySections
                 Section {
                     Label("Setup", systemImage: "checklist")
                         .tag(SidebarItem.setup)
@@ -166,6 +145,52 @@ public struct RootView: View {
         .onAppear { uiLog.notice("window: appeared") }
     }
 
+    /// Repositories grouped by the account they belong to (CR-03); "Add Repository…" closes the last group.
+    @ViewBuilder private var repositorySections: some View {
+        let groups = model.repositoryGroups
+        if groups.isEmpty {
+            Section("Repositories") { addRepositoryButton }
+        } else {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.repositories, id: \.self) { repositoryRow($0) }
+                    if group.id == groups.last?.id {
+                        addRepositoryButton
+                    }
+                } header: {
+                    RepositoryGroupHeader(kind: group.kind, avatarURL: {
+                        if case .account(let account) = group.kind { model.accounts.avatars[account] } else { nil }
+                    }())
+                }
+            }
+        }
+    }
+
+    private func repositoryRow(_ repository: Repository) -> some View {
+        Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
+            .tag(SidebarItem.repository(repository))
+            .help(repository.path)
+            .contextMenu {
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: repository.path)])
+                }
+                RepositoryAccountMenu(model: model, repository: repository)
+                Button("Remove from List") { unlink(repository) }
+            }
+    }
+
+    private var addRepositoryButton: some View {
+        Button {
+            isAddingRepository = true
+        } label: {
+            Label("Add Repository…", systemImage: "plus")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.textSecondary)
+        .keyboardShortcut("o")
+        .help("Add a local repository (⌘O), or drop its folder here")
+    }
+
     @ViewBuilder private var detail: some View {
         switch model.navigation.sidebar {
         case .inbox(let section):
@@ -175,8 +200,13 @@ public struct RootView: View {
                 NoAccountView { model.navigation.sidebar = .setup }
             }
         case .repository(let repository):
-            RepositoryView(store: model.repository(repository))
-                .id(repository)
+            RepositoryView(store: model.repository(repository), account: RepositoryAccountChip(
+                state: model.repositoryAccounts.states[repository],
+                avatarURL: model.repositoryAccounts.account(for: repository).flatMap { model.accounts.avatars[$0] },
+                accounts: model.accounts.accounts.map(\.id),
+                pin: { account in Task { await model.pinAccount(account, for: repository) } }
+            ))
+            .id(repository)
         case .pullRequest(let summary):
             if let store = model.pullRequest(summary) {
                 PullRequestDetailView(store: store, model: model)
@@ -255,6 +285,7 @@ public struct RootView: View {
         Task {
             if let repository = await model.repositories.add(url) {
                 model.navigation.sidebar = .repository(repository)
+                await model.refreshRepositoryAccounts([repository])
             } else {
                 showsAddError = true
             }

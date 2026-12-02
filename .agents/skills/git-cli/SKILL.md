@@ -18,7 +18,7 @@ description: Use when implementing, testing or debugging local git features in t
   - `GitEngine.Git.command` adds these flags and also clears inherited `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`.
 - Each git process costs ~10–20 ms here: the `/usr/bin/git` xcrun shim adds ~9 ms over the developer directory's git. Run independent commands concurrently (`async let`).
 - SSH remotes can use host aliases (`git@work-github:owner/name.git`).
-  - `ssh -G <alias>` prints the real `hostname` from `~/.ssh/config` without connecting.
+  - `ssh -G <alias>` prints the real `hostname` from `~/.ssh/config` without connecting, plus the `identityfile` lines ssh would try (`~/…` unexpanded). CR-03 matches `<identityfile>.pub` against each account's own `GET /user/keys` to find a clone's account; private keys are never read.
   - Normalize `ssh.github.com` (GitHub's SSH on port 443) to `github.com`.
   - Pass a host to ssh only after checking it's `[A-Za-z0-9][A-Za-z0-9._-]*`, so a repository's config can't smuggle in an option such as `-E <file>`.
   - Never keep or log remote URLs: they can carry credentials.
