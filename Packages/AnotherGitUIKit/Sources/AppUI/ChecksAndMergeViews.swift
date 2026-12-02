@@ -1,3 +1,4 @@
+import AppKit
 import AppState
 import GitHubAPI
 import SwiftUI
@@ -46,23 +47,14 @@ struct JobLogView: View {
                     .padding(16)
                 Spacer()
             } else if let text {
-                ScrollView([.vertical, .horizontal]) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if omitted > 0 {
-                            Text("\(omitted) earlier lines aren't shown.")
-                                .font(.caption)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        Text(text)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Theme.text)
-                            .textSelection(.enabled)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if omitted > 0 {
+                    Text("\(omitted) earlier lines aren't shown.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
                 }
-                .defaultScrollAnchor(.bottom)
-                .background(Theme.sunken)
+                JobLogText(text: text)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -77,6 +69,69 @@ struct JobLogView: View {
             } catch {
                 self.error = error.localizedDescription
             }
+        }
+    }
+}
+
+/// A job log in a read-only text view (BF-10). It wraps at the sheet's width, since one long line would otherwise make
+/// the content tens of thousands of points wide, and opens at its end, at the left edge. TextKit 2 lays out only what's
+/// on screen, and VoiceOver reads it as a text area, line by line.
+struct JobLogText: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> JobLogScrollView {
+        JobLogScrollView()
+    }
+
+    func updateNSView(_ scrollView: JobLogScrollView, context: Context) {
+        scrollView.show(text)
+    }
+}
+
+final class JobLogScrollView: NSScrollView {
+    let textView = NSTextView(usingTextLayoutManager: true)
+    private var scrollsToEnd = false
+
+    init() {
+        super.init(frame: .zero)
+        hasVerticalScroller = true
+        hasHorizontalScroller = false
+        autohidesScrollers = true
+        backgroundColor = Palette.sunken
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = false
+        textView.drawsBackground = false
+        textView.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        textView.textColor = Palette.text
+        textView.textContainerInset = NSSize(width: 12, height: 12)
+        textView.isHorizontallyResizable = false
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.setAccessibilityLabel("Job log")
+        documentView = textView
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func show(_ text: String) {
+        guard textView.string != text else { return }
+        textView.string = text
+        scrollsToEnd = true
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        // Once the sheet has its size, so the end is where the wrapped text really ends.
+        if scrollsToEnd, window != nil, bounds.width > 0 {
+            scrollsToEnd = false
+            textView.scrollToEndOfDocument(nil)
         }
     }
 }
