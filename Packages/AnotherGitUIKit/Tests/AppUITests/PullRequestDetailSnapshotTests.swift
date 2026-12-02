@@ -66,6 +66,26 @@ import Testing
         }
     }
 
+    /// BF-10: a log with a 60,000-character line wraps at the pane's width and opens at its end, at the left edge.
+    @Test func theJobLogWrapsAndOpensAtItsEnd() throws {
+        let lines = (1...400).map { "line \($0)" } + [String(repeating: "x", count: 60_000)] + (401...420).map { "line \($0)" }
+        let scrollView = JobLogScrollView()
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = scrollView
+        scrollView.show(lines.joined(separator: "\n"))
+        window.orderFront(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+
+        let visible = scrollView.contentView.bounds
+        let content = scrollView.textView.frame
+        #expect(content.width <= scrollView.contentSize.width)
+        #expect(visible.minX == 0)
+        #expect(content.height > visible.height * 4, "the long line wraps over many lines")
+        #expect(visible.maxY >= content.height - 1, "the end of the log is in view")
+    }
+
     /// BF-08: the app's windows show tooltips while another app is in front.
     @Test func windowsShowTooltipsWhileInactive() {
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
