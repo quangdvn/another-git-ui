@@ -96,25 +96,30 @@ import Testing
         }
     }
 
-    /// CR-08: on the HEAD row the lanes stop short of the ring; other rows are unchanged.
-    @Test func lanesLeaveAGapAroundTheHeadRing() throws {
-        func alpha(isHead: Bool, below offset: CGFloat) throws -> CGFloat {
-            let cell = GraphCell(row: GraphRow(lane: 0, incoming: [0], outgoing: [0]), columns: 1, isHead: isHead)
-                .frame(height: GraphCell.rowHeight)
-            let renderer = ImageRenderer(content: cell)
-            renderer.scale = 1
-            let image = try #require(renderer.cgImage)
-            // The one pixel on the lane, `offset` below the node's centre, drawn into a 1×1 bitmap.
-            var pixel = [UInt8](repeating: 0, count: 4)
-            let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let x = (GraphCell.laneWidth / 2).rounded(.down), y = (GraphCell.rowHeight / 2 + offset).rounded(.down)
-            context.draw(image, in: CGRect(x: -x, y: -(CGFloat(image.height) - 1 - y), width: CGFloat(image.width), height: CGFloat(image.height)))
-            return CGFloat(pixel[3]) / 255
+    /// BF-07: the HEAD ring in the first lane is drawn in full. It's mirror-symmetric around its node, where the graph's
+    /// edge used to cut its left side off. The node's centre comes from the cell's width, so this also runs on the old code.
+    @Test func theHeadRingInTheFirstLaneIsWhole() throws {
+        let scale: CGFloat = 4
+        let renderer = ImageRenderer(content: GraphCell(row: GraphRow(lane: 0, incoming: [0], outgoing: [0]), columns: 2, isHead: true)
+            .frame(height: GraphCell.rowHeight))
+        renderer.scale = scale
+        let image = try #require(renderer.cgImage)
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        func alpha(_ x: Int) -> Int {
+            x < 0 || x >= width ? 0 : Int(pixels[(height / 2 * width + x) * 4 + 3])
         }
-        #expect(try alpha(isHead: true, below: 8) == 0)
-        #expect(try alpha(isHead: false, below: 8) > 0.5)
-        #expect(try alpha(isHead: true, below: 16) > 0.5)
+        let margin = (CGFloat(width) / scale - GraphCell.laneWidth * 2) / 2
+        let centre = Int(((margin + GraphCell.laneWidth / 2) * scale).rounded())
+        // The centre falls between two pixels, so pixel `centre + k` mirrors `centre - 1 - k`.
+        let reach = Int(9 * scale)
+        #expect((0..<reach).contains { alpha(centre + $0) > 128 }, "the ring is drawn")
+        for offset in 0..<reach {
+            #expect(abs(alpha(centre - 1 - offset) - alpha(centre + offset)) < 40, "at \(offset) px from the centre")
+        }
     }
 
     @Test func flowLayoutMovesWholeItemsToTheNextRow() {
