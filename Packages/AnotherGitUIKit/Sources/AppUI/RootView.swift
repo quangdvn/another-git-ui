@@ -102,7 +102,8 @@ public struct RootView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: SplitWidths.sidebar, ideal: 220, max: SplitWidths.sidebarMax)
-            .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
+            // A bar, not a plain inset, so rows passing under it fade as they do under the toolbar (BF-16).
+            .safeAreaBar(edge: .bottom, spacing: 0) { SidebarFooter() }
             .dropDestination(for: URL.self) { urls, _ in
                 urls.forEach(add)
                 return !urls.isEmpty
