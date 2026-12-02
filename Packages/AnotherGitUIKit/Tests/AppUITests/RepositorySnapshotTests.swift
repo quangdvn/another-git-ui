@@ -111,6 +111,15 @@ import Testing
         #expect((180...220).contains(capped.width))
     }
 
+    /// BF-05: in the narrowest detail pane the changes bar stays one row; its counts never break across lines.
+    @Test func theChangesBarStaysOneRowWhenNarrow() {
+        let files = (0..<25).map { PullRequestFile(path: "Sources/File\($0).swift", previousPath: nil, status: "modified", additions: 719, deletions: 69, hunks: []) }
+        func height(_ width: CGFloat) -> CGFloat {
+            NSHostingView(rootView: ChangesBar(files: files, layout: .constant(.unified)).frame(width: width)).fittingSize.height
+        }
+        #expect(height(SplitWidths.detail) == height(900))
+    }
+
     /// BF-01: at any width, ref names, the commit ID and the parents stay on one line each.
     @Test func commitHeaderReflowsAtNarrowWidths() throws {
         let commit = Self.commit("c7", ["26"], "docs: record the local install recipe and pruning after merges", "Ada", hoursAgo: 0.1, refs: [
