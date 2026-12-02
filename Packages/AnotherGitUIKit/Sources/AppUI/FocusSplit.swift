@@ -1,4 +1,10 @@
+import AppState
 import SwiftUI
+
+/// The kinds of list-and-detail screens. Each keeps its own panes and divider position (CR-10).
+enum PaneScreen: String {
+    case inbox, repository, history, compare
+}
 
 /// Which panes a list-and-detail screen shows (CR-10).
 enum PaneFocus: String, CaseIterable, Sendable {
@@ -50,20 +56,21 @@ extension SplitWidths {
 /// width (CR-10). Each kind of screen keeps its focus and divider position across launches. A hidden pane leaves the
 /// view tree, as AppKit views in it would otherwise draw past the split's edges; the selection it showed lives in the
 /// screen, so it comes back as it was.
-struct FocusSplit<List: View, Detail: View>: View {
+struct FocusSplit<ListPane: View, DetailPane: View>: View {
     @AppStorage private var focus: PaneFocus
     @AppStorage private var listWidth: Double
     @State private var dragStart: CGFloat?
     @State private var draggedWidth: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let screen: PaneScreen
     private let maxListWidth: CGFloat
-    private let list: List
-    private let detail: Detail
+    private let list: ListPane
+    private let detail: DetailPane
 
-    /// `screen` names the kind of screen, which keeps its own focus and divider position.
-    init(screen: String, idealListWidth: Double, maxListWidth: CGFloat = .infinity, @ViewBuilder list: () -> List, @ViewBuilder detail: () -> Detail) {
-        _focus = AppStorage(wrappedValue: .both, "paneFocus.\(screen)")
-        _listWidth = AppStorage(wrappedValue: idealListWidth, "paneListWidth.\(screen)")
+    init(screen: PaneScreen, idealListWidth: Double, maxListWidth: CGFloat = .infinity, @ViewBuilder list: () -> ListPane, @ViewBuilder detail: () -> DetailPane) {
+        _focus = AppStorage(wrappedValue: .both, SettingsKey.paneFocus(screen.rawValue))
+        _listWidth = AppStorage(wrappedValue: idealListWidth, SettingsKey.paneListWidth(screen.rawValue))
+        self.screen = screen
         self.maxListWidth = maxListWidth
         self.list = list()
         self.detail = detail()
@@ -99,6 +106,7 @@ struct FocusSplit<List: View, Detail: View>: View {
 
     private func change(_ new: PaneFocus) {
         guard new != focus else { return }
+        uiLog.notice("panes: \(screen.rawValue, privacy: .public) shows \(new.rawValue, privacy: .public)")
         if reduceMotion {
             focus = new
         } else {

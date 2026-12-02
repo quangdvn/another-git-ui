@@ -48,7 +48,7 @@ struct ScopedHistoryView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                FocusSplit(screen: "history", idealListWidth: 420) {
+                FocusSplit(screen: .history, idealListWidth: 420) {
                     list
                 } detail: {
                     detail

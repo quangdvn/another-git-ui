@@ -11,7 +11,7 @@ struct InboxSplitView: View {
 
     var body: some View {
         @Bindable var navigation = model.navigation
-        FocusSplit(screen: "inbox", idealListWidth: 380, maxListWidth: 560) {
+        FocusSplit(screen: .inbox, idealListWidth: 380, maxListWidth: 560) {
             InboxView(store: store, section: section, selection: $navigation.pullRequests[section])
         } detail: {
             if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == navigation.pullRequests[section] }),

@@ -101,7 +101,7 @@ struct CompareView: View {
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            FocusSplit(screen: "compare", idealListWidth: 420) {
+            FocusSplit(screen: .compare, idealListWidth: 420) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(commits) { commit in

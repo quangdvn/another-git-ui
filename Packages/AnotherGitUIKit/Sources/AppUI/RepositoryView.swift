@@ -39,7 +39,7 @@ struct RepositoryView: View {
                     destination = nil
                 }
             case nil:
-                FocusSplit(screen: "repository", idealListWidth: 520) {
+                FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
                 } detail: {
                     if let row = store.rows.first(where: { $0.id == selection }) {
