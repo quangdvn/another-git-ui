@@ -107,6 +107,6 @@ Branches (one PR per feature): `feat/repositories` (steps 1–2), then `feat/com
 - Checked 2026-12-02:
   - With a commit-graph, git/git's first page of 500 takes 73 ms (median). A cold first open in a Debug build is ~200 ms. Without a graph it takes ~0.8–2 s, which is what the Optimize banner fixes.
   - Memory stays bounded: 500-commit pages, and graph rows folded at 13 columns.
-  - Smooth scrolling hasn't been profiled with Instruments yet.
+  - Smooth scrolling hadn't been profiled with Instruments here; M4 step 7 measured it: 4–5 ms p95 a frame over 2,000 git/git rows.
   - Every history, blame and compare test runs real git on fixture repositories.
   - The writes (check out, remove worktree, optimize) all run from a button behind a confirmation that names the command.

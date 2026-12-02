@@ -135,6 +135,7 @@ struct HistoryRowView: View {
         .frame(height: GraphCell.rowHeight, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

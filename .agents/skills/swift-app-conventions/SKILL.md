@@ -64,6 +64,11 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - The `Canvas` renderer closure isn't main-actor isolated, so statics it reads must be `nonisolated`.
 - Blame is SwiftUI rows (`BlameLineRow`), like the diff, not STTextView: each line gets a gutter, a hover, and an age bar as a row background.
 - Whole files of code without a gutter (a plain file view): a read-only STTextView (TextKit 2) wrapped in `NSViewRepresentable`. Switch to `NSTableView` only if a SwiftUI list measurably lags; profile with Instruments first.
+- Measured 2026-12-02 (`ScrollPerformanceTests`):
+  - A graph row costs about 1.2 ms to make, and a diff row about twice that. On a diff row, `.textSelection` is ~20% and attributed syntax text ~10%; most of the rest is SwiftUI text layout.
+  - Every 1,000 items in a `LazyVStack` add ~1.2 ms a step.
+  - Keep per-row modifiers few, and rerun the benchmark after changing a row.
+- Accessibility: a row that shows one thing (a commit, a diff line, a blame line) is one VoiceOver element with a spoken label. Its context-menu items become `accessibilityActions`. Icon-only buttons get `.accessibilityLabel`; `.help` is only a hint.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
 ## Design (CR-01: Claude-style content on Liquid Glass)

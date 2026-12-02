@@ -43,6 +43,13 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Write `cgImage` as a PNG to `$TMPDIR/AnotherGitUI-snapshots/` and open it with the image viewer tool to check the layout.
   - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run.
 - **Real run without screenshots:** `CGWindowListCopyWindowInfo` (owner PID, bounds, on-screen) needs no Screen Recording permission. On macOS 26, `MenuBarExtra` registers with the system menu bar over XPC (the app log shows `com.apple.menubar:menu-xpc-client … Session activated`), so the app owns no layer-25 window.
+- **Profiling from the command line:**
+  - Launch the app with `open`, then `xcrun xctrace record --template 'Time Profiler' --attach <pid> --time-limit 24s --output x.trace`, and drive it with `open -a <app> <folder>` and `open another-git-ui://…`.
+    - Don't use `--launch`: LaunchServices doesn't know that process, so `open -a` starts a second instance.
+    - Saving takes up to a minute after the limit.
+  - `xctrace export --input x.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]'` gives rows with `tagged-backtrace`/`frame`/`binary`, which repeat as `ref="id"`. The same xpath with `potential-hangs` lists main-thread hangs.
+  - Profile the Release build. tree-sitter's C code is about 7× slower in Debug.
+  - `footprint <pid>` and `leaks <pid>` work on the Release app.
 - **UI flows:** add an XCUITest target only when a plan step asks for one. Without UI scripting (System Events returns -1719, and Computer Use can't be turned on in an unattended chat), drive keyboard flows in-process:
   - Host the view, or the whole `RootView` through `NSHostingController`, in an offscreen `NSWindow` (`x: -4000`) and call `makeKeyAndOrderFront`. Spin `RunLoop.current.run(until:)` about 0.15 s between steps.
   - Send `NSEvent.keyEvent(…)` keyDown and keyUp through `window.sendEvent`. Use keyCode 125/126 with `NSDownArrowFunctionKey`/`NSUpArrowFunctionKey` and `[.function, .numericPad]` for the arrows, 36 `"\r"` for Return and 53 `"\u{1B}"` for Esc.

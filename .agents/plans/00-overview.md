@@ -80,8 +80,8 @@ Cache       JSON snapshots in ~/Library/Application Support/AnotherGitUI/<host>/
 - [x] M0: project setup → `01-m0-project-setup.md` (PR #2)
 - [x] M1: accounts, inbox, notifications → `02-m1-auth-inbox.md` (PRs #3, #4, #5; refresh ~2 s is bound by GitHub search latency)
 - [x] M2: PR review → `03-m2-pr-review.md` (PRs #6, #7, #9, #10, #12, #13 syntax highlighting; follow-ups: viewed state past 100 files, the Instruments scroll check, multi-line comment selection)
-- [x] M3: GitLens-style history → `04-m3-history.md` (PRs #14–#21; follow-up: profile scrolling with Instruments)
-- [ ] M4: power features → `05-m4-power-features.md`
+- [x] M3: GitLens-style history → `04-m3-history.md` (PRs #14–#21; scrolling measured in M4 step 7)
+- [x] M4: power features → `05-m4-power-features.md` (PRs #22–#28; App Intents run only in a team-signed build; summaries on device only)
 - [ ] M5: OSS readiness → `06-m5-oss-readiness.md` (replaced the release milestone on 2026-12-01)
 
 ## Change requests

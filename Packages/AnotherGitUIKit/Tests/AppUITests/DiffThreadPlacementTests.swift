@@ -56,3 +56,11 @@ import Testing
         #expect(order == ["one", "two", "TWO", "onNewTWO", "composer", "three"])
     }
 }
+
+@Suite struct SpokenDiffLineTests {
+    @Test func voiceOverHearsWhatChangedAndWhere() {
+        #expect(SpokenDiffLine.label(DiffLine(id: 1, kind: .addition, oldLine: nil, newLine: 13, text: "let x = 1")) == "Added line 13: let x = 1")
+        #expect(SpokenDiffLine.label(DiffLine(id: 2, kind: .deletion, oldLine: 12, newLine: nil, text: "let y = 2")) == "Removed line 12: let y = 2")
+        #expect(SpokenDiffLine.label(DiffLine(id: 3, kind: .context, oldLine: 4, newLine: 5, text: "  ")) == "Line 5: blank")
+    }
+}

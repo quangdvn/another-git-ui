@@ -90,6 +90,22 @@ Goal: make the app fast, keyboard-driven and integrated with the system. Use one
        - per-host endpoint and API version tests;
        - the live API suite still green on github.com (8 tests, both accounts).
      - Not verified live: this machine's gh has only github.com accounts.
-7. [ ] Performance and accessibility pass:
+7. [x] Performance and accessibility pass:
    - Instruments (Time Profiler, Allocations) on the inbox, graph and diff views.
    - VoiceOver labels.
+   - Done 2026-12-02 (`feat/perf-a11y`):
+     - Time Profiler (`xctrace record --attach`, Release app):
+       - The workload: launch plus inbox; git/git's graph (500 commits, 13 columns, 231 ms); this repository's tip-commit diff, highlighted (79 ms); rust#166833 (571 files, 1,958 ms, network-bound).
+       - 0 potential hangs. The main thread spent 1.4 s of CPU over 24 s, almost all of it in SwiftUI and AppKit.
+       - Our code took about 100 ms, mostly compiling tree-sitter queries the first time each language is used: 98 ms in Release, ~680 ms in Debug, on the highlighter's background actor. No change needed.
+     - Memory: 98 MB footprint after all of it. `leaks` found 14 objects (448 bytes), all `_NSMenuIntelligentAssistantConfiguration` from AppKit, none ours.
+     - Scrolling (`ScrollPerformanceTests`, opt-in with `AGUI_GIT_PERF_REPO`; real rows in an offscreen window):
+       - The graph over 2,000 git/git rows: 3.1–3.4 ms median and 4.2–5.2 ms p95 a frame at two rows a frame. This closes M3's open check.
+       - A 3,907-line highlighted diff: 11–13 ms median and 16–19 ms p95 at three lines a frame, mostly SwiftUI text layout. A diff row costs about twice a graph row; `.textSelection` accounts for ~20% and attributed syntax text ~10%. Each 1,000 lines adds ~1.2 ms a step.
+       - Kept SwiftUI: by the conventions' rule there's no measured lag that would justify switching to NSTableView.
+     - VoiceOver:
+       - Each diff line is one element ("Added line 13: …"), with Comment as an action.
+       - Each blame line is one element, with the commit as its value and Open Pull Request and Copy Commit ID as actions.
+       - Graph rows carry the button and selected traits. File headers say whether they're collapsed or expanded.
+       - The change badge and check icons are labeled, and so are the copy-commit-ID and swap buttons.
+     - Not verified: VoiceOver itself. There's no UI access, and SwiftUI builds no accessibility tree in a test process. Covered by a label test and the build.
