@@ -316,7 +316,7 @@ import Testing
         let owners = [old, lanes, lanes, old, limit, old]
         let ages = Git.ageLevels([old, lanes, limit])
         let pullRequests = [
-            lanes.id: CommitPullRequest(number: 15, title: "feat: commit graph with lanes", url: URL(string: "https://github.com/octo/app/pull/15")!, state: "MERGED"),
+            lanes.id: CommitPullRequest(number: 3335, title: "feat: commit graph with lanes", url: URL(string: "https://github.com/octo/app/pull/3335")!, state: "MERGED"),
             limit.id: CommitPullRequest(number: 16, title: "fix: fold lanes", url: URL(string: "https://github.com/octo/app/pull/16")!, state: "MERGED"),
         ]
         let tokens = await SyntaxHighlighter.shared.highlight(lines.joined(separator: "\n"), as: .swift)
@@ -343,6 +343,13 @@ import Testing
             let url = try Snapshot.write(view, appearance: appearance, name: "blame-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
+    }
+
+    /// BF-14: blame's gutter shows a pull request's number as it is, where an `Int` in a localized string was grouped
+    /// for the locale ("#3,335").
+    @Test func blameShowsPullRequestNumbersAsTheyAre() {
+        let pullRequest = CommitPullRequest(number: 3335, title: "Lanes", url: URL(string: "https://github.com/octo/app/pull/3335")!, state: "MERGED")
+        #expect(BlameLineRow.number(pullRequest) == "#3335")
     }
 
     @Test func compareRendersInLightAndDark() throws {

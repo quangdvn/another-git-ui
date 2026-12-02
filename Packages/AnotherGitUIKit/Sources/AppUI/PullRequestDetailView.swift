@@ -131,7 +131,7 @@ struct PullRequestDetailContent: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 StatePill(state: detail?.state ?? .open, isDraft: detail?.isDraft ?? summary.isDraft)
-                Text("\(summary.repository) #\(summary.number)")
+                Text(verbatim: "\(summary.repository) #\(summary.number)")
                     .font(.callout)
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)

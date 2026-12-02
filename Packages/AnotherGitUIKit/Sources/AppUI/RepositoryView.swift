@@ -437,8 +437,8 @@ struct BranchPullRequestChip: View {
             }
             .buttonStyle(.plain)
             .fixedSize()
-            .help("Open pull request #\(pullRequest.number), \(pullRequest.title)")
-            .accessibilityLabel("Pull request #\(pullRequest.number), \(Self.title(pullRequest.state))")
+            .help(Text(verbatim: "Open pull request #\(pullRequest.number), \(pullRequest.title)"))
+            .accessibilityLabel(Text(verbatim: "Pull request #\(pullRequest.number), \(Self.title(pullRequest.state))"))
         case .create:
             Button { open?(status) } label: {
                 Pill("Create Pull Request…", systemImage: "plus", color: Theme.success)

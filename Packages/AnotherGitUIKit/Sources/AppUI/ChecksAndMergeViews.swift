@@ -150,7 +150,7 @@ struct MergeSheet: View {
                 .font(Theme.heading(20))
                 .foregroundStyle(Theme.text)
             if let detail {
-                Text("#\(detail.number) \(detail.title)")
+                Text(verbatim: "#\(detail.number) \(detail.title)")
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(2)
                 HStack(spacing: 6) {

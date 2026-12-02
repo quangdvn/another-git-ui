@@ -17,8 +17,10 @@ public struct MenuBarContent: View {
         if let reviews = model.inbox?.inbox?[.reviewRequested] {
             Text(reviews.totalCount == 1 ? "1 review request" : "\(reviews.totalCount) review requests")
             ForEach(reviews.pullRequests.prefix(5)) { pullRequest in
-                Button("\(pullRequest.repository) #\(pullRequest.number): \(pullRequest.title)") {
+                Button {
                     openURL(pullRequest.url)
+                } label: {
+                    Text(verbatim: "\(pullRequest.repository) #\(pullRequest.number): \(pullRequest.title)")
                 }
             }
             Divider()

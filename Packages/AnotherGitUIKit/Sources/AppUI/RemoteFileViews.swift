@@ -127,7 +127,7 @@ struct RemoteCommitRow: View {
             }
             Spacer()
             if let pullRequest = commit.pullRequest {
-                Button("#\(pullRequest.number)") { openURL(pullRequest.url) }
+                Button(BlameLineRow.number(pullRequest)) { openURL(pullRequest.url) }
                     .buttonStyle(.link)
                     .help(pullRequest.title)
             }

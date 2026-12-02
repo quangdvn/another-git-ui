@@ -67,7 +67,7 @@ public final class RepositoriesStore {
             if !repositories.contains(repository) {
                 repositories.append(repository)
                 save()
-                log.notice("repositories: added \(repository.isBare ? "a bare repository" : "a worktree", privacy: .public), \(self.repositories.count, privacy: .public) linked")
+                log.notice("repositories: added \(repository.isBare ? "a bare repository" : "a repository", privacy: .public), \(self.repositories.count, privacy: .public) linked")
             }
             return repository
         } catch {
