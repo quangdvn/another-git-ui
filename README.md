@@ -2,7 +2,35 @@
 
 A lightweight, native macOS app that reuses your [GitHub CLI](https://cli.github.com) login to show your GitHub work (review inbox, pull requests, checks) and your local git history (commit graph, file and line history, blame). Think GitLens, but outside the editor.
 
-> **Status:** early development. M0 (project setup and the gh setup check) is done; the inbox, PR review and history views come next. No binaries are published, so build it from source.
+[![CI](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml)
+
+> **Status:** version 0.1, built from source. No binaries are published.
+
+| | |
+|---|---|
+| ![The review inbox, in light mode](docs/images/inbox-populated-light.png) | ![A commit graph, in dark mode](docs/images/repository-dark.png) |
+| ![The ⌘K palette, in light mode](docs/images/palette-rev-light.png) | ![A highlighted diff with a review thread, in dark mode](docs/images/diff-unified-dark.png) |
+
+The screenshots come from the app's snapshot tests and use made-up data.
+
+## What it does
+
+- **Inbox:** review requests, your pull requests, assignments and mentions for the gh account you choose, with a count in the menu bar and optional notifications.
+- **Pull requests:**
+  - the description, reviewers, checks and Actions logs;
+  - the diff, unified or split, with syntax highlighting;
+  - review threads (reply, resolve, mark files viewed), and a pending review with comments and suggestions;
+  - merge and auto-merge, and checking a pull request out into a worktree.
+- **Local history:**
+  - a commit graph for any clone, and each commit's changes;
+  - file and line history, and blame with the pull request behind each line;
+  - comparing branches;
+  - history and blame of a file on GitHub without a clone.
+- **Everywhere:**
+  - a ⌘K palette and a global show/hide shortcut;
+  - `another-git-ui://` links and Shortcuts actions;
+  - summaries written on your Mac;
+  - GitHub Enterprise Server and GHE.com accounts.
 
 ## Requirements
 
@@ -21,7 +49,21 @@ xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI \
 open .build/xcode/Build/Products/Debug/AnotherGitUI.app
 ```
 
-Add `-configuration Release` for an optimized build in `.build/xcode/Build/Products/Release/`. Builds are signed ad hoc ("Sign to Run Locally"), which is all a Mac needs to run an app you built yourself. Only the Shortcuts and Spotlight actions need more (see below).
+Builds are signed ad hoc ("Sign to Run Locally"), which is all a Mac needs to run an app you built yourself. Only the Shortcuts and Spotlight actions need more (see below).
+
+## Install it locally
+
+Build the Release configuration and copy the app to `/Applications`:
+
+```sh
+xcodegen generate
+xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release \
+  -destination 'platform=macOS' -derivedDataPath .build/xcode build
+ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/AnotherGitUI.app
+```
+
+- An app you build yourself has no quarantine flag, so Gatekeeper opens it without asking. It's signed ad hoc, with the Hardened Runtime.
+- To update, quit the app, pull, then build and copy again.
 
 ## How it uses your gh login
 
@@ -68,11 +110,30 @@ Add `-configuration Release` for an optimized build in `.build/xcode/Build/Produ
   - To use the actions, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`, which git ignores, and set your team ID. A free Personal Team works.
   - Then run `xcodegen generate` and build again.
 
+## Troubleshooting
+
+- **gh isn't found when the app is opened from Finder or the Dock:** apps don't get your shell's `PATH`. Set gh's path in **Settings ▸ GitHub CLI**, for example `/opt/homebrew/bin/gh`.
+- **"GitHub rejected the token":** run `gh auth login -h <host>` in a terminal. The app notices the change by itself.
+- **Pull requests from an organization are missing:** the organization uses SAML single sign-on, and gh's token isn't authorized for it yet. Authorize it on GitHub; the banner links there when GitHub says where.
+- **A large repository opens slowly:** it has no commit-graph. Choose **Optimize…** in its banner, which runs `git commit-graph write --reachable`.
+- **Explain says Apple Intelligence is off:** turn it on in System Settings ▸ Apple Intelligence & Siri.
+- **Shortcuts can't run the app's actions:** the app needs a team-signed build. See Shortcuts and Spotlight above.
+
+## Contributing
+
+- Work on a branch (`feat/<topic>` or `fix/<topic>`) and open a pull request to `main`.
+- Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `perf:`, `docs:`, `test:`, `refactor:`, `chore:`.
+- Before every pull request, run the `swift test` and `xcodebuild … build` commands above, and fix any new warning in our code. CI runs the same on every pull request.
+- Tests that reach GitHub or Apple Intelligence are opt-in: `AGUI_LIVE=1 swift test --package-path Packages/AnotherGitUIKit --filter <suite>`.
+- New views follow the design rules in [CR-01](.agents/plans/cr-01-claude-liquid-glass-design.md) and get light and dark snapshot tests.
+- AI coding agents start from [AGENTS.md](AGENTS.md). The skills in `.agents/skills/` hold the project's verified facts.
+
 ## Layout
 
-- `project.yml`: the XcodeGen spec for the app target.
-- `App/`: the thin app target (scenes, composition root, assets, `Info.plist`).
-- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `AppState` and `AppUI`, plus their tests.
+- `project.yml`: the XcodeGen spec for the app target. `Config/` holds its signing settings.
+- `App/`: the thin app target (scenes, composition root, App Intents, assets, `Info.plist`).
+- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `Summaries`, `AppState` and `AppUI`, plus their tests.
+- `.github/workflows/ci.yml`: generates the project, runs the tests and builds the app on GitHub's Xcode 27 runner.
 - `.agents/`: plans, change requests and skills for AI-assisted development. Start with [AGENTS.md](AGENTS.md).
 
 ## License
