@@ -29,6 +29,7 @@ Reported by the owner on 2026-12-03, with a screenshot of the commit graph: "the
 - Evidence:
   - `theHeadRingInTheFirstLaneIsWhole` checks that the rendered ring is mirror-symmetric. On the old code it fails 28–30 px left of the centre at 4×, where the ring was cut.
   - A 6× snapshot of the HEAD row: before, the ring overhangs the cell's left edge by 0.7 pt; after, it sits inside it.
+  - Real runs of the installed build (Computer Use), 2026-12-03: screenshots of the graph show the HEAD ring on the top row whole, in this repository and in another clone.
 
 ## Done when
 

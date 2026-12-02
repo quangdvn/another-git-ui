@@ -1,6 +1,6 @@
 # CR-02: diff colors that are easy to follow
 
-Requested by the owner on 2026-12-02 ("the modified and deleted lines might be difficult to follow; check how Claude/Anthropic or GitHub style them"). Status: done 2026-12-02 (`feat/diff-text-view`); real-run check in the QA pass. It ships together with [BF-02](../bug-fix/bf-02-diff-text-selection.md), which redraws the same rows.
+Requested by the owner on 2026-12-02 ("the modified and deleted lines might be difficult to follow; check how Claude/Anthropic or GitHub style them"). Status: done 2026-12-02 (`feat/diff-text-view`); checked in a real run on 2026-12-03. It ships together with [BF-02](../bug-fix/bf-02-diff-text-selection.md), which redraws the same rows.
 
 ## What others do (checked 2026-12-02)
 
@@ -50,6 +50,7 @@ Requested by the owner on 2026-12-02 ("the modified and deleted lines might be d
    - Evidence:
      - `UnifiedDiffTests`: a renamed identifier (`total`→`sum`), an added argument (`, c`), a rewrite (no marks), an unpartnered deletion, and a line too long to compare.
      - The snapshots show the `?` of `String?` marked, numbers in the gutter, and gutters stronger than rows.
+     - A real run of the installed build (Computer Use), 2026-12-03, dark: in a commit's diff, a line changed from `1. [ ]` to `1. [x]` marks only the changed character on each side, on red and green rows with stronger gutters.
 
 ## Done when
 

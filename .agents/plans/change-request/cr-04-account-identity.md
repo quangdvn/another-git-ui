@@ -1,6 +1,6 @@
 # CR-04: show who is signed in, and optionally switch gh too
 
-Requested by the owner on 2026-12-02: "no name or profile image to indicate the current selected profile, it would be difficult to track the current session, and perhaps it should switch the actual `gh auth switch` when we select another profile." Status: done 2026-12-02 (`feat/account-identity`); real-run check in the QA pass.
+Requested by the owner on 2026-12-02: "no name or profile image to indicate the current selected profile, it would be difficult to track the current session, and perhaps it should switch the actual `gh auth switch` when we select another profile." Status: done 2026-12-02 (`feat/account-identity`); checked in a real run on 2026-12-03.
 
 ## Problem
 
@@ -41,7 +41,8 @@ Requested by the owner on 2026-12-02: "no name or profile image to indicate the 
   - `GHAuthTests`: the exact `auth switch --hostname … --user …` arguments.
   - `AccountSwitchTests`: off by default, so no command runs; on, exactly one switch, none when the account is already active; a failure keeps the selection and shows gh's message.
   - `GitHubClientTests`: the viewer is decoded from `/user`.
-  - The toolbar renders only in a real window, so the label is checked with Computer Use in the QA pass; a snapshot can't render it.
+  - The toolbar renders only in a real window, so the label is checked with Computer Use; a snapshot can't render it.
+  - A real run of the installed build (Computer Use), 2026-12-03: the toolbar shows the avatar and the login, and its help reads "Showing quangdvn on github.com · gh's active account". With the setting on, the owner switched accounts from the toolbar and gh followed (reported with BF-06). With it off, gh's active account stays as it was (checked live in M1).
 
 ## Done when
 
