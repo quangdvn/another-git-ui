@@ -1,6 +1,6 @@
 # BF-10: the job log opens to a blank pane
 
-Found in the QA run on 2026-12-02 (F1): a pull request ▸ Checks ▸ Log next to a job. Status: open.
+Found in the QA run on 2026-12-02 (F1): a pull request ▸ Checks ▸ Log next to a job. Status: fixed 2026-12-03 (`fix/job-log`).
 
 ## Symptom
 
@@ -16,7 +16,7 @@ Found in the QA run on 2026-12-02 (F1): a pull request ▸ Checks ▸ Log next t
 
 ## Steps
 
-1. [ ] The log is a read-only `NSTextView` with TextKit 2, which lays out only what's on screen. It wraps lines at the pane's width, in the code font, and allows selection.
+1. [x] The log is a read-only `NSTextView` with TextKit 2, which lays out only what's on screen. It wraps lines at the pane's width, in the code font, and allows selection.
    - It opens scrolled to the end, at the left edge.
    - The "earlier lines aren't shown" note stays above the log, outside the scroll view.
    - VoiceOver reads it as a text area, line by line, as it does in an editor.
@@ -26,6 +26,14 @@ Found in the QA run on 2026-12-02 (F1): a pull request ▸ Checks ▸ Log next t
   - the text view wraps (its content is no wider than the pane);
   - it opens with the last line visible and the left edge at x = 0.
 - A real run on an Actions job with long lines: the end of the log shows at once, wrapped, and Copy still copies the whole text shown.
+
+- Evidence:
+  - Test `theJobLogWrapsAndOpensAtItsEnd`: a hosted log with a 60,000-character line wraps to the pane's width, starts at x = 0 and shows its last line.
+  - A real run of the installed build (Computer Use), 2026-12-03, on this repository's `build-and-test` job:
+    - the sheet opened on the log's last lines ("Terminate orphan process…"), wrapped, at the left edge;
+    - "2,157 earlier lines aren't shown." sits above the log;
+    - the accessibility tree has one "Job log" text area with a vertical scroll bar at 1.0 and no horizontal one;
+    - Copy put the 3,000 lines shown on the clipboard, first to last.
 
 ## Done when
 
