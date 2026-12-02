@@ -150,6 +150,9 @@ struct GraphCell: View {
     // Read by the Canvas renderer, which doesn't run on the main actor.
     nonisolated static let rowHeight: CGFloat = 44
     nonisolated static let laneWidth: CGFloat = 14
+    /// Room on each side of the lanes for the HEAD ring, which reaches 7.7 pt from a node's centre where a lane gives
+    /// 7 pt (BF-07).
+    nonisolated static let margin: CGFloat = 1
     nonisolated static let palette = [Theme.accent, Theme.info, Theme.success, Theme.warning, Theme.danger, Theme.syntaxFunction]
 
     let row: GraphRow
@@ -163,22 +166,13 @@ struct GraphCell: View {
             let radius: CGFloat = 4
             let ringRadius = radius + 3
             func x(_ column: Int) -> CGFloat {
-                Self.laneWidth * (CGFloat(column) + 0.5)
-            }
-            var lanes = context
-            if isHead {
-                // The lanes stop 2 pt short of the HEAD ring, so it doesn't look threaded on them (CR-08). A clip, not
-                // a painted halo, so the gap looks the same on a selected row's tint.
-                let gap = ringRadius + 0.7 + 2
-                var outside = Path(CGRect(origin: .zero, size: size))
-                outside.addEllipse(in: CGRect(x: x(row.lane) - gap, y: middle - gap, width: gap * 2, height: gap * 2))
-                lanes.clip(to: outside, style: FillStyle(eoFill: true))
+                Self.margin + Self.laneWidth * (CGFloat(column) + 0.5)
             }
             func stroke(_ column: Int, _ build: (inout Path) -> Void) {
                 var path = Path()
                 build(&path)
                 let dash: [CGFloat] = column >= GraphLayout.defaultMaxLanes ? [2, 3] : []
-                lanes.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
+                context.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
             }
             for column in row.passing {
                 stroke(column) { path in
@@ -210,7 +204,7 @@ struct GraphCell: View {
                 context.stroke(ring, with: .color(Theme.accentStrong), lineWidth: 1.4)
             }
         }
-        .frame(width: Self.laneWidth * CGFloat(max(columns, 1)))
+        .frame(width: Self.laneWidth * CGFloat(max(columns, 1)) + Self.margin * 2)
         .accessibilityHidden(true)
     }
 
