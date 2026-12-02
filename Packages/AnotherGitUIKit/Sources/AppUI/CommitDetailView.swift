@@ -154,11 +154,15 @@ struct CommitHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(commit.subject)
-                .font(Theme.heading(20))
-                .foregroundStyle(Theme.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(commit.subject)
+                    .font(Theme.heading(20))
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PaneButtons()
+            }
             if let body = detail?.body, !body.isEmpty {
                 Text(body)
                     .font(.callout)

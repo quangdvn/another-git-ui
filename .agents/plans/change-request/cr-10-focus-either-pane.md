@@ -14,7 +14,10 @@ Requested by the owner on 2026-12-03: "consider how to close the right menu of P
 ## Change
 
 - **Focus.** Each of these screens shows both panes, only the list, or only the detail.
-  - **Hiding.** The list's header has a "hide list" button, and the detail's header a close button (×). Hiding one gives the other the full width.
+  - **Hiding.** The detail's header has two buttons, each hiding one side and giving the other the full width:
+    - ⤢ hides the list. While the list is hidden it turns into ⤡, which brings the list back.
+    - × closes the detail.
+    - Both sit on the detail because the commit graph, file history and Compare lists have no header of their own. (Amended while implementing; the first draft put a "hide list" button in the list's header.)
   - **Bringing back.** A hidden pane leaves a slim button at that edge, "Show list" or "Show detail". Each control has a tooltip (BF-08).
   - **Menu.** View ▸ Show List and Detail (⌥⌘0), Focus on List (⌥⌘1) and Focus on Detail (⌥⌘2) act on the screen in front.
 - **Selection.** Hiding a pane keeps the selection. With the detail hidden, double-clicking a row or pressing Return opens the detail beside the list again.
@@ -30,7 +33,7 @@ Requested by the owner on 2026-12-03: "consider how to close the right menu of P
    - Each screen's layout is saved in `@AppStorage`.
    - It replaces the split views in `InboxSplitView`, `RepositoryView`, `ScopedHistoryView` and `CompareView`, keeping `SplitWidths` and the stable detail side (BF-05).
 2. [ ] The pane controls:
-   - hide list, close detail, and the edge buttons that bring a pane back, each with a tooltip;
+   - ⤢/⤡ and × in the detail's header, and the edge buttons that bring a pane back, each with a tooltip;
    - double-click or Return reopens the detail.
 3. [ ] The View menu commands, through a focused scene value, so they act on the screen in front.
 

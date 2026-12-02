@@ -101,7 +101,7 @@ struct CompareView: View {
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            HSplitView {
+            FocusSplit(screen: "compare", idealListWidth: 420) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(commits) { commit in
@@ -112,19 +112,20 @@ struct CompareView: View {
                     }
                     .padding(.vertical, 8)
                 }
-                .frame(minWidth: SplitWidths.list, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                ZStack {
-                    if let commit = commits.first(where: { $0.id == selection }) {
-                        CommitDetailView(store: repository.commitStore(for: commit), gitHub: repository.info?.gitHub, onOpen: onOpen)
-                            .id(commit.id)
-                    } else {
-                        Text("Select a commit")
-                            .font(Theme.heading(16))
-                            .foregroundStyle(Theme.textTertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                .modifier(ReopensDetail())
+            } detail: {
+                if let commit = commits.first(where: { $0.id == selection }) {
+                    CommitDetailView(store: repository.commitStore(for: commit), gitHub: repository.info?.gitHub, onOpen: onOpen)
+                        .id(commit.id)
+                } else {
+                    Text("Select a commit")
+                        .font(Theme.heading(16))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .topTrailing) {
+                            PaneButtons().padding(12)
+                        }
                 }
-                .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

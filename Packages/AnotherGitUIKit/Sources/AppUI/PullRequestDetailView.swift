@@ -17,13 +17,23 @@ struct PullRequestDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $tab) {
-                Text("Overview").tag(Tab.overview)
-                Text(store.detail.map { "Files \($0.changedFiles)" } ?? "Files").tag(Tab.files)
+            // In a split, the pane's buttons sit at the end of this bar (CR-10); a hidden copy at the start keeps the
+            // tabs centred.
+            HStack(spacing: 8) {
+                PaneButtons().hidden()
+                Spacer(minLength: 0)
+                Picker("View", selection: $tab) {
+                    Text("Overview").tag(Tab.overview)
+                    Text(store.detail.map { "Files \($0.changedFiles)" } ?? "Files").tag(Tab.files)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 240)
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                PaneButtons()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 240)
+            .padding(.horizontal, 12)
             .padding(.vertical, 10)
             Rectangle().fill(Theme.border).frame(height: 1)
             switch tab {

@@ -17,6 +17,8 @@ public enum WindowID {
 public struct AppCommands: Commands {
     private let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    /// The list-and-detail screen in front, if any (CR-10).
+    @FocusedBinding(\.paneFocus) private var paneFocus
 
     public init(model: AppModel) {
         self.model = model
@@ -24,6 +26,10 @@ public struct AppCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(after: .sidebar) {
+            paneItem(.both, key: "0")
+            paneItem(.list, key: "1")
+            paneItem(.detail, key: "2")
+            Divider()
             Button("Go to…") {
                 // Brings the window back if it was closed; the menu-bar extra keeps the app running.
                 openWindow(id: WindowID.main)
@@ -42,6 +48,13 @@ public struct AppCommands: Commands {
     private func showWalkthrough() {
         openWindow(id: WindowID.main)
         model.showWalkthrough()
+    }
+
+    /// A View menu item that shows the screen's list, detail or both, with a checkmark on the current one.
+    private func paneItem(_ option: PaneFocus, key: KeyEquivalent) -> some View {
+        Toggle(option.title, isOn: Binding(get: { paneFocus == option }, set: { _ in paneFocus = option }))
+            .keyboardShortcut(key, modifiers: [.command, .option])
+            .disabled(paneFocus == nil)
     }
 }
 
