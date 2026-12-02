@@ -1,6 +1,6 @@
 # BF-16: the sidebar's last rows show through its footer
 
-Found in a real run on 2026-12-03. Status: open.
+Found in a real run on 2026-12-03. Status: fixed 2026-12-03 (`fix/sidebar-footer-overlap`).
 
 ## Symptom
 
@@ -14,10 +14,15 @@ Found in a real run on 2026-12-03. Status: open.
 
 ## Steps
 
-1. [ ] The footer is a `.safeAreaBar(edge: .bottom)`, so rows passing under it fade as they do under the toolbar. It keeps its look, size and controls.
+1. [x] The footer is a `.safeAreaBar(edge: .bottom)`, so rows passing under it fade as they do under the toolbar. It keeps its look, size and controls.
 
 → verify:
 - A real run in a short window with every group open: the rows under the footer fade behind it instead of crossing its controls, in light and dark, and the last row still scrolls clear of it.
+
+- Evidence: a real run of the installed build (Computer Use), 2026-12-03, with every group open in a 773 pt window:
+  - dark: the "GitHub CLI" heading fades under the footer, and the Setup row no longer draws across its Settings button and appearance switch (it did, in a screenshot of the build before);
+  - at the end of the list, Setup sits whole above the footer, and the top rows fade under the toolbar instead;
+  - light: the same fade under the footer. The owner's Dark setting was restored afterwards.
 
 ## Done when
 
