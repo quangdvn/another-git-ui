@@ -1,5 +1,6 @@
 import Foundation
 import GitEngine
+import GitHubAPI
 import Observation
 
 /// The local repositories linked in the app. Only their paths are saved; nothing is written to the repositories.
@@ -141,18 +142,25 @@ public final class RepositoryStore {
     public internal(set) var isSwitching = false
     /// Why the last switch didn't happen; the view clears it once it has said so.
     public var switchProblem: BranchSwitchProblem?
+    /// What GitHub said about the checked-out branch and the branches in the graph, kept per branch (CR-13).
+    public internal(set) var branchPullRequests: BranchPullRequests?
+    /// The pull request item of each branch pill in the loaded graph (CR-13).
+    public internal(set) var refPullRequests: [Ref: BranchPullRequestStatus] = [:]
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
+    @ObservationIgnored let lookUpBranchPullRequests: BranchPullRequestLookup?
     /// Where the app puts pull request worktrees; nil in tests that don't make any.
     @ObservationIgnored let worktreeRoot: URL?
     @ObservationIgnored var isTreeless = false
     @ObservationIgnored private var layout = GraphLayout()
 
-    public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, worktreeRoot: URL? = nil) {
+    public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
+                worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
         self.lookUpPullRequests = lookUpPullRequests
+        self.lookUpBranchPullRequests = lookUpBranchPullRequests
         self.worktreeRoot = worktreeRoot
     }
 
@@ -188,6 +196,7 @@ public final class RepositoryStore {
             }
             await refreshWorktrees()
             await refreshBranches()
+            await refreshBranchPullRequests()
         } catch {
             self.error = error.localizedDescription
         }

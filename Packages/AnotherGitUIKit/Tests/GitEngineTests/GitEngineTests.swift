@@ -146,6 +146,18 @@ import Testing
         #expect(GitHubRepository.parse(url) == nil)
     }
 
+    /// CR-13: GitHub's compare page keeps a branch's slashes and escapes what a URL path can't hold.
+    @Test(arguments: [
+        ("feat/graph", "https://github.com/octo/hello/compare/main...feat/graph?expand=1"),
+        ("fix#42", "https://github.com/octo/hello/compare/main...fix%2342?expand=1"),
+        ("50%-off", "https://github.com/octo/hello/compare/main...50%25-off?expand=1"),
+        ("đặng/ý-tưởng", "https://github.com/octo/hello/compare/main...%C4%91%E1%BA%B7ng/%C3%BD-t%C6%B0%E1%BB%9Fng?expand=1"),
+    ])
+    func compareURLsEscapeBranchNames(branch: String, expected: String) {
+        let repository = GitHubRepository(host: "github.com", owner: "octo", name: "hello")
+        #expect(repository.compareURL(base: "main", head: branch)?.absoluteString == expected)
+    }
+
     @Test func sshAliasesMapToTheirRealHost() async throws {
         // As `ssh -G` reports for an alias that uses GitHub's SSH endpoint on port 443.
         let runner = FakeCommandRunner { command in

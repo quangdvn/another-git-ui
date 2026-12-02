@@ -29,6 +29,8 @@ public final class AppModel {
 
     @ObservationIgnored private var sessions: [AccountID: Session] = [:]
     @ObservationIgnored private var pullRequests: [String: PullRequestStore] = [:]
+    /// Pull requests opened from a linked repository, read with that repository's account (CR-13).
+    @ObservationIgnored private var pullRequestAccounts: [PullRequestSummary.ID: AccountID] = [:]
     @ObservationIgnored var histories: [Repository: RepositoryStore] = [:]
     @ObservationIgnored let git: Git
     /// Where pull request worktrees go: the app's own folder, so it can list and remove exactly the ones it made.
@@ -114,10 +116,11 @@ public final class AppModel {
     }
 
     /// The detail store for a pull request, kept while the app runs. It uses an account on the pull request's own
-    /// host (a GHES or GHE.com one can be open while a github.com account is shown).
+    /// host (a GHES or GHE.com one can be open while a github.com account is shown), or, for one opened from a linked
+    /// repository, that repository's account (CR-13).
     public func pullRequest(_ summary: PullRequestSummary) -> PullRequestStore? {
         guard let host = summary.url.host() ?? accounts.selection?.host,
-              let account = accounts.account(forHost: host), let client = session(for: account)?.client
+              let account = pullRequestAccounts[summary.id] ?? accounts.account(forHost: host), let client = session(for: account)?.client
         else {
             return nil
         }
@@ -138,9 +141,32 @@ public final class AppModel {
         let store = RepositoryStore(repository: repository, git: git, lookUpPullRequests: { [weak self] gitHub, ids in
             guard let client = await self?.client(for: repository, host: gitHub.host) else { return [:] }
             return try await client.pullRequests(forCommits: ids, owner: gitHub.owner, name: gitHub.name)
+        }, lookUpBranchPullRequests: { [weak self] gitHub, names in
+            guard let client = await self?.client(for: repository, host: gitHub.host) else { throw CancellationError() }
+            return try await client.branchPullRequests(names, owner: gitHub.owner, name: gitHub.name)
         }, worktreeRoot: worktreeRoot)
         histories[repository] = store
         return store
+    }
+
+    /// Opens a linked repository's pull request in the app, read with the repository's own account (CR-03), which can
+    /// see it even when the account in the toolbar can't (CR-13).
+    public func openPullRequest(_ number: Int, in repository: Repository) async -> LinkOutcome {
+        guard let gitHub = histories[repository]?.info?.gitHub,
+              let account = account(for: repository, host: gitHub.host), let client = session(for: account)?.client
+        else {
+            return .failed("No gh account is signed in to this repository's host. Sign in with gh, then check again in Setup.")
+        }
+        do {
+            let summary = try await client.pullRequestSummary(repository: gitHub.fullName, number: number)
+            pullRequestAccounts[summary.id] = account
+            navigation.sidebar = .pullRequest(summary)
+            log.notice("pull requests: opened one from a repository")
+            return .opened
+        } catch {
+            log.error("pull requests: opening one from a repository failed: \(String(describing: error), privacy: .private)")
+            return .failed(error.localizedDescription)
+        }
     }
 
     /// A client for `host`: the selected account's when it's on that host, else the first signed-in account there.
@@ -148,12 +174,17 @@ public final class AppModel {
         accounts.account(forHost: host).flatMap { session(for: $0)?.client }
     }
 
+    /// A linked repository's account: its own (CR-03), else one for its host.
+    func account(for repository: Repository, host: String) -> AccountID? {
+        if let account = repositoryAccounts.account(for: repository), account.host == host, session(for: account) != nil {
+            return account
+        }
+        return accounts.account(forHost: host)
+    }
+
     /// A linked repository's client: its own account's (CR-03), else one for its host.
     func client(for repository: Repository, host: String) -> GitHubClient? {
-        if let account = repositoryAccounts.account(for: repository), account.host == host, let client = session(for: account)?.client {
-            return client
-        }
-        return client(forHost: host)
+        account(for: repository, host: host).flatMap { session(for: $0)?.client }
     }
 
     /// The linked repositories for the sidebar: each account's, in the accounts' fixed order, then GitHub repositories

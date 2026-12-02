@@ -82,6 +82,35 @@ import Testing
         }
     }
 
+    /// CR-13: the pull request chip in each of its forms, after the branch, light and dark.
+    @Test func pullRequestChipsRenderInLightAndDark() throws {
+        let url = URL(string: "https://github.com/octo/another-git-ui/pull/42")!
+        let statuses: [BranchPullRequestStatus] = [
+            .pullRequest(BranchPullRequest(number: 42, title: "Graph", url: url, state: .open)),
+            .pullRequest(BranchPullRequest(number: 41, title: "Draft", url: url, state: .draft)),
+            .pullRequest(BranchPullRequest(number: 40, title: "Merged", url: url, state: .merged)),
+            .pullRequest(BranchPullRequest(number: 39, title: "Closed", url: url, state: .closed)),
+            .create(url),
+            .notOnGitHub,
+        ]
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 8) {
+                ForEach(statuses.indices, id: \.self) { index in
+                    HStack(spacing: 6) {
+                        HeadPill(head: .branch("feat/graph"))
+                        BranchPullRequestChip(status: statuses[index], open: nil)
+                    }
+                }
+            }
+            .padding(20)
+            .frame(width: 360, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let file = try Snapshot.writeHosted(view, width: 360, appearance: appearance, name: "branch-pull-request-chips-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
     @Test func rendersInLightAndDark() throws {
         var layout = GraphLayout()
         let rows = zip(Self.commits, layout.add(Self.commits)).map(HistoryRow.init)
