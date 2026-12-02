@@ -214,7 +214,6 @@ public struct RootView: View {
         return RepositoryRow(repository: repository, isPinned: isPinned, account: account,
                              avatarURL: account.flatMap { model.accounts.avatars[$0] }, togglePin: togglePin)
             .tag(SidebarItem.repository(repository))
-            .help(repository.path)
             .contextMenu {
                 Button(isPinned ? "Unpin" : "Pin to Top", action: togglePin)
                 Divider()
@@ -364,6 +363,8 @@ struct RepositoryRow: View {
             Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
                 .lineLimit(1)
                 .truncationMode(.middle)
+                // On the name only, so the pin button keeps its own tooltip (BF-08).
+                .help(repository.path)
             Spacer(minLength: 4)
             if let account {
                 Group {
