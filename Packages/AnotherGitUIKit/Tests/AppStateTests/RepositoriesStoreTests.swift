@@ -56,6 +56,29 @@ import Testing
         #expect(store.addError == "/work/notes isn't a git repository. Choose the folder that contains its .git folder.")
     }
 
+    /// CR-06: pins keep the order they were made in, survive a relaunch, and go with their repository.
+    @Test func keepsPinsInOrderAndDropsThemWithTheirRepository() throws {
+        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let git = Git(runner: Self.runner)
+        let repositories = ["/work/a", "/work/b", "/work/c"].map { Repository(path: $0) }
+        defaults.set(try JSONEncoder().encode(repositories), forKey: SettingsKey.repositories)
+
+        let store = RepositoriesStore(git: git, defaults: defaults)
+        store.setPinned(true, repositories[2])
+        store.setPinned(true, repositories[0])
+        store.setPinned(true, repositories[2])
+        #expect(store.pinned == [repositories[2], repositories[0]])
+
+        let relaunched = RepositoriesStore(git: git, defaults: defaults)
+        #expect(relaunched.pinned == [repositories[2], repositories[0]])
+        relaunched.remove(repositories[2])
+        relaunched.setPinned(false, repositories[0])
+        #expect(relaunched.pinned.isEmpty)
+        #expect(RepositoriesStore(git: git, defaults: defaults).pinned.isEmpty)
+    }
+
     /// CR-05: folded sidebar groups stay folded after a relaunch.
     @Test func remembersFoldedGroups() throws {
         let suite = "RepositoriesStoreTests-\(UUID().uuidString)"

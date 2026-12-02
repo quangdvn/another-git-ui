@@ -5,12 +5,13 @@ import GitHubAPI
 import Observation
 
 /// Which gh account each linked repository belongs to (CR-03), so its GitHub lookups use an account that can see
-/// it. Results stay in memory; only the user's pins are saved.
+/// it. Results stay in memory; only the user's choices are saved.
 @MainActor
 @Observable
 public final class RepositoryAccounts {
     public enum Source: Sendable, Equatable {
-        case pinned
+        /// The user chose it (Account ▸ <login>).
+        case chosen
         /// The SSH key the remote's host uses (its file name) is on this account.
         case sshKey(String)
         /// The remote's URL is `https://<login>@…`.
@@ -67,23 +68,23 @@ public final class RepositoryAccounts {
         return nil
     }
 
-    public func pin(for repository: Repository) -> AccountID? {
-        pins[repository.path].flatMap(AccountID.init(storageKey:))
+    public func choice(for repository: Repository) -> AccountID? {
+        choices[repository.path].flatMap(AccountID.init(storageKey:))
     }
 
     /// Saves the user's choice; nil goes back to detecting it.
-    public func setPin(_ account: AccountID?, for repository: Repository) {
-        var pins = pins
-        pins[repository.path] = account?.storageKey
-        defaults.set(pins, forKey: SettingsKey.repositoryAccounts)
+    public func setChoice(_ account: AccountID?, for repository: Repository) {
+        var choices = choices
+        choices[repository.path] = account?.storageKey
+        defaults.set(choices, forKey: SettingsKey.repositoryAccounts)
     }
 
     public func forget(_ repository: Repository) {
         states[repository] = nil
-        setPin(nil, for: repository)
+        setChoice(nil, for: repository)
     }
 
-    private var pins: [String: String] {
+    private var choices: [String: String] {
         defaults.dictionary(forKey: SettingsKey.repositoryAccounts) as? [String: String] ?? [:]
     }
 
@@ -111,29 +112,29 @@ public final class RepositoryAccounts {
             }
             keyOwners.append((file, owners))
         }
-        let pin = pin(for: repository)
-        let quick = Self.decide(gitHub: gitHub, pin: pin, accounts: onHost, keyOwners: keyOwners, httpsUser: remote.httpsUser, access: nil)
+        let choice = choice(for: repository)
+        let quick = Self.decide(gitHub: gitHub, choice: choice, accounts: onHost, keyOwners: keyOwners, httpsUser: remote.httpsUser, access: nil)
         guard case .unknown = quick else { return quick }
         var access: [AccountID: RepositoryAccess] = [:]
         for account in onHost {
             access[account] = await self.access(of: account, to: gitHub, lookup: lookup)
         }
-        return Self.decide(gitHub: gitHub, pin: pin, accounts: onHost, keyOwners: keyOwners, httpsUser: remote.httpsUser, access: access)
+        return Self.decide(gitHub: gitHub, choice: choice, accounts: onHost, keyOwners: keyOwners, httpsUser: remote.httpsUser, access: access)
     }
 
-    /// First match wins: the user's pin; the only account holding the SSH key of the remote's host; the login in an
+    /// First match wins: the user's choice; the only account holding the SSH key of the remote's host; the login in an
     /// HTTPS URL; then, with `access`, the only account that can see the repository, the only one that can push,
     /// and the owner's own account. Otherwise unknown.
     nonisolated static func decide(
         gitHub: GitHubRepository,
-        pin: AccountID?,
+        choice: AccountID?,
         accounts: [AccountID],
         keyOwners: [(file: String, owners: [AccountID])],
         httpsUser: String?,
         access: [AccountID: RepositoryAccess]?
     ) -> State {
-        if let pin, accounts.contains(pin) {
-            return .account(pin, .pinned)
+        if let choice, accounts.contains(choice) {
+            return .account(choice, .chosen)
         }
         if let match = keyOwners.first(where: { $0.owners.count == 1 }) {
             return .account(match.owners[0], .sshKey(URL(fileURLWithPath: match.file).lastPathComponent))

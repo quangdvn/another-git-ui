@@ -1,5 +1,6 @@
 import AppKit
 import AppState
+import GHAuth
 import GitEngine
 import GitHubAPI
 import os
@@ -150,9 +151,11 @@ public struct RootView: View {
         .onAppear { uiLog.notice("window: appeared") }
     }
 
-    /// Repositories grouped by the account they belong to (CR-03). Each group folds away, the groups keep a fixed order,
-    /// and the shown account's stands out (CR-05). Before detection has run, the repositories are listed without groups.
+    /// Pinned repositories first (CR-06), then the others grouped by the account they belong to (CR-03). Each group folds
+    /// away, the groups keep a fixed order, and the shown account's stands out (CR-05). Before detection has run, the
+    /// repositories are listed without groups.
     @ViewBuilder private var repositoryRows: some View {
+        ForEach(model.repositories.pinned, id: \.self) { repositoryRow($0) }
         ForEach(model.repositoryGroups) { group in
             if group.kind == .pending {
                 ForEach(group.repositories, id: \.self) { repositoryRow($0) }
@@ -176,10 +179,16 @@ public struct RootView: View {
     }
 
     private func repositoryRow(_ repository: Repository) -> some View {
-        Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
+        let isPinned = model.repositories.isPinned(repository)
+        let account = isPinned ? model.repositoryAccounts.account(for: repository) : nil
+        let togglePin = { model.repositories.setPinned(!isPinned, repository) }
+        return RepositoryRow(repository: repository, isPinned: isPinned, account: account,
+                             avatarURL: account.flatMap { model.accounts.avatars[$0] }, togglePin: togglePin)
             .tag(SidebarItem.repository(repository))
             .help(repository.path)
             .contextMenu {
+                Button(isPinned ? "Unpin" : "Pin to Top", action: togglePin)
+                Divider()
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: repository.path)])
                 }
@@ -213,7 +222,7 @@ public struct RootView: View {
                 state: model.repositoryAccounts.states[repository],
                 avatarURL: model.repositoryAccounts.account(for: repository).flatMap { model.accounts.avatars[$0] },
                 accounts: model.accounts.accounts.map(\.id),
-                pin: { account in Task { await model.pinAccount(account, for: repository) } }
+                choose: { account in Task { await model.chooseAccount(account, for: repository) } }
             ))
             .id(repository)
         case .pullRequest(let summary):
@@ -306,5 +315,48 @@ public struct RootView: View {
             model.navigation.sidebar = .inbox(.reviewRequested)
         }
         model.unlink(repository)
+    }
+}
+
+/// A repository in the sidebar. Hovering shows a pin button. A pinned repository sits outside its account's group, so it
+/// shows the account's avatar, and a filled pin that unpins it (CR-06).
+struct RepositoryRow: View {
+    let repository: Repository
+    let isPinned: Bool
+    let account: AccountID?
+    let avatarURL: URL?
+    let togglePin: () -> Void
+    @State private var isHovering = false
+    private let avatars = AvatarImages.shared
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(repository.name, systemImage: repository.isBare ? "shippingbox" : "folder")
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let account {
+                Group {
+                    if let image = avatars.image(for: avatarURL, size: 14) {
+                        Image(nsImage: image)
+                    } else {
+                        Monogram(text: account.login, size: 14)
+                    }
+                }
+                .help("Uses \(account.login)")
+                .accessibilityHidden(true)
+            }
+            if isPinned || isHovering {
+                Button(action: togglePin) {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.textSecondary)
+                .help(isPinned ? "Unpin" : "Pin to the top")
+                .accessibilityLabel(isPinned ? "Unpin" : "Pin to Top")
+            }
+        }
+        .onHover { isHovering = $0 }
+        .accessibilityAction(named: isPinned ? "Unpin" : "Pin to Top", togglePin)
     }
 }

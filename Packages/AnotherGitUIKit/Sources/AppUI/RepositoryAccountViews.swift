@@ -56,19 +56,19 @@ struct RepositoryGroupHeader: View {
     }
 }
 
-/// "Account ▸" in a repository's context menu: pin one of the accounts, or go back to detecting it.
+/// "Account ▸" in a repository's context menu: choose one of the accounts, or go back to detecting it.
 struct RepositoryAccountMenu: View {
     let model: AppModel
     let repository: Repository
 
     var body: some View {
-        let pinned = model.repositoryAccounts.pin(for: repository)
+        let chosen = model.repositoryAccounts.choice(for: repository)
         Menu("Account") {
             ForEach(model.accounts.accounts) { account in
                 Button {
-                    Task { await model.pinAccount(account.id, for: repository) }
+                    Task { await model.chooseAccount(account.id, for: repository) }
                 } label: {
-                    if pinned == account.id {
+                    if chosen == account.id {
                         Label(account.id.description, systemImage: "checkmark")
                     } else {
                         Text(account.id.description)
@@ -77,9 +77,9 @@ struct RepositoryAccountMenu: View {
             }
             Divider()
             Button("Detect Automatically") {
-                Task { await model.pinAccount(nil, for: repository) }
+                Task { await model.chooseAccount(nil, for: repository) }
             }
-            .disabled(pinned == nil)
+            .disabled(chosen == nil)
         }
     }
 }
@@ -90,7 +90,7 @@ struct RepositoryAccountChip: View {
     let state: RepositoryAccounts.State?
     let avatarURL: URL?
     let accounts: [AccountID]
-    let pin: (AccountID?) -> Void
+    let choose: (AccountID?) -> Void
     private let avatars = AvatarImages.shared
 
     var body: some View {
@@ -110,10 +110,10 @@ struct RepositoryAccountChip: View {
     private func chip(_ title: String, color: Color, avatar: NSImage?) -> some View {
         Menu {
             ForEach(accounts, id: \.self) { account in
-                Button(account.description) { pin(account) }
+                Button(account.description) { choose(account) }
             }
             Divider()
-            Button("Detect Automatically") { pin(nil) }
+            Button("Detect Automatically") { choose(nil) }
         } label: {
             HStack(spacing: 4) {
                 if let avatar {
@@ -137,7 +137,7 @@ struct RepositoryAccountChip: View {
 
     static func explanation(_ source: RepositoryAccounts.Source, account: AccountID) -> String {
         switch source {
-        case .pinned: "You chose \(account.login) for this repository"
+        case .chosen: "You chose \(account.login) for this repository"
         case .sshKey(let file): "Matched the SSH key \(file), which is on \(account.login)"
         case .httpsUser: "The remote's URL names \(account.login)"
         case .onlyAccess: "\(account.login) is the only signed-in account that can see this repository"

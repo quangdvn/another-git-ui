@@ -154,13 +154,13 @@ public final class AppModel {
 
     /// The linked repositories for the sidebar: each account's, in the accounts' fixed order, then GitHub repositories
     /// no account could be matched to, then local-only ones. Picking another account never reorders them (CR-05).
-    /// Until detection has run, one group.
+    /// Until detection has run, one group. Pinned repositories are listed apart (CR-06).
     public var repositoryGroups: [RepositoryGroup] {
         var byAccount: [AccountID: [Repository]] = [:]
         var other: [Repository] = []
         var local: [Repository] = []
         var pending: [Repository] = []
-        for repository in repositories.repositories {
+        for repository in repositories.repositories where !repositories.isPinned(repository) {
             switch repositoryAccounts.states[repository] {
             case .account(let account, _) where accounts.accounts.contains(where: { $0.id == account }): byAccount[account, default: []].append(repository)
             case .account, .unknown: other.append(repository)
@@ -195,8 +195,8 @@ public final class AppModel {
     }
 
     /// Uses `account` for `repository` from now on; nil goes back to detecting it.
-    public func pinAccount(_ account: AccountID?, for repository: Repository) async {
-        repositoryAccounts.setPin(account, for: repository)
+    public func chooseAccount(_ account: AccountID?, for repository: Repository) async {
+        repositoryAccounts.setChoice(account, for: repository)
         await refreshRepositoryAccounts([repository])
     }
 

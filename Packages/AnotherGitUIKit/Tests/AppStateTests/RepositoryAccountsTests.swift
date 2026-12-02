@@ -17,15 +17,15 @@ import Testing
     nonisolated static let accounts = [personal, work, managed]
     nonisolated static let repo = GitHubRepository(host: "github.com", owner: "acme", name: "tool")
 
-    static func decide(pin: AccountID? = nil, keyOwners: [(file: String, owners: [AccountID])] = [], httpsUser: String? = nil,
+    static func decide(choice: AccountID? = nil, keyOwners: [(file: String, owners: [AccountID])] = [], httpsUser: String? = nil,
                        access: [AccountID: RepositoryAccess]? = nil, repository: GitHubRepository = repo) -> RepositoryAccounts.State {
-        RepositoryAccounts.decide(gitHub: repository, pin: pin, accounts: accounts, keyOwners: keyOwners, httpsUser: httpsUser, access: access)
+        RepositoryAccounts.decide(gitHub: repository, choice: choice, accounts: accounts, keyOwners: keyOwners, httpsUser: httpsUser, access: access)
     }
 
     @Test func firstMatchingRuleWins() {
         // A pin beats a matching key; a pin to an account on another host is ignored.
-        #expect(Self.decide(pin: Self.work, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.work, .pinned))
-        #expect(Self.decide(pin: Self.ghes, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.personal, .sshKey("id_personal")))
+        #expect(Self.decide(choice: Self.work, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.work, .chosen))
+        #expect(Self.decide(choice: Self.ghes, keyOwners: [("/k/id_personal", [Self.personal])]) == .account(Self.personal, .sshKey("id_personal")))
         // The first identity file whose key is on exactly one account; a key on no account is skipped.
         #expect(Self.decide(keyOwners: [("/k/id_rsa", []), ("~/.ssh/id_work", [Self.work])]) == .account(Self.work, .sshKey("id_work")))
         #expect(Self.decide(httpsUser: "OCTO_acme") == .account(Self.managed, .httpsUser))
@@ -160,5 +160,10 @@ import Testing
         #expect(reloaded.repositoryGroups.map(\.kind) == order)
         reloaded.accounts.select(Self.work)
         #expect(reloaded.repositoryGroups.map(\.kind) == order)
+
+        // CR-06: a pinned repository leaves its group, and a group left empty goes away.
+        reloaded.repositories.setPinned(true, try #require(byName["mine"]))
+        #expect(reloaded.repositoryGroups.map(\.kind) == [.account(Self.work), .other, .localOnly])
+        #expect(reloaded.repositories.pinned == [try #require(byName["mine"])])
     }
 }

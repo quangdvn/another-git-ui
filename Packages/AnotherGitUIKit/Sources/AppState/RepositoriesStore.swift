@@ -11,6 +11,8 @@ public final class RepositoriesStore {
     public var addError: String?
     /// The sidebar groups the user folded (CR-05).
     public private(set) var collapsedGroups: Set<String>
+    /// The pinned repositories' paths, in the order they were pinned (CR-06).
+    public private(set) var pinnedPaths: [String]
 
     @ObservationIgnored private let git: Git
     @ObservationIgnored private let defaults: UserDefaults
@@ -20,6 +22,26 @@ public final class RepositoriesStore {
         self.defaults = defaults
         repositories = (defaults.data(forKey: SettingsKey.repositories)).flatMap { try? JSONDecoder().decode([Repository].self, from: $0) } ?? []
         collapsedGroups = Set(defaults.stringArray(forKey: SettingsKey.collapsedRepositoryGroups) ?? [])
+        pinnedPaths = defaults.stringArray(forKey: SettingsKey.pinnedRepositories) ?? []
+    }
+
+    /// The pinned repositories, first in the sidebar (CR-06).
+    public var pinned: [Repository] {
+        pinnedPaths.compactMap { path in repositories.first { $0.path == path } }
+    }
+
+    public func isPinned(_ repository: Repository) -> Bool {
+        pinnedPaths.contains(repository.path)
+    }
+
+    public func setPinned(_ pinned: Bool, _ repository: Repository) {
+        guard pinned != isPinned(repository) else { return }
+        if pinned {
+            pinnedPaths.append(repository.path)
+        } else {
+            pinnedPaths.removeAll { $0 == repository.path }
+        }
+        defaults.set(pinnedPaths, forKey: SettingsKey.pinnedRepositories)
     }
 
     public func isCollapsed(_ group: RepositoryGroup.Kind) -> Bool {
@@ -55,6 +77,7 @@ public final class RepositoriesStore {
 
     /// Unlinks the repository; its files stay as they are.
     public func remove(_ repository: Repository) {
+        setPinned(false, repository)
         repositories.removeAll { $0 == repository }
         save()
     }
