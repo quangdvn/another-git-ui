@@ -18,12 +18,12 @@ public struct CheckOutPlan: Sendable, Equatable, Identifiable {
 
     public var id: String { directory.path }
 
-    /// The commands, as the confirmation names them.
+    /// The commands, as the confirmation names them, ready to paste into a shell.
     public var commands: [String] {
-        let location = repository.isBare ? "--git-dir=\(repository.path)" : "-C \(repository.path)"
+        let location = repository.isBare ? ["--git-dir=\(repository.path)"] : ["-C", repository.path]
         return [
-            "git \(location) fetch --no-tags \(remote) pull/\(number)/head",
-            "git \(location) worktree add --detach \(directory.path) FETCH_HEAD",
+            Git.commandLine(location + ["fetch", "--no-tags", remote, "pull/\(number)/head"]),
+            Git.commandLine(location + ["worktree", "add", "--detach", directory.path, "FETCH_HEAD"]),
         ]
     }
 }
@@ -80,7 +80,7 @@ extension AppModel {
 extension RepositoryStore {
     /// The command "Optimize…" runs, named in its confirmation.
     public var optimizeCommand: String {
-        "git commit-graph write --reachable" + (isTreeless ? "" : " --changed-paths")
+        Git.commandLine(["commit-graph", "write", "--reachable"] + (isTreeless ? [] : ["--changed-paths"]))
     }
 
     /// Re-reads the worktrees the app made for pull requests of this repository.
