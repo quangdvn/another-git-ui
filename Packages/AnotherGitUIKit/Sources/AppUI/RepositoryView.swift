@@ -160,14 +160,25 @@ struct GraphCell: View {
     var body: some View {
         Canvas { context, size in
             let middle = size.height / 2
+            let radius: CGFloat = 4
+            let ringRadius = radius + 3
             func x(_ column: Int) -> CGFloat {
                 Self.laneWidth * (CGFloat(column) + 0.5)
+            }
+            var lanes = context
+            if isHead {
+                // The lanes stop 2 pt short of the HEAD ring, so it doesn't look threaded on them (CR-08). A clip, not
+                // a painted halo, so the gap looks the same on a selected row's tint.
+                let gap = ringRadius + 0.7 + 2
+                var outside = Path(CGRect(origin: .zero, size: size))
+                outside.addEllipse(in: CGRect(x: x(row.lane) - gap, y: middle - gap, width: gap * 2, height: gap * 2))
+                lanes.clip(to: outside, style: FillStyle(eoFill: true))
             }
             func stroke(_ column: Int, _ build: (inout Path) -> Void) {
                 var path = Path()
                 build(&path)
                 let dash: [CGFloat] = column >= GraphLayout.defaultMaxLanes ? [2, 3] : []
-                context.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
+                lanes.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
             }
             for column in row.passing {
                 stroke(column) { path in
@@ -187,7 +198,6 @@ struct GraphCell: View {
                     path.addCurve(to: CGPoint(x: x(column), y: size.height), control1: CGPoint(x: x(row.lane), y: middle * 1.6), control2: CGPoint(x: x(column), y: middle * 1.4))
                 }
             }
-            let radius: CGFloat = 4
             let dot = Path(ellipseIn: CGRect(x: x(row.lane) - radius, y: middle - radius, width: radius * 2, height: radius * 2))
             if isMerge {
                 context.fill(dot, with: .color(Theme.canvas))
@@ -196,7 +206,7 @@ struct GraphCell: View {
                 context.fill(dot, with: .color(Self.color(row.lane)))
             }
             if isHead {
-                let ring = Path(ellipseIn: CGRect(x: x(row.lane) - radius - 3, y: middle - radius - 3, width: (radius + 3) * 2, height: (radius + 3) * 2))
+                let ring = Path(ellipseIn: CGRect(x: x(row.lane) - ringRadius, y: middle - ringRadius, width: ringRadius * 2, height: ringRadius * 2))
                 context.stroke(ring, with: .color(Theme.accentStrong), lineWidth: 1.4)
             }
         }

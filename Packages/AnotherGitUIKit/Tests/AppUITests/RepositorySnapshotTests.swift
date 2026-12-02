@@ -96,6 +96,27 @@ import Testing
         }
     }
 
+    /// CR-08: on the HEAD row the lanes stop short of the ring; other rows are unchanged.
+    @Test func lanesLeaveAGapAroundTheHeadRing() throws {
+        func alpha(isHead: Bool, below offset: CGFloat) throws -> CGFloat {
+            let cell = GraphCell(row: GraphRow(lane: 0, incoming: [0], outgoing: [0]), columns: 1, isHead: isHead)
+                .frame(height: GraphCell.rowHeight)
+            let renderer = ImageRenderer(content: cell)
+            renderer.scale = 1
+            let image = try #require(renderer.cgImage)
+            // The one pixel on the lane, `offset` below the node's centre, drawn into a 1×1 bitmap.
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let x = (GraphCell.laneWidth / 2).rounded(.down), y = (GraphCell.rowHeight / 2 + offset).rounded(.down)
+            context.draw(image, in: CGRect(x: -x, y: -(CGFloat(image.height) - 1 - y), width: CGFloat(image.width), height: CGFloat(image.height)))
+            return CGFloat(pixel[3]) / 255
+        }
+        #expect(try alpha(isHead: true, below: 8) == 0)
+        #expect(try alpha(isHead: false, below: 8) > 0.5)
+        #expect(try alpha(isHead: true, below: 16) > 0.5)
+    }
+
     @Test func flowLayoutMovesWholeItemsToTheNextRow() {
         let flow = FlowLayout(spacing: 10, lineSpacing: 6) {
             ForEach(0..<3, id: \.self) { _ in Color.clear.frame(width: 100, height: 20) }
