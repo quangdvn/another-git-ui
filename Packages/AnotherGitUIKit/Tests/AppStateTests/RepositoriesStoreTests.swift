@@ -7,6 +7,14 @@ import Testing
 
 @MainActor
 @Suite struct RepositoriesStoreTests {
+    /// One suite per test, emptied first, so test runs don't pile up files in ~/Library/Preferences.
+    static func defaults(_ test: String) throws -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.RepositoriesStore.\(test.prefix { $0 != "(" })"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
     /// Answers like git for a worktree at `/work/hello` (opened from a subfolder), and like a plain folder elsewhere.
     static let runner = FakeCommandRunner { command in
         let arguments = command.arguments
@@ -26,9 +34,7 @@ import Testing
     }
 
     @Test func linksEachRepositoryOnceAndRemembersThem() async throws {
-        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults(#function)
         let git = Git(runner: Self.runner)
 
         let store = RepositoriesStore(git: git, defaults: defaults)
@@ -44,9 +50,7 @@ import Testing
     }
 
     @Test func aFolderThatIsNotARepositoryIsExplained() async throws {
-        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults(#function)
         let store = RepositoriesStore(git: Git(runner: Self.runner), defaults: defaults)
 
         let added = await store.add(URL(fileURLWithPath: "/work/notes"))
@@ -58,9 +62,7 @@ import Testing
 
     /// CR-06: pins keep the order they were made in, survive a relaunch, and go with their repository.
     @Test func keepsPinsInOrderAndDropsThemWithTheirRepository() throws {
-        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults(#function)
         let git = Git(runner: Self.runner)
         let repositories = ["/work/a", "/work/b", "/work/c"].map { Repository(path: $0) }
         defaults.set(try JSONEncoder().encode(repositories), forKey: SettingsKey.repositories)
@@ -81,9 +83,7 @@ import Testing
 
     /// CR-05: folded sidebar groups stay folded after a relaunch.
     @Test func remembersFoldedGroups() throws {
-        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults(#function)
         let git = Git(runner: Self.runner)
         let octo = RepositoryGroup.Kind.account(AccountID(host: "github.com", login: "octo"))
 

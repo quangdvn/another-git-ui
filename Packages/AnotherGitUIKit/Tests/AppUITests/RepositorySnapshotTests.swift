@@ -1,6 +1,7 @@
 import AppKit
 import AppState
 import Diff
+import GHAuth
 import GitEngine
 import GitHubAPI
 import Highlight
@@ -44,6 +45,39 @@ import Testing
                 .background(Theme.canvas)
                 .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
             let url = try Snapshot.writeHosted(view, width: 520, appearance: appearance, name: "repository-header-branch-menu-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    /// CR-05, CR-06 and BF-09: the sidebar's repositories with a pinned one, the toolbar's account group open, and the
+    /// Other GitHub and Local only groups folded, light and dark. A sidebar `List` draws only through a window.
+    @Test func sidebarGroupsRenderInLightAndDark() throws {
+        let octo = AccountID(host: "github.com", login: "octo-one")
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = List {
+                Section("Repositories") {
+                    RepositoryRow(repository: Repository(path: "/Users/octo/src/reverb"), isPinned: true, account: octo, avatarURL: nil, togglePin: {})
+                    DisclosureGroup(isExpanded: .constant(true)) {
+                        RepositoryRow(repository: Repository(path: "/Users/octo/src/gateway"), isPinned: false, account: nil, avatarURL: nil, togglePin: {})
+                    } label: {
+                        RepositoryGroupHeader(kind: .account(octo), avatarURL: nil, isShown: true, count: 1)
+                    }
+                    DisclosureGroup(isExpanded: .constant(false)) {
+                        EmptyView()
+                    } label: {
+                        RepositoryGroupHeader(kind: .other, avatarURL: nil, count: 2)
+                    }
+                    DisclosureGroup(isExpanded: .constant(false)) {
+                        EmptyView()
+                    } label: {
+                        RepositoryGroupHeader(kind: .localOnly, avatarURL: nil, count: 1)
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(height: 230)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 260, appearance: appearance, name: "sidebar-groups-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
