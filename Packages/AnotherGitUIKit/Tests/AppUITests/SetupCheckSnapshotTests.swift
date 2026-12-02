@@ -79,6 +79,28 @@ import Testing
         #expect(Appearance.dark.nsAppearance?.name == .darkAqua)
     }
 
+    /// CR-12 and BF-08: the sidebar's appearance switch shows the choice, picks one, and gives each icon its tooltip.
+    @Test func appearanceSwitchSegments() {
+        var chosen = Appearance.dark
+        let switcher = AppearanceSwitch(selection: Binding(get: { chosen }, set: { chosen = $0 }))
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 200, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: switcher)
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        guard let control = all(window.contentView!).compactMap({ $0 as? NSSegmentedControl }).first else {
+            Issue.record("no segmented control")
+            return
+        }
+        #expect((0..<control.segmentCount).map { control.toolTip(forSegment: $0) } == Appearance.allCases.map(\.help))
+        #expect(control.selectedSegment == 2)
+        control.selectedSegment = 1
+        _ = control.sendAction(control.action, to: control.target)
+        #expect(chosen == .light)
+    }
+
     /// CR-12: an animated switch crossfades each open window; a switch that changes nothing adds no fade.
     @Test func switchingCrossfadesOpenWindows() throws {
         let app = NSApplication.shared

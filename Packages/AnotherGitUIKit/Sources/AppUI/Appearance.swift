@@ -18,6 +18,15 @@ public enum Appearance: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The tooltip of its segment in the sidebar, which shows only an icon (BF-08).
+    var help: String {
+        switch self {
+        case .system: "Match macOS, light or dark"
+        case .light: "Always light"
+        case .dark: "Always dark"
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .system: "circle.lefthalf.filled"
@@ -91,21 +100,50 @@ struct SidebarFooter: View {
             .buttonStyle(.borderless)
             .foregroundStyle(Theme.textSecondary)
             .help("Settings (⌘,)")
-            Picker("Appearance", selection: $appearance) {
-                ForEach(Appearance.allCases) { option in
-                    Label(option.title, systemImage: option.systemImage)
-                        .labelStyle(.iconOnly)
-                        .tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Appearance: \(appearance.title)")
+            AppearanceSwitch(selection: $appearance)
+                .fixedSize()
             Spacer()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .onChange(of: appearance) { appearance.apply(animated: true) }
+    }
+}
+
+/// System, Light and Dark as icons, each with its own tooltip and VoiceOver name. A SwiftUI segmented `Picker` gives its
+/// segments no tooltips (BF-08), so this is AppKit's segmented control.
+struct AppearanceSwitch: NSViewRepresentable {
+    @Binding var selection: Appearance
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let images = Appearance.allCases.map { NSImage(systemSymbolName: $0.systemImage, accessibilityDescription: $0.title) ?? NSImage() }
+        let control = NSSegmentedControl(images: images, trackingMode: .selectOne, target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        for (index, option) in Appearance.allCases.enumerated() {
+            control.setToolTip(option.help, forSegment: index)
+        }
+        control.setAccessibilityLabel("Appearance")
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.selectedSegment = Appearance.allCases.firstIndex(of: selection) ?? 0
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<Appearance>
+
+        init(selection: Binding<Appearance>) {
+            self.selection = selection
+        }
+
+        @objc func changed(_ control: NSSegmentedControl) {
+            selection.wrappedValue = Appearance.allCases[control.selectedSegment]
+        }
     }
 }
