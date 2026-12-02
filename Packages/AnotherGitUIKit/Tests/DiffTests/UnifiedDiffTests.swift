@@ -51,4 +51,42 @@ import Testing
         #expect(rows.map { $0.left?.text } == ["a", "b", "c", "d", "e"])
         #expect(rows.map { $0.right?.text } == ["a", "B", "C", nil, "e"])
     }
+
+    /// The text a line's word marks cover.
+    static func marked(_ text: String, _ ranges: [Range<Int>]?) -> [String] {
+        let units = Array(text.utf16)
+        return (ranges ?? []).map { String(decoding: units[$0], as: UTF16.self) }
+    }
+
+    @Test func marksTheWordsThatChangedBetweenPairedLines() throws {
+        let hunk = try #require(UnifiedDiff.parse("""
+        @@ -1,6 +1,5 @@
+        -let total = price * count
+        -foo(a, b)
+        -dropped(line)
+        +let sum = price * count
+        +foo(a, b, c)
+         context
+        -return x
+        +print("hello world")
+        """).first)
+        let changes = UnifiedDiff.wordChanges(in: hunk)
+        let lines = hunk.lines
+        // A renamed identifier.
+        #expect(Self.marked(lines[0].text, changes[lines[0].id]) == ["total"])
+        #expect(Self.marked(lines[3].text, changes[lines[3].id]) == ["sum"])
+        // An added argument: only the new side has a mark, and it includes the space inside the phrase.
+        #expect(changes[lines[1].id] == nil)
+        #expect(Self.marked(lines[4].text, changes[lines[4].id]) == [", c"])
+        // Three deletions met two additions: the third deletion has no partner.
+        #expect(changes[lines[2].id] == nil)
+        // A rewritten line shares too little to mark.
+        #expect(changes[lines[6].id] == nil && changes[lines[7].id] == nil)
+    }
+
+    @Test func skipsLinesTooLongToCompare() {
+        let long = String(repeating: "a", count: 600) + " " + String(repeating: "b", count: 600)
+        #expect(UnifiedDiff.wordChanges(long, long + "c") == nil)
+        #expect(UnifiedDiff.wordChanges("same", "same") == nil)
+    }
 }

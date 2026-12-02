@@ -1,3 +1,4 @@
+import AppKit
 import Diff
 import Foundation
 @testable import GitHubAPI
@@ -15,14 +16,19 @@ import Testing
 
     /// The order of lines and threads, e.g. `L1 L2 Tleft L2' …`.
     static func order(_ items: [DiffItem]) -> [String] {
-        items.compactMap { item in
+        items.flatMap { item -> [String] in
             switch item {
-            case .line(_, let line): line.text
-            case .split(_, let row): "\(row.left?.text ?? "_")|\(row.right?.text ?? "_")"
-            case .thread(_, let thread): thread.id
-            default: nil
+            case .segment(_, let segment) where segment.layout == .unified: segment.lines.map(\.text)
+            case .segment(_, let segment): segment.pairs.map { "\($0.left?.text ?? "_")|\($0.right?.text ?? "_")" }
+            case .thread(_, let thread): [thread.id]
+            case .composer: ["composer"]
+            default: []
             }
         }
+    }
+
+    static func segments(_ items: [DiffItem]) -> Int {
+        items.filter { if case .segment = $0 { true } else { false } }.count
     }
 
     @Test func threadsFollowTheirLineOnTheirSide() {
@@ -34,6 +40,9 @@ import Testing
         ]
         let unified = DiffItem.make([Self.file], layout: .unified, toggled: [], threads: threads)
         #expect(Self.order(unified) == ["one", "two", "onOldTwo", "TWO", "onNewTWO", "three", "outdated"])
+        // A thread ends the selectable run of lines it follows.
+        #expect(Self.segments(unified) == 3)
+        #expect(Self.segments(DiffItem.make([Self.file], layout: .unified, toggled: [])) == 1)
 
         let split = DiffItem.make([Self.file], layout: .split, toggled: [], threads: threads)
         #expect(Self.order(split) == ["one|one", "two|TWO", "onOldTwo", "onNewTWO", "three|three", "outdated"])
@@ -45,15 +54,7 @@ import Testing
         #expect(target.side == "RIGHT")
         #expect(target.number == 2)
         let items = DiffItem.make([Self.file], layout: .unified, toggled: [], threads: [Self.thread("onNewTWO", line: 2, side: "RIGHT")], composer: target)
-        let order = items.compactMap { item -> String? in
-            switch item {
-            case .line(_, let line): line.text
-            case .thread(_, let thread): thread.id
-            case .composer: "composer"
-            default: nil
-            }
-        }
-        #expect(order == ["one", "two", "TWO", "onNewTWO", "composer", "three"])
+        #expect(Self.order(items) == ["one", "two", "TWO", "onNewTWO", "composer", "three"])
     }
 }
 
@@ -62,5 +63,47 @@ import Testing
         #expect(SpokenDiffLine.label(DiffLine(id: 1, kind: .addition, oldLine: nil, newLine: 13, text: "let x = 1")) == "Added line 13: let x = 1")
         #expect(SpokenDiffLine.label(DiffLine(id: 2, kind: .deletion, oldLine: 12, newLine: nil, text: "let y = 2")) == "Removed line 12: let y = 2")
         #expect(SpokenDiffLine.label(DiffLine(id: 3, kind: .context, oldLine: 4, newLine: 5, text: "  ")) == "Line 5: blank")
+    }
+}
+
+/// BF-02: one text per run of lines, so a selection spans lines and a copy holds just the code.
+@MainActor
+@Suite struct DiffTextViewTests {
+    static let hunk = UnifiedDiff.parse("@@ -1,4 +1,4 @@\n one\n-two\n+TWO\n three\n four\n")[0]
+
+    @Test func aSelectionAcrossRowsCopiesOnlyTheirCode() throws {
+        let view = DiffSegmentView()
+        view.show(path: "a.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        #expect(view.height(forWidth: 600) > 0)
+        let text = try #require(view.textViews.first)
+        let three = (text.string as NSString).range(of: "three")
+        text.setSelectedRange(NSRange(location: 0, length: three.location))
+        let board = NSPasteboard(name: NSPasteboard.Name("agui-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        #expect(text.writeSelection(to: board, types: text.writablePasteboardTypes))
+        #expect(board.string(forType: .string) == "one\ntwo\nTWO\n")
+    }
+
+    @Test func splitHalvesKeepTheirRowsSideBySide() throws {
+        let long = String(repeating: "wrapping words ", count: 30)
+        let hunk = UnifiedDiff.parse("@@ -1,2 +1,2 @@\n-\(long)\n+short\n same\n")[0]
+        let view = DiffSegmentView()
+        view.show(path: "a.swift", segment: DiffSegment(layout: .split, pairs: UnifiedDiff.splitRows(hunk)), tokens: [:])
+        _ = view.height(forWidth: 500)
+        let left = try #require(view.textViews.first)
+        let right = try #require(view.textViews.last)
+        #expect(left.rowHeights.count == 2)
+        // The long line wraps on the left, and the right row grows to match, so "same" lines up.
+        #expect(left.rowHeights[0] > left.rowHeights[1] * 2)
+        #expect(left.rowHeights == right.rowHeights)
+        #expect(left.rect(ofRow: 1).minY == right.rect(ofRow: 1).minY)
+    }
+
+    @Test func voiceOverReadsEachLine() throws {
+        let view = DiffSegmentView()
+        view.show(path: "a.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        let labels = (view.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
+        #expect(labels.contains("Added line 2: TWO"))
+        #expect(labels.contains("Removed line 2: two"))
     }
 }

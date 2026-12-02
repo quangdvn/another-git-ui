@@ -89,10 +89,9 @@ import Testing
                     EmptyView()
                 }
             }
-            .frame(width: 760, alignment: .leading)
             .background(Theme.canvas)
             .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-            let url = try Snapshot.write(view, appearance: appearance, name: "commit-detail-\(suffix)")
+            let url = try Snapshot.writeHosted(view, width: 760, appearance: appearance, name: "commit-detail-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }

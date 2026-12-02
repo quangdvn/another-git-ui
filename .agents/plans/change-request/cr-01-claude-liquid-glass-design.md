@@ -26,6 +26,10 @@ Requested by the owner on 2026-12-01. Status: accepted; applies from M0 to every
 | `info` | `#6A9BCC` | `#7FA9D6` | links, neutral states |
 | `warning` | `#C99A2E` | `#D9B055` | pending, expiring |
 | `danger` | `#BF4D43` | `#D9695F` | failed, sign-in needed |
+| `diffAddedLine` / `diffRemovedLine` | `success` 16% / `danger` 12% | 14% / 14% | changed rows (CR-02) |
+| `diffAddedGutter` / `diffRemovedGutter` | 26% / 20% | 24% / 22% | their line-number gutters |
+| `diffAddedWord` / `diffRemovedWord` | 34% / 26% | 30% / 30% | changed words |
+| `diffSelection` | `info` 26% | `info` 30% | selected diff text |
 
 The base colors are Anthropic's published brand palette (Dark `#141413`, Light `#faf9f5`, Mid Gray `#b0aea5`, Light Gray `#e8e6dc`, Orange `#d97757`, Blue `#6a9bcc`, Green `#788c5d`), from the `brand-guidelines` skill in github.com/anthropics/skills. The dark-mode and state shades are our own, chosen from the same family.
 

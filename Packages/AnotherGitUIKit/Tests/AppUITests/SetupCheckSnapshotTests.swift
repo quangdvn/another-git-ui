@@ -69,4 +69,27 @@ enum Snapshot {
         try png.write(to: url)
         return url
     }
+
+    /// Renders through a window, for views AppKit draws (ImageRenderer leaves an `NSViewRepresentable` blank).
+    static func writeHosted(_ view: some View, width: CGFloat, appearance: NSAppearance.Name, name: String) throws -> URL {
+        let host = NSHostingView(rootView: view.frame(width: width))
+        host.appearance = NSAppearance(named: appearance)
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: width, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        host.frame.size = host.fittingSize
+        window.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "\(name).png")
+        try png.write(to: url)
+        return url
+    }
 }

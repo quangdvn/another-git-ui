@@ -33,6 +33,7 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
 - `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
 - On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures. `appintentsmetadataprocessor … Metadata extraction skipped` is Xcode's note for apps that don't link App Intents, not our code.
+- Incremental builds don't repeat a file's warnings, and compiler lines start with the path (`…/DiffTextView.swift:178:27: warning: …`). To prove zero warnings, run `find Packages/AnotherGitUIKit/Sources Packages/AnotherGitUIKit/Tests -name '*.swift' -exec touch {} +`, then `swift build --package-path Packages/AnotherGitUIKit --build-tests 2>&1 | grep -E 'warning:|error:'`. A filter like `warning: .*Sources/` matches nothing and once hid 5 Swift 6 isolation warnings (2026-12-02).
 - SwiftPM:
   - Resolution problems: `xcodebuild -resolvePackageDependencies -project AnotherGitUI.xcodeproj`.
   - Packages with macros or plugins in CLI builds: add `-skipMacroValidation -skipPackagePluginValidation`.
@@ -52,6 +53,7 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Render the view with `ImageRenderer` (scale 2), inside `NSAppearance(named: .darkAqua / .aqua)?.performAsCurrentDrawingAppearance { … }` and with `.environment(\.colorScheme, …)`. `Theme` colors are dynamic `NSColor`s, so they need both.
   - Write `cgImage` as a PNG to `$TMPDIR/AnotherGitUI-snapshots/` and open it with the image viewer tool to check the layout.
   - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run.
+  - Diffs are AppKit text views (BF-02), so diff snapshots use `Snapshot.writeHosted(view, width:appearance:name:)`: an `NSHostingView` in an offscreen window, captured with `cacheDisplay`. It draws the `NSViewRepresentable` content that ImageRenderer leaves blank.
 - **Real run without screenshots:** `CGWindowListCopyWindowInfo` (owner PID, bounds, on-screen) needs no Screen Recording permission. On macOS 26, `MenuBarExtra` registers with the system menu bar over XPC (the app log shows `com.apple.menubar:menu-xpc-client … Session activated`), so the app owns no layer-25 window.
 - **Profiling from the command line:**
   - Launch the app with `open`, then `xcrun xctrace record --template 'Time Profiler' --attach <pid> --time-limit 24s --output x.trace`, and drive it with `open -a <app> <folder>` and `open another-git-ui://…`.
