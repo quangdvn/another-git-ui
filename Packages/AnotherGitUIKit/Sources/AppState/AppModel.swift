@@ -13,6 +13,8 @@ public final class AppModel {
     public let setup: SetupCheckStore
     public let accounts: AccountsStore
     public let repositories: RepositoriesStore
+    /// Which account each linked repository belongs to (CR-03).
+    public let repositoryAccounts: RepositoryAccounts
     public let navigation = Navigation()
     public let palette: CommandPaletteStore
     /// Opens the main window, or brings it forward. Set by a view that's always there (the menu-bar label),
@@ -63,6 +65,7 @@ public final class AppModel {
         let git = Git(runner: runner)
         self.git = git
         self.repositories = RepositoriesStore(git: git, defaults: defaults)
+        self.repositoryAccounts = RepositoryAccounts(defaults: defaults)
         self.palette = CommandPaletteStore(defaults: defaults)
         self.files = files
         self.defaults = defaults
@@ -129,7 +132,7 @@ public final class AppModel {
             return store
         }
         let store = RepositoryStore(repository: repository, git: git, lookUpPullRequests: { [weak self] gitHub, ids in
-            guard let client = await self?.client(forHost: gitHub.host) else { return [:] }
+            guard let client = await self?.client(for: repository, host: gitHub.host) else { return [:] }
             return try await client.pullRequests(forCommits: ids, owner: gitHub.owner, name: gitHub.name)
         }, worktreeRoot: worktreeRoot)
         histories[repository] = store
@@ -141,9 +144,69 @@ public final class AppModel {
         accounts.account(forHost: host).flatMap { session(for: $0)?.client }
     }
 
+    /// A linked repository's client: its own account's (CR-03), else one for its host.
+    func client(for repository: Repository, host: String) -> GitHubClient? {
+        if let account = repositoryAccounts.account(for: repository), account.host == host, let client = session(for: account)?.client {
+            return client
+        }
+        return client(forHost: host)
+    }
+
+    /// The linked repositories for the sidebar: the shown account's first, then each other account's, then GitHub
+    /// repositories no account could be matched to, then local-only ones. Until detection has run, one group.
+    public var repositoryGroups: [RepositoryGroup] {
+        var byAccount: [AccountID: [Repository]] = [:]
+        var other: [Repository] = []
+        var local: [Repository] = []
+        var pending: [Repository] = []
+        for repository in repositories.repositories {
+            switch repositoryAccounts.states[repository] {
+            case .account(let account, _) where accounts.accounts.contains(where: { $0.id == account }): byAccount[account, default: []].append(repository)
+            case .account, .unknown: other.append(repository)
+            case .localOnly: local.append(repository)
+            case nil: pending.append(repository)
+            }
+        }
+        var order = accounts.accounts.map(\.id)
+        if let selection = accounts.selection, let index = order.firstIndex(of: selection) {
+            order.insert(order.remove(at: index), at: 0)
+        }
+        var groups = order.compactMap { account in byAccount[account].map { RepositoryGroup(kind: .account(account), repositories: $0) } }
+        if !other.isEmpty { groups.append(RepositoryGroup(kind: .other, repositories: other)) }
+        if !local.isEmpty { groups.append(RepositoryGroup(kind: .localOnly, repositories: local)) }
+        if !pending.isEmpty { groups.append(RepositoryGroup(kind: .pending, repositories: pending)) }
+        return groups
+    }
+
+    /// Works out which account each linked repository belongs to. Histories already open whose account turned out
+    /// to be another one reload, so their commits look up their pull requests with it.
+    public func refreshRepositoryAccounts(_ only: [Repository]? = nil) async {
+        let ids = accounts.accounts.map(\.id)
+        guard !ids.isEmpty else { return }
+        let before = repositoryAccounts.states
+        let git = git
+        let lookup = RepositoryAccounts.Lookup(
+            inspect: { try? await git.inspect(URL(fileURLWithPath: $0.path)) },
+            keys: { [weak self] account in try? await self?.session(for: account)?.client.userKeys() },
+            access: { [weak self] account, repository in try? await self?.session(for: account)?.client.repositoryAccess(owner: repository.owner, name: repository.name) }
+        )
+        await repositoryAccounts.refresh(only ?? repositories.repositories, accounts: ids, lookup: lookup)
+        for (repository, store) in histories where before[repository] != repositoryAccounts.states[repository] {
+            Task { await store.load() }
+        }
+        log.notice("repositories: accounts \(self.repositoryGroups.map { "\($0.repositories.count)" }.joined(separator: "/"), privacy: .public)")
+    }
+
+    /// Uses `account` for `repository` from now on; nil goes back to detecting it.
+    public func pinAccount(_ account: AccountID?, for repository: Repository) async {
+        repositoryAccounts.setPin(account, for: repository)
+        await refreshRepositoryAccounts([repository])
+    }
+
     /// Removes the repository from the list. Its files stay as they are.
     public func unlink(_ repository: Repository) {
         repositories.remove(repository)
+        repositoryAccounts.forget(repository)
         histories[repository] = nil
     }
 
@@ -229,6 +292,7 @@ public final class AppModel {
         accounts.update(from: report)
         loadAvatars()
         await inbox?.refresh()
+        await refreshRepositoryAccounts()
     }
 
     /// Each account's avatar for the toolbar and its menu: `GET /user`, once per account and launch.

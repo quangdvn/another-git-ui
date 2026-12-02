@@ -158,4 +158,21 @@ actor FakeTokens {
         #expect(transport.requests.first?.url?.path() == "/user")
         #expect(viewer == Viewer(login: "octo", avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1?v=4")))
     }
+
+    /// CR-03: an account's own SSH keys, and what it may do in a repository.
+    @Test func readsKeyBodiesAndRepositoryAccess() async throws {
+        let transport = FakeHTTPTransport { request in
+            switch request.url?.path() {
+            case "/user/keys": HTTPURLResponse.reply(200, #"[{"id":1,"key":"ssh-ed25519 AAAAone"},{"id":2,"key":"ssh-rsa AAAAtwo"}]"#, to: request)
+            case "/repos/acme/tool": HTTPURLResponse.reply(200, #"{"name":"tool","permissions":{"admin":false,"maintain":false,"push":true,"pull":true}}"#, to: request)
+            case "/repos/acme/public": HTTPURLResponse.reply(200, #"{"name":"public","permissions":{"admin":false,"push":false,"pull":true}}"#, to: request)
+            default: HTTPURLResponse.reply(404, #"{"message":"Not Found"}"#, to: request)
+            }
+        }
+        let github = client(transport)
+        #expect(try await github.userKeys() == ["AAAAone", "AAAAtwo"])
+        #expect(try await github.repositoryAccess(owner: "acme", name: "tool") == .push)
+        #expect(try await github.repositoryAccess(owner: "acme", name: "public") == .read)
+        #expect(try await github.repositoryAccess(owner: "acme", name: "secret") == RepositoryAccess.none)
+    }
 }

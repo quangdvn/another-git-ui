@@ -34,10 +34,16 @@ public struct RepositoryInfo: Sendable, Equatable {
 public struct Remote: Sendable, Equatable {
     public var name: String
     public var gitHub: GitHubRepository?
+    /// For an SSH remote: the private key paths ssh would try for its host, in order (`ssh -G`). Only paths.
+    public var identityFiles: [String]
+    /// For `https://<login>@host/…`: the login, when it looks like one (a token in that place is dropped).
+    public var httpsUser: String?
 
-    public init(name: String, gitHub: GitHubRepository?) {
+    public init(name: String, gitHub: GitHubRepository?, identityFiles: [String] = [], httpsUser: String? = nil) {
         self.name = name
         self.gitHub = gitHub
+        self.identityFiles = identityFiles
+        self.httpsUser = httpsUser
     }
 }
 
@@ -58,9 +64,15 @@ public struct GitHubRepository: Sendable, Hashable, Codable {
     /// Parses `[user@]host:owner/name.git`, `ssh://[user@]host[:port]/owner/name.git`, `https://host/owner/name` and `git://`.
     /// `isSSH` says the host may be an alias from `~/.ssh/config`. Local paths give nil.
     static func parse(_ url: String) -> (repository: GitHubRepository, isSSH: Bool)? {
+        parseRemote(url).map { ($0.repository, $0.isSSH) }
+    }
+
+    /// Also returns an HTTPS URL's user when it looks like a GitHub login rather than a token or `user:password`.
+    static func parseRemote(_ url: String) -> (repository: GitHubRepository, isSSH: Bool, httpsUser: String?)? {
         var authority: Substring
         let path: Substring
         let isSSH: Bool
+        var user: String?
         if let scheme = url.range(of: "://") {
             let kind = url[..<scheme.lowerBound].lowercased()
             guard ["https", "http", "ssh", "git", "git+ssh", "ssh+git"].contains(kind) else { return nil }
@@ -71,6 +83,9 @@ public struct GitHubRepository: Sendable, Hashable, Codable {
             isSSH = kind.contains("ssh")
             if let colon = authority.lastIndex(of: ":"), !authority[colon...].contains("@") {
                 authority = authority[..<colon]
+            }
+            if kind.hasPrefix("http"), let at = authority.lastIndex(of: "@") {
+                user = Self.login(authority[..<at])
             }
         } else if let colon = url.firstIndex(of: ":"), !url[..<colon].contains("/") {
             authority = url[..<colon]
@@ -90,7 +105,18 @@ public struct GitHubRepository: Sendable, Hashable, Codable {
         }
         let owner = String(parts[parts.count - 2])
         guard !owner.isEmpty, !name.isEmpty else { return nil }
-        return (GitHubRepository(host: authority.lowercased(), owner: owner, name: name), isSSH)
+        return (GitHubRepository(host: authority.lowercased(), owner: owner, name: name), isSSH, user)
+    }
+
+    /// `octo`, `octo-cat` or an enterprise-managed `octo_acme`; nil for tokens (`ghp_…`, `github_pat_…`, long
+    /// strings) and for `user:password`.
+    static func login(_ text: Substring) -> String? {
+        guard !text.contains(":"), (1...39).contains(text.count), !text.hasPrefix("github_pat_"),
+              !["ghp_", "gho_", "ghu_", "ghs_", "ghr_"].contains(where: text.hasPrefix) else { return nil }
+        let parts = text.split(separator: "_", omittingEmptySubsequences: false)
+        guard parts.count <= 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } }),
+              text.first?.isLetter == true || text.first?.isNumber == true else { return nil }
+        return String(text)
     }
 }
 
@@ -158,7 +184,7 @@ extension Git {
     /// so an alias such as `git@work-github:owner/name.git` maps to its real host.
     func remotes(_ repository: Repository) async throws -> [Remote] {
         let output = try await run(["config", "-z", "--get-regexp", #"^remote\..+\.url$"#], in: repository, allowedExits: [1])
-        var hosts: [String: String] = [:]
+        var hosts: [String: (hostName: String, identityFiles: [String])] = [:]
         var remotes: [Remote] = []
         for record in output.stdout.split(separator: 0) {
             let entry = String(decoding: record, as: UTF8.self)
@@ -166,34 +192,39 @@ extension Git {
             let key = entry[..<newline]
             guard key.hasPrefix("remote."), key.hasSuffix(".url") else { continue }
             let name = String(key.dropFirst("remote.".count).dropLast(".url".count))
-            guard var parsed = GitHubRepository.parse(String(entry[entry.index(after: newline)...])) else {
+            guard var parsed = GitHubRepository.parseRemote(String(entry[entry.index(after: newline)...])) else {
                 remotes.append(Remote(name: name, gitHub: nil))
                 continue
             }
+            var identityFiles: [String] = []
             if parsed.isSSH {
                 let alias = parsed.repository.host
                 if hosts[alias] == nil {
-                    hosts[alias] = await sshHostName(alias) ?? alias
+                    hosts[alias] = await sshConfig(alias) ?? (alias, [])
                 }
-                parsed.repository.host = hosts[alias] ?? alias
+                parsed.repository.host = hosts[alias]?.hostName ?? alias
+                identityFiles = hosts[alias]?.identityFiles ?? []
             }
             // GitHub's SSH endpoint on port 443 (`Hostname ssh.github.com`) is still github.com.
             if parsed.repository.host == "ssh.github.com" {
                 parsed.repository.host = "github.com"
             }
-            remotes.append(Remote(name: name, gitHub: parsed.repository))
+            remotes.append(Remote(name: name, gitHub: parsed.repository, identityFiles: identityFiles, httpsUser: parsed.httpsUser))
         }
         return remotes
     }
 
-    private func sshHostName(_ alias: String) async -> String? {
+    /// The real host name and the identity files ssh would use for `alias`.
+    private func sshConfig(_ alias: String) async -> (hostName: String, identityFiles: [String])? {
         // A host from a repository's config must not reach ssh as an option such as `-E <file>`.
         guard alias.first?.isLetter == true || alias.first?.isNumber == true,
               alias.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" }) else { return nil }
         guard let output = try? await runner.run(Command("/usr/bin/ssh", ["-G", alias], timeout: .seconds(5))), output.isSuccess else {
             return nil
         }
-        let line = output.stdoutText.split(separator: "\n").first { $0.hasPrefix("hostname ") }
-        return line.map { $0.dropFirst("hostname ".count).lowercased() }
+        let lines = output.stdoutText.split(separator: "\n")
+        guard let host = lines.first(where: { $0.hasPrefix("hostname ") }) else { return nil }
+        let files = lines.filter { $0.hasPrefix("identityfile ") }.map { String($0.dropFirst("identityfile ".count)) }
+        return (host.dropFirst("hostname ".count).lowercased(), files)
     }
 }
