@@ -1,6 +1,6 @@
 # CR-11: a first-launch walkthrough, and a way to replay it
 
-Requested by the owner on 2026-12-03, marked important: "We should also consider a walkthrough when user first launch the app, also there should be a place where user can replay the walkthrough", with a screenshot of the app menu. Status: open.
+Requested by the owner on 2026-12-03, marked important: "We should also consider a walkthrough when user first launch the app, also there should be a place where user can replay the walkthrough", with a screenshot of the app menu. Status: done 2026-12-03 (`feat/walkthrough`).
 
 ## Change
 
@@ -24,9 +24,9 @@ Requested by the owner on 2026-12-03, marked important: "We should also consider
 
 ## Steps
 
-1. [ ] AppState: `SettingsKey.walkthroughVersion` and `AppModel.walkthrough` (should it show now; done; replay).
-2. [ ] AppUI: `WalkthroughView` (pages, controls, keys), shown as a sheet from `RootView`.
-3. [ ] App: the menu items: App menu after About, and Help.
+1. [x] AppState: `SettingsKey.walkthroughVersion` and `AppModel.walkthrough` (should it show now; done; replay).
+2. [x] AppUI: `WalkthroughView` (pages, controls, keys), shown as a sheet from `RootView`.
+3. [x] App: the menu items: App menu after About, and Help.
 
 → verify:
 - Tests:
@@ -39,6 +39,17 @@ Requested by the owner on 2026-12-03, marked important: "We should also consider
   - Delete the saved version, relaunch, and the walkthrough opens.
   - Skip, relaunch, and it doesn't.
   - App menu ▸ Show Walkthrough… opens it again.
+
+- Done 2026-12-03:
+  - `AppModel.isWalkthroughShown`, `walkthroughVersion` (1), `showWalkthroughIfNew()` (called by `check()`, so it waits for Setup), `showWalkthrough()`, and `finishWalkthrough()` (saves the version).
+  - `WalkthroughView`: six pages, Skip, Back, Next/Get Started, clickable and adjustable dots; ←/→, Return, Escape via `onExitCommand`, and a fade.
+  - App menu ▸ Show Walkthrough… after About; Help ▸ Another Git UI Walkthrough, which replaces the empty default Help item.
+- Real run of the installed Release build:
+  - With no saved version, the walkthrough opened at launch. The owner went through it, and version 1 was saved.
+  - After a relaunch, it didn't open.
+  - ⇧⌘/ opened Help, and Another Git UI Walkthrough opened it at page 1 of 6. Escape closed it.
+  - The App menu item runs the same action. Computer Use can't open the app menu itself.
+- Tests: `WalkthroughTests` (once per version, waits for Setup, replays) and light and dark snapshots of all six pages.
 
 ## Done when
 
