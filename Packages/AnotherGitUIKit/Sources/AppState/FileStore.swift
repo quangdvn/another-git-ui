@@ -11,6 +11,8 @@ public enum SettingsKey {
     public static let repositories = "repositories"
     /// The accounts the user picked for repositories: path → account storage key (CR-03).
     public static let repositoryAccounts = "repositoryAccounts"
+    /// The pinned repositories' paths, in order (CR-06).
+    public static let pinnedRepositories = "pinnedRepositories"
     /// The sidebar's folded repository groups (CR-05).
     public static let collapsedRepositoryGroups = "collapsedRepositoryGroups"
     /// The command palette's recent item IDs, most recent first.
