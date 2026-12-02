@@ -1,6 +1,6 @@
 # CR-06: pin repositories to the top of the sidebar
 
-Requested by the owner on 2026-12-02: "When hover over the repo row, I want to have a pin icon displayed, and pinned repo will appear on top of the repo list section". Status: open.
+Requested by the owner on 2026-12-02: "When hover over the repo row, I want to have a pin icon displayed, and pinned repo will appear on top of the repo list section". Status: done 2026-12-03 (`feat/pinned-repositories`).
 
 ## Change
 
@@ -24,14 +24,14 @@ Requested by the owner on 2026-12-02: "When hover over the repo row, I want to h
 
 ## Steps
 
-1. [ ] Rename CR-03's internal "pin" to "choose", with no change in behaviour.
-2. [ ] `RepositoriesStore`:
+1. [x] Rename CR-03's internal "pin" to "choose", with no change in behaviour.
+2. [x] `RepositoriesStore`:
    - the pinned paths, with `pin` and `unpin`, saved;
    - `remove` drops the pin.
-3. [ ] `AppModel`:
+3. [x] `AppModel`:
    - `repositoryGroups` leaves pinned repositories out of their groups;
    - `pinnedRepositories` lists them, in order.
-4. [ ] Sidebar:
+4. [x] Sidebar:
    - pinned rows first, with the account avatar and a filled pin;
    - the pin button on hover;
    - Pin and Unpin in the context menu, plus an accessibility action.
@@ -45,6 +45,17 @@ Requested by the owner on 2026-12-02: "When hover over the repo row, I want to h
   - Hovering shows the pin.
   - Pinning moves the row to the top, and it stays there after a relaunch.
   - Unpinning puts it back in its group.
+
+- Done 2026-12-03:
+  - `RepositoriesStore.pinnedPaths`, `pinned`, `setPinned`; `remove` drops the pin.
+  - `repositoryGroups` leaves pinned repositories out, and a group left empty goes away.
+  - `RepositoryRow` shows the pin on hover, or the account avatar and a filled pin when pinned. The context menu has Pin to Top / Unpin, and the row an accessibility action of the same name.
+  - CR-03's internal "pin" is now "choose" (`chooseAccount`, `setChoice`, `.chosen`).
+- Real run of the installed Release build (Computer Use):
+  - Context menu ▸ Pin to Top moved vn-net-salary-calculator to the top of Repositories, with quangdvn's avatar and a filled pin, and saved it in `pinnedRepositories`. quangdvn's group then held only another-git-ui.
+  - The row's Unpin button put it back in its group, in its saved place, and cleared the saved list.
+  - The hover itself can't be driven by Computer Use, which doesn't move the pointer. The owner checks it.
+- Tests: `keepsPinsInOrderAndDropsThemWithTheirRepository`; the groups test now also checks that a pinned repository leaves its group, and fails without that.
 
 ## Done when
 
