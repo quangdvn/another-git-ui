@@ -1,6 +1,6 @@
 # CR-05: sidebar sections, collapsible account groups and a stable order
 
-Requested by the owner on 2026-12-02: "can we minimize, maximize the list of repo for each account with the arrow, also I think the selected account should be slightly highlighted (Perhaps from grey color to white color in dark mode) in left menu, we don't need to sort automatically once changed", and "How about some text to separate 3 sections on the left menu, how do you think?" Status: open.
+Requested by the owner on 2026-12-02: "can we minimize, maximize the list of repo for each account with the arrow, also I think the selected account should be slightly highlighted (Perhaps from grey color to white color in dark mode) in left menu, we don't need to sort automatically once changed", and "How about some text to separate 3 sections on the left menu, how do you think?" Status: done 2026-12-03 (`feat/sidebar-sections`).
 
 ## Problem
 
@@ -27,12 +27,12 @@ Requested by the owner on 2026-12-02: "can we minimize, maximize the list of rep
 
 ## Steps
 
-1. [ ] `AppModel.repositoryGroups` orders the account groups by login and host instead of putting the shown account first.
-2. [ ] Sidebar:
+1. [x] `AppModel.repositoryGroups` orders the account groups by login and host instead of putting the shown account first.
+2. [x] Sidebar:
    - the three section titles;
    - a disclosure row per group, with the folded groups saved (`SettingsKey.collapsedRepositoryGroups`);
    - the highlight on the shown account's label.
-3. [ ] Accessibility: a group row reads "<login>, <n> repositories" with its expanded or collapsed state, and VoiceOver can fold and unfold it.
+3. [x] Accessibility: a group row reads "<login>, <n> repositories" with its expanded or collapsed state, and VoiceOver can fold and unfold it.
 
 → verify:
 - Tests:
@@ -41,6 +41,17 @@ Requested by the owner on 2026-12-02: "can we minimize, maximize the list of rep
 - Real run (Computer Use):
   - Folding a group hides its repositories, and the group stays folded after a relaunch.
   - Switching the toolbar account leaves the order as it was and moves the highlight.
+
+- Done 2026-12-03:
+  - gh lists each host's active account first, so the toolbar menu and Setup reordered too. `GhAccount.decodeStatus` now sorts each host's accounts by login, which gives the menu, Setup and the sidebar one fixed order.
+  - `account(forHost:)` prefers gh's active account on that host. It used to rely on gh's order for that.
+  - Folded groups are saved by `RepositoriesStore` (`collapsedRepositoryGroups`).
+  - Group labels are single accessibility elements: "<login>, 2 repositories, shown in the toolbar".
+- Real run of the installed Release build (Computer Use):
+  - The sidebar shows the three titles and each group with a disclosure arrow.
+  - Folding quangdvn-lx hid its rows and saved `account:github.com/quangdvn-lx`; the group was still folded after a relaunch.
+  - Switching the toolbar account from quangdvn to quangdvn-lx and back left the order as it was and moved "shown in the toolbar". The menu lists the accounts alphabetically, with "· active in gh" in place.
+- Tests that fail without the change: `RepositoryAccountsTests.sidebarGroupsKeepTheirOrderWhenTheShownAccountChanges` and `GhAccountTests.listsEachHostsAccountsInAFixedOrder`. Also new: `RepositoriesStoreTests.remembersFoldedGroups`.
 
 ## Done when
 
