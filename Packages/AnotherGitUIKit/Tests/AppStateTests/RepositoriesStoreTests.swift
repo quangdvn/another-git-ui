@@ -133,6 +133,68 @@ import Testing
         #expect(!runner.commands.contains { $0.arguments.contains("switch") })
     }
 
+    /// `/work/hello` on main, whose linear history has `count` commits, served as `log -n … --skip=…` asks.
+    static func history(count: Int) -> FakeCommandRunner {
+        FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return .exited(0, stdout: "main\n")
+            }
+            if arguments.contains("--verify") {
+                return .exited(0, stdout: String(format: "%040x", 1) + "\n")
+            }
+            if arguments.contains("log"), let flag = arguments.firstIndex(of: "-n"), let limit = Int(arguments[flag + 1]) {
+                let skip = arguments.first { $0.hasPrefix("--skip=") }.flatMap { Int($0.dropFirst("--skip=".count)) } ?? 0
+                let commits = (skip..<min(count, skip + limit)).map { index in
+                    let parent = index + 1 < count ? String(format: "%040x", index + 2) : ""
+                    return [String(format: "%040x", index + 1), parent, "Ada", "ada@example.com", "1700000000", "", "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+    }
+
+    /// BF-11: a change while the view is hidden marks the store stale, and showing it reloads it once; while it's shown,
+    /// a change reloads it at once.
+    @Test func aChangeWhileHiddenReloadsOnceWhenShown() async {
+        let runner = Self.history(count: 3)
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        let loads = { runner.commands.count { $0.arguments.contains("log") } }
+        await store.appeared()
+        #expect(loads() == 1)
+
+        store.disappeared()
+        await store.gitChanged()
+        await store.gitChanged()
+        #expect(loads() == 1)
+        #expect(store.isStale)
+
+        await store.appeared()
+        await store.appeared()
+        #expect(loads() == 2)
+        #expect(!store.isStale)
+
+        await store.gitChanged()
+        #expect(loads() == 3)
+    }
+
+    /// BF-11: a reload keeps as many commits as were loaded, so the selected one stays in the list.
+    @Test func aReloadKeepsTheCommitsLoaded() async {
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: Self.history(count: 1_200)))
+        await store.appeared()
+        await store.loadMore()
+        #expect(store.rows.count == 1_000)
+
+        await store.gitChanged()
+
+        #expect(store.rows.count == 1_000)
+        #expect(store.hasMore)
+    }
+
     /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.
     static func gitHubRepository(head: String, branches: String, refs: [String]) -> FakeCommandRunner {
         FakeCommandRunner { command in

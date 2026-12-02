@@ -65,9 +65,10 @@ struct RepositoryView: View {
             Text(Self.message(problem))
         }
         .task {
-            if store.info == nil {
-                await store.load()
-            }
+            await store.appeared()
+        }
+        .onDisappear {
+            store.disappeared()
         }
         // Like a mail list: the newest commit is selected, so the detail pane starts with something in it.
         .onChange(of: store.rows.first?.id, initial: true) { _, first in
