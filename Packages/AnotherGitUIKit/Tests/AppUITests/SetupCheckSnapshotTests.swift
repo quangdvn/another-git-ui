@@ -66,9 +66,7 @@ import Testing
 
     /// CR-12: the saved appearance, and what each choice sets on the app (nil follows macOS).
     @Test func appearanceChoices() throws {
-        let suite = "AppearanceTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults("choices")
         #expect(Appearance.saved(in: defaults) == .system)
         defaults.set("dark", forKey: SettingsKey.appearance)
         #expect(Appearance.saved(in: defaults) == .dark)
@@ -122,6 +120,29 @@ import Testing
         frame.removeAllAnimations()
         Appearance.dark.apply(animated: true)
         #expect(frame.animation(forKey: kCATransition) == nil)
+    }
+
+    /// CR-12: the sidebar's footer, with Dark chosen, in light and dark.
+    @Test func sidebarFooterRendersInLightAndDark() throws {
+        let defaults = try Self.defaults("footer")
+        defaults.set(Appearance.dark.rawValue, forKey: SettingsKey.appearance)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // The footer has no background of its own: in the app it sits on the sidebar's glass.
+            let view = SidebarFooter()
+                .background(Theme.sunken)
+                .defaultAppStorage(defaults)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 240, appearance: appearance, name: "sidebar-footer-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    /// One suite per test, emptied first, so test runs don't pile up files in ~/Library/Preferences.
+    static func defaults(_ test: String) throws -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.Appearance.\(test)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
     }
 }
 
