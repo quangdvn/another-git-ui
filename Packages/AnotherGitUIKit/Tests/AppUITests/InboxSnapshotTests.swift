@@ -23,6 +23,14 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    /// BF-14: "Updated … ago" is formatted against the current date as it passes, not once when the screen appears.
+    @Test func updatedFollowsTheCurrentDate() {
+        let fetchedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let updated = InboxHeader.updated(fetchedAt).locale(Locale(identifier: "en_US"))
+        #expect(updated.format(fetchedAt.addingTimeInterval(2 * 60)) == "2 minutes ago")
+        #expect(updated.format(fetchedAt.addingTimeInterval(3 * 3_600)) == "3 hours ago")
+    }
 }
 
 /// The inbox page's parts stacked without the List, which ImageRenderer can't draw.

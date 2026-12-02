@@ -135,23 +135,30 @@ struct InboxHeader: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            if !caption.isEmpty {
-                Text(caption)
+            if let caption {
+                caption
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
         }
     }
 
-    private var caption: String {
-        var parts: [String] = []
+    private var caption: Text? {
+        var parts: [Text] = []
         if let fetchedAt {
-            parts.append("Updated \(fetchedAt.formatted(.relative(presentation: .named)))")
+            // Formatted against the current date as it passes, so it keeps up while the screen is shown (BF-14).
+            parts.append(Text("Updated \(.currentDate, format: Self.updated(fetchedAt))"))
         }
         if let content, content.totalCount > content.pullRequests.count {
-            parts.append("showing the latest \(content.pullRequests.count)")
+            parts.append(Text("showing the latest \(content.pullRequests.count)"))
         }
-        return parts.joined(separator: " · ")
+        guard let first = parts.first else { return nil }
+        return parts.dropFirst().reduce(first) { Text("\($0) · \($1)") }
+    }
+
+    /// "2 minutes ago": how long before the date it formats the inbox was fetched.
+    nonisolated static func updated(_ fetchedAt: Date) -> Date.AnchoredRelativeFormatStyle {
+        Date.AnchoredRelativeFormatStyle(anchor: fetchedAt, presentation: .named)
     }
 }
 

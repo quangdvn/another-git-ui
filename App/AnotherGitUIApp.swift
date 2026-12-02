@@ -1,4 +1,5 @@
 import AppIntents
+import AppKit
 import AppState
 import AppUI
 import GHAuth
@@ -20,6 +21,7 @@ struct AnotherGitUIApp: App {
             setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner),
             files: DiskFileStore(),
             notifier: UserNotificationNotifier(),
+            isAppActive: { NSApplication.shared.isActive },
             makeTransport: { URLSessionTransport() }
         )
         _model = State(initialValue: model)
