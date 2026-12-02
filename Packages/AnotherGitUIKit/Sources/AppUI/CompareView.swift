@@ -112,8 +112,8 @@ struct CompareView: View {
                     }
                     .padding(.vertical, 8)
                 }
-                .frame(minWidth: 320, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                Group {
+                .frame(minWidth: SplitWidths.list, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
                     if let commit = commits.first(where: { $0.id == selection }) {
                         CommitDetailView(store: repository.commitStore(for: commit), gitHub: repository.info?.gitHub, onOpen: onOpen)
                             .id(commit.id)
@@ -124,7 +124,7 @@ struct CompareView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

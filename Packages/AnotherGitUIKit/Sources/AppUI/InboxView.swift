@@ -13,8 +13,9 @@ struct InboxSplitView: View {
         @Bindable var navigation = model.navigation
         HSplitView {
             InboxView(store: store, section: section, selection: $navigation.pullRequests[section])
-                .frame(minWidth: 320, idealWidth: 400, maxWidth: 560)
-            Group {
+                .frame(minWidth: SplitWidths.list, idealWidth: 380, maxWidth: 560)
+            // A stable container: only its content changes with the selection, so the divider stays put.
+            ZStack {
                 if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == navigation.pullRequests[section] }),
                    let pullRequest = model.pullRequest(summary) {
                     PullRequestDetailView(store: pullRequest, model: model)
@@ -27,9 +28,19 @@ struct InboxSplitView: View {
                         .background(Theme.canvas)
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
+
+/// The smallest list and detail widths of the content splits. Their sum is the detail column's minimum, so the
+/// window never lays content out wider than itself (BF-05).
+enum SplitWidths {
+    static let list: CGFloat = 280
+    static let detail: CGFloat = 360
+    /// Both sides and the divider.
+    static let content = list + detail + 1
+    static let sidebar: CGFloat = 200
 }
 
 /// One inbox section. Selecting a row shows its detail; Return or double-click opens it on GitHub.

@@ -50,9 +50,9 @@ struct ScopedHistoryView: View {
             } else {
                 HSplitView {
                     list
-                        .frame(minWidth: 320, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                    detail
-                        .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: SplitWidths.list, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                    ZStack { detail }
+                        .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }

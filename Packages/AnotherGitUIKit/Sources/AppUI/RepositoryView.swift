@@ -40,12 +40,15 @@ struct RepositoryView: View {
             case nil:
                 HSplitView {
                     history
-                        .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
-                    if let row = store.rows.first(where: { $0.id == selection }) {
-                        CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
-                            .id(row.id)
-                            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: SplitWidths.list, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                    // A stable container: only its content changes with the selection, so the divider stays put.
+                    ZStack {
+                        if let row = store.rows.first(where: { $0.id == selection }) {
+                            CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
+                                .id(row.id)
+                        }
                     }
+                    .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
