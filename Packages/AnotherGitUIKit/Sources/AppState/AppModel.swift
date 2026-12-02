@@ -152,8 +152,9 @@ public final class AppModel {
         return client(forHost: host)
     }
 
-    /// The linked repositories for the sidebar: the shown account's first, then each other account's, then GitHub
-    /// repositories no account could be matched to, then local-only ones. Until detection has run, one group.
+    /// The linked repositories for the sidebar: each account's, in the accounts' fixed order, then GitHub repositories
+    /// no account could be matched to, then local-only ones. Picking another account never reorders them (CR-05).
+    /// Until detection has run, one group.
     public var repositoryGroups: [RepositoryGroup] {
         var byAccount: [AccountID: [Repository]] = [:]
         var other: [Repository] = []
@@ -167,11 +168,7 @@ public final class AppModel {
             case nil: pending.append(repository)
             }
         }
-        var order = accounts.accounts.map(\.id)
-        if let selection = accounts.selection, let index = order.firstIndex(of: selection) {
-            order.insert(order.remove(at: index), at: 0)
-        }
-        var groups = order.compactMap { account in byAccount[account].map { RepositoryGroup(kind: .account(account), repositories: $0) } }
+        var groups = accounts.accounts.map(\.id).compactMap { account in byAccount[account].map { RepositoryGroup(kind: .account(account), repositories: $0) } }
         if !other.isEmpty { groups.append(RepositoryGroup(kind: .other, repositories: other)) }
         if !local.isEmpty { groups.append(RepositoryGroup(kind: .localOnly, repositories: local)) }
         if !pending.isEmpty { groups.append(RepositoryGroup(kind: .pending, repositories: pending)) }

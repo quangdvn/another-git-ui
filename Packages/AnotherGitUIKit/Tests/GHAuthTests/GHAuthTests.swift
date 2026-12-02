@@ -30,6 +30,14 @@ enum Fixture {
         #expect(accounts[2].missingScopes == ["read:org"])
     }
 
+    /// CR-05: gh lists the active account first; the app keeps a fixed order so lists don't move when it changes.
+    @Test func listsEachHostsAccountsInAFixedOrder() throws {
+        let status = #"{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"octo-two"},{"state":"success","active":false,"host":"github.com","login":"Octo-one"}]}}"#
+        let accounts = try GhAccount.decodeStatus(Data(status.utf8))
+        #expect(accounts.map(\.id.login) == ["Octo-one", "octo-two"])
+        #expect(accounts.map(\.isActive) == [false, true])
+    }
+
     @Test func emptyHostsMeansNoAccounts() throws {
         #expect(try GhAccount.decodeStatus(Data(Fixture.noAccounts.utf8)).isEmpty)
     }

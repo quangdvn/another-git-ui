@@ -1,4 +1,5 @@
 import Foundation
+import GHAuth
 import GitEngine
 import Shell
 import Testing
@@ -53,5 +54,24 @@ import Testing
         #expect(added == nil)
         #expect(store.repositories.isEmpty)
         #expect(store.addError == "/work/notes isn't a git repository. Choose the folder that contains its .git folder.")
+    }
+
+    /// CR-05: folded sidebar groups stay folded after a relaunch.
+    @Test func remembersFoldedGroups() throws {
+        let suite = "RepositoriesStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let git = Git(runner: Self.runner)
+        let octo = RepositoryGroup.Kind.account(AccountID(host: "github.com", login: "octo"))
+
+        let store = RepositoriesStore(git: git, defaults: defaults)
+        store.setCollapsed(true, octo)
+        store.setCollapsed(true, .localOnly)
+        store.setCollapsed(false, .localOnly)
+
+        let relaunched = RepositoriesStore(git: git, defaults: defaults)
+        #expect(relaunched.isCollapsed(octo))
+        #expect(!relaunched.isCollapsed(.localOnly))
+        #expect(!relaunched.isCollapsed(.account(AccountID(host: "github.com", login: "octo-work"))))
     }
 }
