@@ -86,6 +86,39 @@ import Testing
         #expect(visible.maxY >= content.height - 1, "the end of the log is in view")
     }
 
+    /// BF-17: the log keeps its end in view when the text view becomes first responder and when a narrower window wraps
+    /// it into more lines; once the user scrolls up, a resize leaves it where it is.
+    @Test func theJobLogKeepsItsEndUntilScrolledAway() throws {
+        let lines = (1...600).map { "line \($0): " + String(repeating: "word ", count: 30) } + [String(repeating: "x", count: 20_000)]
+        let scrollView = JobLogScrollView()
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 480), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = scrollView
+        scrollView.show(lines.joined(separator: "\n"))
+        window.makeKeyAndOrderFront(nil)
+        let settle = { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        settle()
+
+        window.makeFirstResponder(scrollView.textView)
+        settle()
+        #expect(scrollView.isAtEnd, "becoming first responder keeps the end in view")
+
+        let height = scrollView.textView.frame.height
+        window.setContentSize(NSSize(width: 420, height: 480))
+        settle()
+        #expect(scrollView.textView.frame.height > height, "the narrower window wraps the log into more lines")
+        #expect(scrollView.isAtEnd, "a resize keeps the end in view")
+
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        settle()
+        window.setContentSize(NSSize(width: 600, height: 480))
+        settle()
+        #expect(scrollView.contentView.bounds.minY == 0, "after the user scrolls up, a resize doesn't pull the log back down")
+        #expect(!scrollView.keepsEnd)
+    }
+
     /// BF-08: the app's windows show tooltips while another app is in front.
     @Test func windowsShowTooltipsWhileInactive() {
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
