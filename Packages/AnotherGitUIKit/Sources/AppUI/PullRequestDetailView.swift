@@ -337,12 +337,17 @@ struct StatePill: View {
     let isDraft: Bool
 
     var body: some View {
-        switch (state, isDraft) {
-        case (.open, true): Pill("Draft", systemImage: "pencil", color: Theme.textTertiary)
-        case (.open, false): Pill("Open", systemImage: "arrow.triangle.pull", color: Theme.success)
-        case (.merged, _): Pill("Merged", systemImage: "arrow.triangle.merge", color: Theme.info)
-        case (.closed, _): Pill("Closed", systemImage: "xmark", color: Theme.danger)
+        Group {
+            switch (state, isDraft) {
+            case (.open, true): Pill("Draft", systemImage: "pencil", color: Theme.textTertiary)
+            case (.open, false): Pill("Open", systemImage: "arrow.triangle.pull", color: Theme.success)
+            case (.merged, _): Pill("Merged", systemImage: "arrow.triangle.merge", color: Theme.info)
+            case (.closed, _): Pill("Closed", systemImage: "xmark", color: Theme.danger)
+            }
         }
+        // A shrinkable pill grows back after the header's repository name took its share, which pushes the buttons
+        // out of a narrow pane (BF-05).
+        .fixedSize()
     }
 }
 

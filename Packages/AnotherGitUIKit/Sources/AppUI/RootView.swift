@@ -67,13 +67,15 @@ public struct RootView: View {
                         .tag(SidebarItem.setup)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+            .navigationSplitViewColumnWidth(min: SplitWidths.sidebar, ideal: 220, max: SplitWidths.sidebarMax)
             .dropDestination(for: URL.self) { urls, _ in
                 urls.forEach(add)
                 return !urls.isEmpty
             }
         } detail: {
             detail
+                // The content splits' smallest size, so the split view shrinks the sidebar instead of overflowing.
+                .navigationSplitViewColumnWidth(min: SplitWidths.content, ideal: 900)
         }
         .overlay(alignment: .top) {
             ZStack(alignment: .top) {
@@ -141,7 +143,7 @@ public struct RootView: View {
             Text(message)
         }
         .tint(Theme.accentStrong)
-        .frame(minWidth: 820, minHeight: 540)
+        .frame(minWidth: SplitWidths.window, minHeight: 540)
         .onAppear { uiLog.notice("window: appeared") }
     }
 

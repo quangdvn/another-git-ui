@@ -240,14 +240,20 @@ struct ChangesBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
-                .foregroundStyle(Theme.textSecondary)
+            // Narrow panes get the short label; counts never break across lines (BF-05).
+            ViewThatFits(in: .horizontal) {
+                Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
+                Text(files.count == 1 ? "1 file" : "\(files.count) files")
+            }
+            .lineLimit(1)
+            .foregroundStyle(Theme.textSecondary)
             HStack(spacing: 3) {
                 Text("+\(files.reduce(0) { $0 + $1.additions })").foregroundStyle(Theme.success)
                 Text("−\(files.reduce(0) { $0 + $1.deletions })").foregroundStyle(Theme.danger)
             }
             .font(.callout.monospacedDigit())
-            Spacer()
+            .fixedSize()
+            Spacer(minLength: 8)
             Picker("Layout", selection: $layout) {
                 Text("Unified").tag(DiffLayout.unified)
                 Text("Split").tag(DiffLayout.split)
