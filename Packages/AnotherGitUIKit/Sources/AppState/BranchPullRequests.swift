@@ -38,7 +38,7 @@ extension RepositoryStore {
             known.branches.merge(found.branches) { $1 }
             known.cost = found.cost
             branchPullRequests = known
-            log.notice("pull requests: looked up \(found.branches.count, privacy: .public) branches for \(found.cost, privacy: .public) points")
+            log.notice("pull requests: looked up \(found.branches.count, privacy: .public) branches, cost \(found.cost, privacy: .public)")
         } catch {
             log.error("pull requests: branch lookup failed: \(String(describing: error), privacy: .private)")
         }
