@@ -327,6 +327,10 @@ public final class AppModel {
         if defaults.bool(forKey: SettingsKey.switchGhAccount), accounts.accounts.contains(where: { $0.id == account && !$0.isActive }) {
             do {
                 try await gh.switchAccount(host: account.host, login: account.login)
+                // Else the toolbar menu and Setup keep the previous active account, and picking that one again
+                // wouldn't switch gh back (BF-06).
+                accounts.markActive(account)
+                setup.markActive(account)
                 accountSwitchError = nil
                 log.notice("accounts: switched gh's active account")
             } catch {

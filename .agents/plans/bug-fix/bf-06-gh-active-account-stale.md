@@ -8,6 +8,7 @@ Reported by the owner on 2026-12-02, with a screenshot. Status: open.
 - gh did switch: `gh auth status` shows the picked account active. The owner confirms that the switch itself is correct.
 - The account menu still marked the previously active account "· active in gh", and Setup still showed "Active in gh" on it. Only the sidebar changed.
 - Switches, logins and logouts made in a terminal don't show up either, until "Check Again".
+- Worse, found while writing the test: switching back to the first account runs no `gh auth switch`, because the app still takes that account for gh's active one. Picking A, then B, then A again leaves gh on B while the app shows A.
 
 ## Cause
 

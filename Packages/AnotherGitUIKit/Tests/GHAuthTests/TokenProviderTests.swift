@@ -55,4 +55,35 @@ import Testing
         counter.cancel()
         #expect(await counter.value == 1)
     }
+
+    /// gh 2.106 rewrites hosts.yml in place, which leaves the directory unchanged (BF-06). A replaced file is followed.
+    @Test func rewritingHostsInPlaceYieldsAlsoAfterAReplace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "gh-watch-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hosts = directory.appending(path: "hosts.yml")
+        try Data("version: 0\n".utf8).write(to: hosts)
+
+        let count = Mutex(0)
+        let changes = GhConfigWatcher.changes(in: directory.path, debounce: .milliseconds(100))
+        let counter = Task {
+            for await _ in changes { count.withLock { $0 += 1 } }
+        }
+        defer { counter.cancel() }
+        func rewriteInPlace(_ text: String) throws {
+            let handle = try FileHandle(forWritingTo: hosts)
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(text.utf8))
+            try handle.close()
+        }
+
+        try rewriteInPlace("version: 1\n")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(count.withLock { $0 } == 1)
+        try Data("version: 2\n".utf8).write(to: hosts, options: .atomic)
+        try await Task.sleep(for: .milliseconds(500))
+        try rewriteInPlace("version: 3\n")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(count.withLock { $0 } == 3)
+    }
 }

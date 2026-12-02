@@ -41,6 +41,11 @@ public final class AccountsStore {
         avatars[account] = url
     }
 
+    /// gh's active account on `account`'s host is now `account`, because the app switched it (BF-06).
+    public func markActive(_ account: AccountID) {
+        accounts.markActive(account)
+    }
+
     public func select(_ account: AccountID) {
         guard accounts.contains(where: { $0.id == account }) else { return }
         store(account)

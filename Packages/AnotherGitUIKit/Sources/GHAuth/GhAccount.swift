@@ -114,3 +114,12 @@ extension GhAccount {
         }
     }
 }
+
+extension [GhAccount] {
+    /// After `gh auth switch`: `account` is gh's active account on its host, and no other account there is.
+    public mutating func markActive(_ account: AccountID) {
+        for index in indices where self[index].id.host == account.host {
+            self[index].isActive = self[index].id == account
+        }
+    }
+}
