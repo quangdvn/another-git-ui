@@ -97,4 +97,37 @@ import Testing
         #expect(!relaunched.isCollapsed(.localOnly))
         #expect(!relaunched.isCollapsed(.account(AccountID(host: "github.com", login: "octo-work"))))
     }
+
+    /// CR-09: while tracked files have changes, a switch is refused and `git switch` never runs.
+    @Test func aSwitchIsRefusedWhileTrackedFilesHaveChanges() async throws {
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return .exited(0, stdout: "main\n")
+            }
+            if arguments.contains("--verify") {
+                return .exited(0, stdout: "0123456789abcdef0123456789abcdef01234567\n")
+            }
+            if arguments.contains("for-each-ref") {
+                return .exited(0, stdout: "refs/heads/main\0*\0refs/remotes/origin/main\nrefs/heads/feature\0 \0\n")
+            }
+            if arguments.contains("status") {
+                return .exited(0, stdout: "1 .M N... 100644 100644 100644 0123 0123 notes.txt\0")
+            }
+            // The history, the remotes and the rest: nothing.
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.load()
+        let feature = try #require(store.branches?.local.last)
+        #expect(feature == Ref(kind: .branch, name: "feature"))
+
+        await store.switchBranch(to: feature)
+
+        #expect(store.switchProblem == .uncommittedChanges(branch: "feature"))
+        #expect(!runner.commands.contains { $0.arguments.contains("switch") })
+    }
 }

@@ -34,6 +34,20 @@ import Testing
         commit("0a", [], "chore: initial commit", "Ada", hoursAgo: 200),
     ]
 
+    /// CR-09: with branches to switch to, the header's branch chip is a menu that still looks like the pill.
+    @Test func branchMenuRendersInLightAndDark() throws {
+        let branches = BranchList(local: [Ref(kind: .branch, name: "main", isHead: true), Ref(kind: .branch, name: "feature")],
+                                  remote: [Ref(kind: .remoteBranch, name: "origin/fix")])
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = RepositoryHeader(repository: Self.info.repository, info: Self.info, isLoading: false, branches: branches, switchTo: { _ in })
+                .padding(20)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 520, appearance: appearance, name: "repository-header-branch-menu-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     @Test func rendersInLightAndDark() throws {
         var layout = GraphLayout()
         let rows = zip(Self.commits, layout.add(Self.commits)).map(HistoryRow.init)
