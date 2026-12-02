@@ -1,6 +1,6 @@
 # CR-10: close either pane to focus on the other
 
-Requested by the owner on 2026-12-03: "consider how to close the right menu of PR content". Amended the same day: "not just close detail pane (right pane), I want to be able to close either left (branch pane) or right (PR detail pane), so that I can focus on either of them". Status: open.
+Requested by the owner on 2026-12-03: "consider how to close the right menu of PR content". Amended the same day: "not just close detail pane (right pane), I want to be able to close either left (branch pane) or right (PR detail pane), so that I can focus on either of them". Status: done 2026-12-03 (`feat/focus-panes`).
 
 ## Problem
 
@@ -29,13 +29,13 @@ Requested by the owner on 2026-12-03: "consider how to close the right menu of P
 
 ## Steps
 
-1. [ ] AppUI: `FocusSplit`, one list-and-detail split with the three layouts.
-   - Each screen's layout is saved in `@AppStorage`.
+1. [x] AppUI: `FocusSplit`, one list-and-detail split with the three layouts.
+   - Each screen's layout is saved in `@AppStorage`, under `SettingsKey.paneFocus` and `SettingsKey.paneListWidth`.
    - It replaces the split views in `InboxSplitView`, `RepositoryView`, `ScopedHistoryView` and `CompareView`, keeping `SplitWidths` and the stable detail side (BF-05).
-2. [ ] The pane controls:
+2. [x] The pane controls:
    - ⤢/⤡ and × in the detail's header, and the edge buttons that bring a pane back, each with a tooltip;
    - double-click or Return reopens the detail.
-3. [ ] The View menu commands, through a focused scene value, so they act on the screen in front.
+3. [x] The View menu commands, through a focused scene value, so they act on the screen in front.
 
 → verify:
 - A test: each layout shows the right panes, and the choice is saved per kind of screen.
@@ -44,6 +44,23 @@ Requested by the owner on 2026-12-03: "consider how to close the right menu of P
   - The same in the inbox.
   - The choice survives a relaunch, and the menu shortcuts work.
   - Nothing is cut off at the 902 pt minimum (BF-05).
+
+- Done 2026-12-03:
+  - A hidden pane leaves the view tree. Parked offscreen instead, AppKit views in it (tables, diff text views, the web view) would draw past the split's edges. The selection lives in each screen, and the graph scrolls back to the selected commit.
+  - Each change is logged as `panes: <screen> shows <focus>`.
+- Evidence:
+  - `FocusSplitTests`:
+    - the divider keeps both minimums;
+    - each kind of screen opens with its saved panes, and the detail's buttons change and save only its own;
+    - snapshots of the three layouts, light and dark.
+  - A real run of the installed build (Computer Use):
+    - **Repository.** × closed the commit detail, and the graph took the full width. Double-clicking a row brought the detail back with that commit. ⤢ hid the graph, and the edge button brought it back.
+    - **Inbox** (My pull requests). ⌥⌘1 hid the pull request; double-clicking #40, and Return, brought it back.
+    - **Menu shortcuts.** ⌥⌘0, ⌥⌘1 and ⌥⌘2 switched the screen in front.
+    - **Relaunch.** The inbox reopened list only, and the repository detail only.
+    - **Divider.** Dragging it took the list from 464 to 344 pt, which was saved; dragging further stopped at 260 pt.
+    - **902 pt window.** The list took 260 pt and the detail 352 pt. Nothing was cut off in any of the three layouts.
+  - Found in the run and fixed: the edge button's background spread into the safe area under the sidebar and the toolbar (its accessibility frame was 305 pt wide). It now stays 16 pt wide.
 
 ## Done when
 
