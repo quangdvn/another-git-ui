@@ -1,4 +1,5 @@
 import AppKit
+import AppState
 import GHAuth
 import SwiftUI
 import Testing
@@ -60,6 +61,21 @@ import Testing
             let url = try Snapshot.write(view, appearance: appearance, name: "setup-\(fixture.rawValue)-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
+    }
+
+    /// CR-12: the saved appearance, and what each choice sets on the app (nil follows macOS).
+    @Test func appearanceChoices() throws {
+        let suite = "AppearanceTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(Appearance.saved(in: defaults) == .system)
+        defaults.set("dark", forKey: SettingsKey.appearance)
+        #expect(Appearance.saved(in: defaults) == .dark)
+        defaults.set("sepia", forKey: SettingsKey.appearance)
+        #expect(Appearance.saved(in: defaults) == .system)
+        #expect(Appearance.system.nsAppearance == nil)
+        #expect(Appearance.light.nsAppearance?.name == .aqua)
+        #expect(Appearance.dark.nsAppearance?.name == .darkAqua)
     }
 }
 

@@ -9,6 +9,7 @@ public struct SettingsView: View {
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
     @AppStorage(SettingsKey.notifyReviewRequests) private var notifyReviewRequests = false
     @AppStorage(SettingsKey.switchGhAccount) private var switchGhAccount = false
+    @AppStorage(SettingsKey.appearance) private var appearance: Appearance = .system
     @State private var notificationsDenied = false
 
     public init(model: AppModel, hotKey: HotKeyController) {
@@ -18,6 +19,18 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text("System follows the light or dark setting in macOS. The same switch is at the bottom of the sidebar.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+            }
             Section {
                 LabeledContent("Show or hide Another Git UI") {
                     HotKeyRecorder(controller: hotKey)
@@ -67,6 +80,7 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
+        .onChange(of: appearance) { appearance.apply() }
         .onChange(of: ghPathOverride) {
             model.scheduleCheck()
         }

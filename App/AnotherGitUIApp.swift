@@ -12,6 +12,7 @@ struct AnotherGitUIApp: App {
     @State private var hotKey = HotKeyController()
 
     init() {
+        Appearance.applySaved()
         // Composition root: the only place real implementations are built.
         let runner = SubprocessRunner()
         let model = AppModel(

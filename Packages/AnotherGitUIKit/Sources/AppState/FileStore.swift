@@ -17,6 +17,8 @@ public enum SettingsKey {
     public static let collapsedRepositoryGroups = "collapsedRepositoryGroups"
     /// The walkthrough version the user finished or skipped (CR-11).
     public static let walkthroughVersion = "walkthroughVersion"
+    /// System, light or dark (CR-12).
+    public static let appearance = "appearance"
     /// The command palette's recent item IDs, most recent first.
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
