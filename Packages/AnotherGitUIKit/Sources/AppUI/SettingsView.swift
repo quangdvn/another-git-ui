@@ -81,6 +81,7 @@ public struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .onChange(of: appearance) { appearance.apply(animated: true) }
+        .background(ToolTipsWhenInactive())
         .onChange(of: ghPathOverride) {
             model.scheduleCheck()
         }

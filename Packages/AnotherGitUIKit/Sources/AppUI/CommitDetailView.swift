@@ -184,7 +184,7 @@ struct CommitHeader: View {
                     }
                     if let openOnGitHub {
                         Button("Open on GitHub", systemImage: "arrow.up.right.square", action: openOnGitHub)
-                            .help("Open on GitHub")
+                            .help("Open this commit on GitHub")
                     }
                 }
                 .buttonStyle(.glass)

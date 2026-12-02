@@ -163,6 +163,7 @@ public struct RootView: View {
         }
         .tint(Theme.accentStrong)
         .frame(minWidth: SplitWidths.window, minHeight: 540)
+        .background(ToolTipsWhenInactive())
         .onAppear { uiLog.notice("window: appeared") }
     }
 

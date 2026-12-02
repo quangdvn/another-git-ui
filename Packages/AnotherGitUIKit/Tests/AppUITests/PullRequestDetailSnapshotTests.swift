@@ -66,6 +66,18 @@ import Testing
         }
     }
 
+    /// BF-08: the app's windows show tooltips while another app is in front.
+    @Test func windowsShowTooltipsWhileInactive() {
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        #expect(!window.allowsToolTipsWhenApplicationIsInactive)
+        window.contentView = NSHostingView(rootView: Color.clear.background(ToolTipsWhenInactive()))
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        #expect(window.allowsToolTipsWhenApplicationIsInactive)
+    }
+
     /// BF-05: in the narrowest detail pane, with a repository name that has to truncate, the header's buttons stay inside
     /// the pane instead of widening the content.
     @Test func fitsTheNarrowestDetailPane() {
