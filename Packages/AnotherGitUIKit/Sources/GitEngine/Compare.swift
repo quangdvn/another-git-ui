@@ -8,21 +8,24 @@ public struct Comparison: Sendable, Equatable {
     /// Newest first, up to the limit.
     public var aheadCommits: [Commit]
     public var behindCommits: [Commit]
-    /// From the merge base to the head: what merging the head would bring in (`base...head`).
-    public var files: [ChangedFile]
+    /// Where the two histories forked; nil when they share no commit.
+    public var mergeBase: String?
+    /// From the merge base to the head: what merging the head would bring in (`base...head`). Nil until they're loaded,
+    /// after the counts and lists (BF-12).
+    public var files: [ChangedFile]?
     public var isPatchTooLarge: Bool
-    /// False when the two histories share no commit.
-    public var hasMergeBase: Bool
 
-    public init(ahead: Int, behind: Int, aheadCommits: [Commit], behindCommits: [Commit], files: [ChangedFile], isPatchTooLarge: Bool = false, hasMergeBase: Bool = true) {
+    public init(ahead: Int, behind: Int, aheadCommits: [Commit], behindCommits: [Commit], mergeBase: String?, files: [ChangedFile]? = nil, isPatchTooLarge: Bool = false) {
         self.ahead = ahead
         self.behind = behind
         self.aheadCommits = aheadCommits
         self.behindCommits = behindCommits
+        self.mergeBase = mergeBase
         self.files = files
         self.isPatchTooLarge = isPatchTooLarge
-        self.hasMergeBase = hasMergeBase
     }
+
+    public var hasMergeBase: Bool { mergeBase != nil }
 }
 
 extension Ref {
@@ -59,8 +62,10 @@ extension Git {
         return refs.first { $0.kind == .branch && ($0.name == "main" || $0.name == "master") }
     }
 
-    /// Compares `head` with `base`. The lists stop at `limit` commits each; the counts don't.
-    public func compare(_ base: Ref, _ head: Ref, in repository: Repository, limit: Int = Git.pageSize, patchLimit: Int = Git.patchLimit) async throws -> Comparison {
+    /// The first stage of comparing `head` with `base`: the counts, the commit lists and the merge base, which are quick
+    /// even for a large range. The lists stop at `limit` commits each; the counts don't. The files come second, from
+    /// `changes(from:to:in:patchLimit:)`.
+    public func compare(_ base: Ref, _ head: Ref, in repository: Repository, limit: Int = Git.pageSize) async throws -> Comparison {
         let (base, head) = (base.fullName, head.fullName)
         async let counts = run(["rev-list", "--left-right", "--count", "\(base)...\(head)", "--"], in: repository).stdoutText
         async let ahead = run(["log", "-z", "--decorate=full", "--format=\(Self.commitFormat)", "-n", String(limit), "\(base)..\(head)", "--"], in: repository).stdout
@@ -70,18 +75,18 @@ extension Git {
 
         let numbers = try await counts.split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
         let forkPoint = try await mergeBase.trimmingCharacters(in: .whitespacesAndNewlines)
-        var diff: (files: [ChangedFile], isPatchTooLarge: Bool) = ([], false)
-        if !forkPoint.isEmpty {
-            diff = try await changes([forkPoint, head], in: repository, patchLimit: patchLimit)
-        }
         return Comparison(
             ahead: numbers.count == 2 ? numbers[1] : 0,
             behind: numbers.first ?? 0,
             aheadCommits: Self.parseLog(try await ahead),
             behindCommits: Self.parseLog(try await behind),
-            files: diff.files,
-            isPatchTooLarge: diff.isPatchTooLarge,
-            hasMergeBase: !forkPoint.isEmpty
+            mergeBase: forkPoint.isEmpty ? nil : forkPoint
         )
+    }
+
+    /// The second stage: the files changed from the merge base to `head`, what merging it would bring in, with their
+    /// line counts. Past `patchLimit` they keep their counts but come without hunks.
+    public func changes(from mergeBase: String, to head: Ref, in repository: Repository, patchLimit: Int = Git.patchLimit) async throws -> (files: [ChangedFile], isPatchTooLarge: Bool) {
+        try await changes([mergeBase, head.fullName], in: repository, patchLimit: patchLimit)
     }
 }

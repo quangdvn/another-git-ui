@@ -11,14 +11,17 @@ public struct PullRequestFile: Sendable, Equatable, Identifiable {
     public var deletions: Int
     /// Nil for binary files and for patches too large for GitHub to include.
     public var hunks: [DiffHunk]?
+    /// Whether git calls the file binary; nil when that isn't known, as in GitHub's file list.
+    public var isBinary: Bool?
 
-    public init(path: String, previousPath: String?, status: String, additions: Int, deletions: Int, hunks: [DiffHunk]?) {
+    public init(path: String, previousPath: String?, status: String, additions: Int, deletions: Int, hunks: [DiffHunk]?, isBinary: Bool? = nil) {
         self.path = path
         self.previousPath = previousPath
         self.status = status
         self.additions = additions
         self.deletions = deletions
         self.hunks = hunks
+        self.isBinary = isBinary
     }
 
     public var id: String { path }

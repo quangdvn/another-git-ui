@@ -18,12 +18,22 @@ public struct ChangedFile: Sendable, Equatable, Identifiable {
     public var status: Status
     /// Nil for a binary file, or when the whole patch was too large to load.
     public var hunks: [DiffHunk]?
+    /// Lines added and deleted, from `--numstat`, so they're known even when the patch is too large to load.
+    public var additions: Int
+    public var deletions: Int
+    /// `--numstat` counts no lines for it.
+    public var isBinary: Bool
 
-    public init(path: String, previousPath: String? = nil, status: Status, hunks: [DiffHunk]? = nil) {
+    /// Without counts, they're counted from the hunks.
+    public init(path: String, previousPath: String? = nil, status: Status, hunks: [DiffHunk]? = nil, additions: Int? = nil, deletions: Int? = nil, isBinary: Bool = false) {
         self.path = path
         self.previousPath = previousPath
         self.status = status
         self.hunks = hunks
+        let lines = hunks?.flatMap(\.lines) ?? []
+        self.additions = additions ?? lines.count { $0.kind == .addition }
+        self.deletions = deletions ?? lines.count { $0.kind == .deletion }
+        self.isBinary = isBinary
     }
 
     public var id: String { path }
@@ -76,12 +86,24 @@ extension Git {
         )
     }
 
-    /// The files changed between two trees (or, after `--root`, in a root commit) with their hunks, from
-    /// `diff-tree --name-status -z` and `diff-tree -p` run at once. Past `patchLimit` the files come without hunks.
+    /// The files changed between two trees (or, after `--root`, in a root commit) with their counts and hunks, from
+    /// `diff-tree --name-status`, `--numstat` and `-p` run at once. Past `patchLimit` the files keep their counts but
+    /// come without hunks.
     func changes(_ trees: [String], in repository: Repository, patchLimit: Int) async throws -> (files: [ChangedFile], isPatchTooLarge: Bool) {
         async let names = run(["diff-tree", "-r", "-z", "--name-status", "-M", "--no-commit-id"] + trees + ["--"], in: repository).stdout
+        async let counts = run(["diff-tree", "-r", "-z", "--numstat", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository).stdout
         async let patch = run(["diff-tree", "-p", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository, outputLimit: patchLimit).stdout
         var files = Self.parseNameStatus(try await names)
+        let numbers = Self.parseNumstat(try await counts)
+        // All three commands list files in the same order; if they ever disagree, the counts come from the hunks.
+        let isCounted = numbers.map(\.path) == files.map(\.path)
+        if isCounted {
+            for (index, number) in numbers.enumerated() {
+                files[index].additions = number.additions ?? 0
+                files[index].deletions = number.deletions ?? 0
+                files[index].isBinary = number.additions == nil
+            }
+        }
         do {
             let sections = Self.fileSections(try await patch)
             // Both commands list files in the same order; if they ever disagree, show the files without diffs.
@@ -89,6 +111,10 @@ extension Git {
                 for index in files.indices {
                     let section = sections[index]
                     files[index].hunks = section.contains("\nBinary files ") || section.contains("\nGIT binary patch") ? nil : UnifiedDiff.parse(section)
+                    if !isCounted {
+                        let file = files[index]
+                        files[index] = ChangedFile(path: file.path, previousPath: file.previousPath, status: file.status, hunks: file.hunks)
+                    }
                 }
             }
             return (files, false)
@@ -123,6 +149,27 @@ extension Git {
             }
         }
         return files
+    }
+
+    /// `--numstat -z`: lines added, lines deleted and the path, tab-separated; for a rename or copy the path is empty and
+    /// the old and new paths follow as fields of their own. A binary file has `-` for both counts, so they're nil.
+    static func parseNumstat(_ data: Data) -> [(path: String, additions: Int?, deletions: Int?)] {
+        let fields = data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        var entries: [(path: String, additions: Int?, deletions: Int?)] = []
+        var index = 0
+        while index < fields.count {
+            let parts = fields[index].split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            index += 1
+            guard parts.count == 3 else { continue }
+            var path = String(parts[2])
+            if path.isEmpty {
+                guard index + 1 < fields.count else { break }
+                path = fields[index + 1]
+                index += 2
+            }
+            entries.append((path, Int(parts[0]), Int(parts[1])))
+        }
+        return entries
     }
 
     /// The patch cut at each `diff --git` line, one section per file. It's cut as bytes: in a Swift string "\r\n" is a

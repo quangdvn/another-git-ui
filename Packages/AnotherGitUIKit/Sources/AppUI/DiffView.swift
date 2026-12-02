@@ -287,9 +287,9 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                         path: path, segment: segment, tokens: syntax[path] ?? [:],
                         onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory
                     )
-                case .unavailable:
+                case .unavailable(let file):
                     HStack(spacing: 10) {
-                        Text("Binary file, or a diff too large to show.")
+                        Text(Self.unavailableNote(file))
                             .foregroundStyle(Theme.textSecondary)
                         if let openOnGitHub {
                             Button("Open on GitHub", action: openOnGitHub)
@@ -299,6 +299,15 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                     .padding(12)
                 }
             }
+        }
+    }
+
+    /// A local diff knows whether a file without hunks is binary or too large to show; GitHub's file list doesn't say.
+    nonisolated static func unavailableNote(_ file: PullRequestFile) -> String {
+        switch file.isBinary {
+        case true?: "Binary file."
+        case false?: "Diff too large to show."
+        case nil: "Binary file, or a diff too large to show."
         }
     }
 }

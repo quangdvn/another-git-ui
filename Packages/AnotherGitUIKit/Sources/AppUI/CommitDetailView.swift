@@ -274,7 +274,6 @@ struct ChangesBar: View {
 extension PullRequestFile {
     /// A local change in the shape the diff view takes, with GitHub's status names.
     init(changed file: ChangedFile) {
-        let lines = file.hunks?.flatMap(\.lines) ?? []
         let status = switch file.status {
         case .added: "added"
         case .deleted: "removed"
@@ -283,7 +282,7 @@ extension PullRequestFile {
         case .copied: "copied"
         case .typeChanged: "changed"
         }
-        self.init(path: file.path, previousPath: file.previousPath, status: status, additions: lines.count(where: { $0.kind == .addition }),
-                  deletions: lines.count(where: { $0.kind == .deletion }), hunks: file.hunks)
+        self.init(path: file.path, previousPath: file.previousPath, status: status, additions: file.additions, deletions: file.deletions,
+                  hunks: file.hunks, isBinary: file.isBinary)
     }
 }

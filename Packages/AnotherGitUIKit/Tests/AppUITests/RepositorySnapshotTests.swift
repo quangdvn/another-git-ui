@@ -313,12 +313,15 @@ import Testing
         """)
         let comparison = Comparison(
             ahead: 2, behind: 1, aheadCommits: [Self.commits[2], Self.commits[4]], behindCommits: [Self.commits[0]],
-            files: [ChangedFile(path: "Sources/AppUI/CompareView.swift", status: .added, hunks: hunks)]
+            mergeBase: Self.commits[0].id,
+            files: [ChangedFile(path: "Sources/AppUI/CompareView.swift", status: .added, hunks: hunks),
+                    ChangedFile(path: "Assets/icon.png", status: .added, isBinary: true)]
         )
-        let files = comparison.files.map(PullRequestFile.init(changed:))
+        let files = (comparison.files ?? []).map(PullRequestFile.init(changed:))
+        let (base, head) = (Ref(kind: .remoteBranch, name: "origin/main"), Ref(kind: .branch, name: "feat/compare", isHead: true))
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let view = VStack(alignment: .leading, spacing: 0) {
-                CompareSummary(comparison: comparison, base: Ref(kind: .remoteBranch, name: "origin/main"), head: Ref(kind: .branch, name: "feat/compare", isHead: true), tab: .constant(.ahead))
+                CompareSummary(comparison: comparison, base: base, head: head, tab: .constant(.ahead))
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                 Rectangle().fill(Theme.border).frame(height: 1)
@@ -331,6 +334,13 @@ import Testing
                 } composer: { _, _ in
                     EmptyView()
                 }
+                // BF-12: while comparing, and with nothing to compare.
+                Rectangle().fill(Theme.border).frame(height: 1)
+                CompareSummary(comparison: nil, base: base, head: head, tab: .constant(.ahead))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                CompareEmptyNote(emptiness: .onlyOneRef)
+                    .frame(height: 80)
             }
             .frame(width: 760, alignment: .leading)
             .background(Theme.canvas)
@@ -338,5 +348,16 @@ import Testing
             let url = try Snapshot.write(view, appearance: appearance, name: "compare-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
+    }
+
+    /// BF-12 (QA F6): the sentence groups its counts as the tabs do, and says "Comparing…" until the comparison arrives;
+    /// the Files tab has no count until the files load.
+    @Test func compareSummaryGroupsItsCounts() {
+        let (base, head) = (Ref(kind: .tag, name: "v2.0.0"), Ref(kind: .branch, name: "main", isHead: true))
+        let comparison = Comparison(ahead: 3609, behind: 0, aheadCommits: [], behindCommits: [], mergeBase: Self.commits[0].id)
+
+        #expect(CompareSummary.sentence(comparison, base: base, head: head) == "main is \(3609.formatted()) commits ahead of and 0 behind v2.0.0.")
+        #expect(CompareSummary.sentence(nil, base: base, head: head) == "Comparing…")
+        #expect(CompareSummary.filesLabel(nil) == "Files")
     }
 }
