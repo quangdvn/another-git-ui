@@ -175,14 +175,19 @@ final class DiffLineElement: NSAccessibilityElement {
         setAccessibilityLabel(SpokenDiffLine.label(line))
         setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: "Comment on this line") { [weak textView, row] in
-                textView?.comment(onRow: row) ?? false
+                // Accessibility calls arrive on the main thread.
+                MainActor.assumeIsolated { textView?.comment(onRow: row) ?? false }
             },
         ])
     }
 
     override func accessibilityFrame() -> NSRect {
-        guard let textView, let window = textView.window else { return .zero }
-        return window.convertToScreen(textView.convert(textView.rect(ofRow: row), to: nil))
+        let textView = textView
+        let row = row
+        return MainActor.assumeIsolated {
+            guard let textView, let window = textView.window else { return .zero }
+            return window.convertToScreen(textView.convert(textView.rect(ofRow: row), to: nil))
+        }
     }
 
     override func accessibilityParent() -> Any? {
