@@ -1,5 +1,7 @@
 import AppKit
+import AppState
 import GHAuth
+import QuartzCore
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -60,6 +62,87 @@ import Testing
             let url = try Snapshot.write(view, appearance: appearance, name: "setup-\(fixture.rawValue)-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
+    }
+
+    /// CR-12: the saved appearance, and what each choice sets on the app (nil follows macOS).
+    @Test func appearanceChoices() throws {
+        let defaults = try Self.defaults("choices")
+        #expect(Appearance.saved(in: defaults) == .system)
+        defaults.set("dark", forKey: SettingsKey.appearance)
+        #expect(Appearance.saved(in: defaults) == .dark)
+        defaults.set("sepia", forKey: SettingsKey.appearance)
+        #expect(Appearance.saved(in: defaults) == .system)
+        #expect(Appearance.system.nsAppearance == nil)
+        #expect(Appearance.light.nsAppearance?.name == .aqua)
+        #expect(Appearance.dark.nsAppearance?.name == .darkAqua)
+    }
+
+    /// CR-12 and BF-08: the sidebar's appearance switch shows the choice, picks one, and gives each icon its tooltip.
+    @Test func appearanceSwitchSegments() {
+        var chosen = Appearance.dark
+        let switcher = AppearanceSwitch(selection: Binding(get: { chosen }, set: { chosen = $0 }))
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 200, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: switcher)
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        guard let control = all(window.contentView!).compactMap({ $0 as? NSSegmentedControl }).first else {
+            Issue.record("no segmented control")
+            return
+        }
+        #expect((0..<control.segmentCount).map { control.toolTip(forSegment: $0) } == Appearance.allCases.map(\.help))
+        #expect(control.selectedSegment == 2)
+        control.selectedSegment = 1
+        _ = control.sendAction(control.action, to: control.target)
+        #expect(chosen == .light)
+    }
+
+    /// CR-12: an animated switch crossfades each open window; a switch that changes nothing adds no fade.
+    @Test func switchingCrossfadesOpenWindows() throws {
+        let app = NSApplication.shared
+        let before = app.appearance
+        defer { app.appearance = before }
+        app.appearance = NSAppearance(named: .aqua)
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: Text("Hello").padding())
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        let frame = try #require(Appearance.transitionLayer(of: window))
+
+        Appearance.dark.apply(animated: true)
+        #expect(app.appearance?.name == .darkAqua)
+        #expect((frame.animation(forKey: kCATransition) as? CATransition)?.type == .fade)
+
+        frame.removeAllAnimations()
+        Appearance.dark.apply(animated: true)
+        #expect(frame.animation(forKey: kCATransition) == nil)
+    }
+
+    /// CR-12: the sidebar's footer, with Dark chosen, in light and dark.
+    @Test func sidebarFooterRendersInLightAndDark() throws {
+        let defaults = try Self.defaults("footer")
+        defaults.set(Appearance.dark.rawValue, forKey: SettingsKey.appearance)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // The footer has no background of its own: in the app it sits on the sidebar's glass.
+            let view = SidebarFooter()
+                .background(Theme.sunken)
+                .defaultAppStorage(defaults)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 240, appearance: appearance, name: "sidebar-footer-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    /// One suite per test, emptied first, so test runs don't pile up files in ~/Library/Preferences.
+    static func defaults(_ test: String) throws -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.Appearance.\(test)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
     }
 }
 
