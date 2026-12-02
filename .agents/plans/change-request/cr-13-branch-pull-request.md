@@ -21,7 +21,10 @@ Not yet.
 - **Left for roll-out 2.** Creating the pull request inside the app (title, description, reviewers, draft):
   - GitHub's page does it well;
   - the app writes to GitHub only where a plan says so.
-- **Kept fresh.** The lookup runs when the repository loads and after a branch switch (CR-09). It's cached per branch, with ETags.
+- **Kept fresh.** The lookup runs when the repository loads, on Refresh (⌘R) and after a branch switch (CR-09). Its answers are kept per branch, so a lookup that fails leaves the last ones in place.
+  - Amended while implementing: GraphQL requests are POSTs and get no ETags. One query covers up to 50 branches for 1 point (measured: 44 branches, 1 point), so a lookup per load costs little.
+- **Opening in the app** uses the repository's own account (CR-03), like the lookup. The toolbar's account might not see a private repository of another account. If the app can't open the pull request, GitHub opens it in the browser.
+- **Which branches.** The header chip is for HEAD, looked up under its upstream's name when it tracks a branch of the GitHub remote. The graph's menu covers the branches in the history loaded at that point. Branches of other remotes belong to other repositories and get no item.
 
 ## Steps
 
