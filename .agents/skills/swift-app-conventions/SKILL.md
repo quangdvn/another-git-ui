@@ -73,7 +73,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 
 ## Design (CR-01: Claude-style content on Liquid Glass)
 
-- Full spec: `.agents/plans/cr-01-claude-liquid-glass-design.md`.
+- Full spec: `.agents/plans/change-request/cr-01-claude-liquid-glass-design.md`.
 - Layers: navigation (sidebar, toolbar, menu bar, sheets) is system Liquid Glass, so don't override its backgrounds. Content uses `Theme` (`canvas`, `surface`, `border`, `text…`, `accent`), so views never use raw hex values or system grays.
 - Type: New York serif (`design: .serif`) for headings and detail titles, SF Pro for UI text, SF Mono for code, SHAs and paths.
 - Controls:

@@ -16,7 +16,7 @@ Planned 2026-12-01 by github_copilot from web research plus live checks on this 
 | Language / UI | Swift 6 (6.4.2), SwiftUI plus AppKit where needed, Xcode 27.2 | Smallest native footprint and built-in macOS integrations. The app mostly waits on the network, not the CPU |
 | Minimum OS | macOS 26.0 | SwiftUI `WebView`; 100k-item lists load 6× and update 16× faster (WWDC25) |
 | Distribution | Local builds only (ad-hoc signed, "Sign to Run Locally"), open source so others build from source. App Sandbox OFF, Hardened Runtime ON. No Developer ID or notarization for now | Owner decision 2026-12-01. The sandbox stays off because child processes of a sandboxed app inherit its sandbox, so gh could not read its config or Keychain item |
-| Design | Claude-style content layer on Apple Liquid Glass chrome | CR-01 (`cr-01-claude-liquid-glass-design.md`), owner request 2026-12-01 |
+| Design | Claude-style content layer on Apple Liquid Glass chrome | CR-01 (`../change-request/cr-01-claude-liquid-glass-design.md`), owner request 2026-12-01 |
 | Auth | gh only for `auth status --json hosts` and `auth token -h -u`; tokens kept in memory | `gh auth token` is the supported interface. Reading gh's Keychain item directly triggers password prompts |
 | API | Own URLSession client (GraphQL + REST) | Measured median of 5 runs: `gh api` 533 ms vs. warm URLSession 335 ms |
 | Local git | System `git` CLI behind a `GitEngine` protocol | First 500 commits of git/git (86k) in 114 ms. Could swap in gitoxide via UniFFI later |
@@ -86,7 +86,7 @@ Cache       JSON snapshots in ~/Library/Application Support/AnotherGitUI/<host>/
 
 ## Change requests
 
-- [x] CR-01: Claude-style content on Apple Liquid Glass → `cr-01-claude-liquid-glass-design.md` (accepted 2026-12-01; applies from M0)
+- [x] CR-01: Claude-style content on Apple Liquid Glass → `../change-request/cr-01-claude-liquid-glass-design.md` (accepted 2026-12-01; applies from M0)
 
 ## Risks
 

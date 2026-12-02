@@ -5,7 +5,7 @@ description: Parked - the app ships as source only (owner decision 2026-12-01). 
 
 # macos-release
 
-> **Parked.** The owner builds and runs the app locally, and others build it from source (plan `06-m5-oss-readiness.md`). Don't add Sparkle, signing identities or notarization unless the owner asks to publish binaries.
+> **Parked.** The owner builds and runs the app locally, and others build it from source (plan `.agents/plans/roll-out-1/06-m5-oss-readiness.md`). Don't add Sparkle, signing identities or notarization unless the owner asks to publish binaries.
 
 ## Source-only releases (how v0.1.0 was made, 2026-12-02)
 

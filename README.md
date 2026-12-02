@@ -125,7 +125,7 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `perf:`, `docs:`, `test:`, `refactor:`, `chore:`.
 - Before every pull request, run the `swift test` and `xcodebuild … build` commands above, and fix any new warning in our code. CI runs the same on every pull request.
 - Tests that reach GitHub or Apple Intelligence are opt-in: `AGUI_LIVE=1 swift test --package-path Packages/AnotherGitUIKit --filter <suite>`.
-- New views follow the design rules in [CR-01](.agents/plans/cr-01-claude-liquid-glass-design.md) and get light and dark snapshot tests.
+- New views follow the design rules in [CR-01](.agents/plans/change-request/cr-01-claude-liquid-glass-design.md) and get light and dark snapshot tests.
 - AI coding agents start from [AGENTS.md](AGENTS.md). The skills in `.agents/skills/` hold the project's verified facts.
 
 ## Layout
