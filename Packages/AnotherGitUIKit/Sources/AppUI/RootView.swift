@@ -84,9 +84,11 @@ public struct RootView: View {
                         let count = model.inbox?.inbox?[section].totalCount ?? 0
                         Label(section.title, systemImage: section.systemImage)
                             .badge(count)
-                            // Else VoiceOver takes the badge for the row's title (BF-14).
-                            .accessibilityLabel(section.title)
-                            .accessibilityValue("\(count)")
+                            // A sidebar row takes its title from its text's value, which the badge fills with the count.
+                            // One text that says both keeps the section's name first (BF-14).
+                            .accessibilityRepresentation {
+                                Text(verbatim: count > 0 ? "\(section.title), \(count)" : section.title)
+                            }
                             .tag(SidebarItem.inbox(section))
                     }
                 }
