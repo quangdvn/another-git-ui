@@ -67,7 +67,7 @@ public struct RootView: View {
                         .tag(SidebarItem.setup)
                 }
             }
-            .navigationSplitViewColumnWidth(min: SplitWidths.sidebar, ideal: 220, max: 300)
+            .navigationSplitViewColumnWidth(min: SplitWidths.sidebar, ideal: 220, max: SplitWidths.sidebarMax)
             .dropDestination(for: URL.self) { urls, _ in
                 urls.forEach(add)
                 return !urls.isEmpty
@@ -143,7 +143,7 @@ public struct RootView: View {
             Text(message)
         }
         .tint(Theme.accentStrong)
-        .frame(minWidth: SplitWidths.sidebar + 1 + SplitWidths.content, minHeight: 540)
+        .frame(minWidth: SplitWidths.window, minHeight: 540)
         .onAppear { uiLog.notice("window: appeared") }
     }
 

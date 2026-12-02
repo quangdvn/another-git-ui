@@ -22,9 +22,10 @@ Reported by the owner on 2026-12-02, with a screenshot; also QA finding F3. Stat
 
 ## Steps
 
-1. [ ] Inner minimums of 280 pt (lists, graph) + 360 pt (details), which BF-01's reflowing headers handle.
+1. [ ] Inner minimums of 260 pt (lists, graph) + 340 pt (details), which BF-01's reflowing headers handle.
 2. [ ] Each split's detail side is a stable container (`ZStack`) with the changing content inside, so the divider stays where the user put it.
-3. [ ] The detail column states its minimum (`navigationSplitViewColumnWidth(min: 641)`). The window's minimum width becomes sidebar minimum + detail minimum (860 pt), so the split shrinks the sidebar before the content could overflow.
+3. [ ] The detail column states its minimum (`navigationSplitViewColumnWidth(min: 601)`). The window's minimum width fits the *widest* sidebar plus that: 300 + 1 + 601 = 902 pt.
+   - A first try at 842 pt (narrowest sidebar + content) still overflowed by 88 pt. The split view keeps a sidebar the user widened (289 pt) instead of shrinking it.
 
 → verify: in a real run (Computer Use), at the window's minimum width every screen (inbox with a PR, repository with a commit, history, Compare) fits, with nothing cut off. Clicking several commits with long subjects leaves the divider where it was.
 

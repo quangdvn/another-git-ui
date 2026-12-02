@@ -33,14 +33,17 @@ struct InboxSplitView: View {
     }
 }
 
-/// The smallest list and detail widths of the content splits. Their sum is the detail column's minimum, so the
-/// window never lays content out wider than itself (BF-05).
+/// The smallest list and detail widths of the content splits, and the sidebar's range. The window's minimum width
+/// fits the widest sidebar plus the content's minimum, so content is never laid out wider than the window (BF-05):
+/// the split view keeps a sidebar the user widened rather than shrinking it.
 enum SplitWidths {
-    static let list: CGFloat = 280
-    static let detail: CGFloat = 360
+    static let list: CGFloat = 260
+    static let detail: CGFloat = 340
     /// Both sides and the divider.
     static let content = list + detail + 1
     static let sidebar: CGFloat = 200
+    static let sidebarMax: CGFloat = 300
+    static let window = sidebarMax + 1 + content
 }
 
 /// One inbox section. Selecting a row shows its detail; Return or double-click opens it on GitHub.
