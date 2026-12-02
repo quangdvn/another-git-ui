@@ -17,7 +17,8 @@ Not yet.
   - none, when the branch is on GitHub: "Create Pull Request…". It opens GitHub's compare page for the branch against the default branch, in the browser;
   - none, when the branch isn't on GitHub: "Not on GitHub", with a tooltip saying it has to be pushed first.
   - The default branch, and a detached HEAD, show no chip.
-- **Branches in the graph.** A branch pill's context menu offers "Open Pull Request #42" or "Create Pull Request…". That's for local branches with an upstream on GitHub, and for remote branches.
+- **Branches in the graph.** A commit row's context menu offers "Open Pull Request #42" or "Create Pull Request for <branch>…" for the branches on that commit. That's for local branches with an upstream on GitHub, and for remote branches.
+  - Amended while implementing: the menu is on the row rather than on each pill. The row is one VoiceOver element whose context menu items are also its actions (skill `swift-app-conventions`); a pill is a small target and isn't an element of its own. A branch and its upstream share one item.
 - **Left for roll-out 2.** Creating the pull request inside the app (title, description, reviewers, draft):
   - GitHub's page does it well;
   - the app writes to GitHub only where a plan says so.

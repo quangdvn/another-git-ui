@@ -196,13 +196,31 @@ struct HistoryRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        // The pills' pull request items, for VoiceOver (CR-13).
-        .accessibilityActions {
-            if let menu {
-                ForEach(menu.actions(for: row.commit.refs), id: \.title) { item in
-                    Button(item.title) { menu.open(item.status) }
+        // The pull requests of the branches on this commit (CR-13): one menu for the row, which is one VoiceOver element,
+        // so its items are the row's actions too.
+        .modifier(PullRequestItems(items: menu?.actions(for: row.commit.refs) ?? [], open: menu?.open))
+    }
+}
+
+private struct PullRequestItems: ViewModifier {
+    let items: [(title: String, status: BranchPullRequestStatus)]
+    let open: (@MainActor (BranchPullRequestStatus) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open, !items.isEmpty {
+            content
+                .contextMenu {
+                    ForEach(items, id: \.title) { item in
+                        Button(item.title) { open(item.status) }
+                    }
                 }
-            }
+                .accessibilityActions {
+                    ForEach(items, id: \.title) { item in
+                        Button(item.title) { open(item.status) }
+                    }
+                }
+        } else {
+            content
         }
     }
 }
@@ -462,17 +480,17 @@ struct BranchPullRequestChip: View {
         }
     }
 
-    /// A branch pill's context menu item and its row's VoiceOver action.
-    nonisolated static func action(_ status: BranchPullRequestStatus) -> String? {
+    /// A commit row's context menu item and VoiceOver action, naming the branch for Create.
+    nonisolated static func action(_ status: BranchPullRequestStatus, branch: String) -> String? {
         switch status {
         case .pullRequest(let pullRequest): "Open Pull Request #\(pullRequest.number)"
-        case .create: "Create Pull Request…"
+        case .create: "Create Pull Request for \(branch)…"
         case .notOnGitHub: nil
         }
     }
 }
 
-/// The graph's branch pills and their pull requests (CR-13). Equal when the statuses are, so a redraw of the screen
+/// The graph's branches and their pull requests (CR-13). Equal when the statuses are, so a redraw of the screen
 /// doesn't redraw every row.
 struct BranchPullRequestMenu: Equatable {
     let statuses: [Ref: BranchPullRequestStatus]
@@ -482,10 +500,14 @@ struct BranchPullRequestMenu: Equatable {
         lhs.statuses == rhs.statuses
     }
 
-    /// Each pill's item, in the row's order.
+    /// One item per pull request or page to create one, in the order of the commit's refs: a branch and its upstream
+    /// share one.
     func actions(for refs: [Ref]) -> [(title: String, status: BranchPullRequestStatus)] {
-        refs.compactMap { ref in
-            statuses[ref].flatMap { status in BranchPullRequestChip.action(status).map { ($0, status) } }
+        var seen: [BranchPullRequestStatus] = []
+        return refs.compactMap { ref in
+            guard let status = statuses[ref], !seen.contains(status), let title = BranchPullRequestChip.action(status, branch: ref.name) else { return nil }
+            seen.append(status)
+            return (title, status)
         }
     }
 }
@@ -524,18 +546,11 @@ struct CommitRow: View {
 
 struct RefPill: View {
     let ref: Ref
-    /// Set on the graph's pills only (CR-13).
-    @Environment(\.branchPullRequestMenu) private var menu
 
     var body: some View {
         // Long names truncate in the middle; the help tag has the whole name.
         CappedWidth(maxWidth: 220) { pill }
             .help(ref.name)
-            .contextMenu {
-                if let menu, let item = menu.actions(for: [ref]).first {
-                    Button(item.title) { menu.open(item.status) }
-                }
-            }
     }
 
     @ViewBuilder private var pill: some View {

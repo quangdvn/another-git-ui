@@ -82,6 +82,18 @@ import Testing
         }
     }
 
+    /// CR-13: a commit row offers one item per pull request, so a branch and its upstream share one; Create names its
+    /// branch; an unpushed branch or a tag offers nothing.
+    @Test func aRowOffersOneItemPerPullRequest() {
+        let pullRequest = BranchPullRequestStatus.pullRequest(BranchPullRequest(number: 8, title: "Graph", url: URL(string: "https://github.com/octo/app/pull/8")!, state: .open))
+        let create = BranchPullRequestStatus.create(URL(string: "https://github.com/octo/app/compare/main...topic?expand=1")!)
+        let refs = [Ref(kind: .branch, name: "feature", isHead: true), Ref(kind: .remoteBranch, name: "origin/feature"),
+                    Ref(kind: .remoteBranch, name: "origin/topic"), Ref(kind: .branch, name: "spike"), Ref(kind: .tag, name: "v1")]
+        let menu = BranchPullRequestMenu(statuses: [refs[0]: pullRequest, refs[1]: pullRequest, refs[2]: create, refs[3]: .notOnGitHub], open: { _ in })
+
+        #expect(menu.actions(for: refs).map(\.title) == ["Open Pull Request #8", "Create Pull Request for origin/topic…"])
+    }
+
     /// CR-13: the pull request chip in each of its forms, after the branch, light and dark.
     @Test func pullRequestChipsRenderInLightAndDark() throws {
         let url = URL(string: "https://github.com/octo/another-git-ui/pull/42")!
