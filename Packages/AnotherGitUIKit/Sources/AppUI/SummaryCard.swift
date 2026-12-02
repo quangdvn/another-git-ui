@@ -51,6 +51,9 @@ struct SummaryCard: View {
                 Text(Self.describe(progress))
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
+                Spacer()
+                Button("Cancel", action: store.cancel)
+                    .buttonStyle(.glass)
             }
         case .done(let text, let author):
             SummaryText(text: text)

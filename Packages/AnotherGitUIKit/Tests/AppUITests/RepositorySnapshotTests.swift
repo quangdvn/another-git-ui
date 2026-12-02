@@ -235,6 +235,25 @@ import Testing
         #expect(height(SplitWidths.detail) == height(900))
     }
 
+    /// BF-14: in the narrowest detail pane the changes bar keeps its short label whole ("25 files", never "25…"), giving up
+    /// the line counts when they don't fit beside it, light and dark.
+    @Test func theChangesBarKeepsItsShortLabelWhole() throws {
+        func files(_ count: Int, additions: Int, deletions: Int) -> [PullRequestFile] {
+            (0..<count).map { PullRequestFile(path: "Sources/File\($0).swift", previousPath: nil, status: "modified", additions: additions, deletions: deletions, hunks: []) }
+        }
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(spacing: 0) {
+                ChangesBar(files: files(25, additions: 719, deletions: 69), layout: .constant(.unified))
+                Rectangle().fill(Theme.border).frame(height: 1)
+                ChangesBar(files: files(3, additions: 4, deletions: 1), layout: .constant(.split))
+            }
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: SplitWidths.detail, appearance: appearance, name: "changes-bar-narrowest-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     /// BF-01: at any width, ref names, the commit ID and the parents stay on one line each.
     @Test func commitHeaderReflowsAtNarrowWidths() throws {
         let commit = Self.commit("c7", ["26"], "docs: record the local install recipe and pruning after merges", "Ada", hoursAgo: 0.1, refs: [

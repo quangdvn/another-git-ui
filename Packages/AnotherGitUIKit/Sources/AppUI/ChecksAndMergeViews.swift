@@ -187,8 +187,8 @@ struct MergeSheet: View {
                             .help("Merge automatically once required reviews and checks pass")
                     }
                     Spacer()
+                    // A plain button, so only the confirmation stands out (BF-14).
                     Button("Cancel", action: close)
-                        .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Button("Confirm \(Self.title(method))") { run { await store.merge(method) } }
                         .buttonStyle(.glassProminent)
