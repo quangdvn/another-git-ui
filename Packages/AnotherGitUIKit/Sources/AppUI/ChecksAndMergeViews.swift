@@ -90,7 +90,14 @@ struct JobLogText: NSViewRepresentable {
 
 final class JobLogScrollView: NSScrollView {
     let textView = NSTextView(usingTextLayoutManager: true)
-    private var scrollsToEnd = false
+    /// While the end is in view the log keeps it there, like a terminal (BF-17): TextKit 2 refines the height of text it
+    /// hasn't laid out yet, and a resize rewraps it, so the end can move after a scroll. Scrolling away, by any means,
+    /// stops that; scrolling back to the end starts it again.
+    private(set) var keepsEnd = false
+    /// A new log waits for its first layout in a window to scroll to its end.
+    private var opensAtEnd = false
+    private var isScrollingToEnd = false
+    private var lastOrigin = NSPoint.zero
 
     init() {
         super.init(frame: .zero)
@@ -111,7 +118,11 @@ final class JobLogScrollView: NSScrollView {
         textView.textContainer?.widthTracksTextView = true
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.setAccessibilityLabel("Job log")
+        textView.postsFrameChangedNotifications = true
+        contentView.postsBoundsChangedNotifications = true
         documentView = textView
+        NotificationCenter.default.addObserver(self, selector: #selector(textViewResized), name: NSView.frameDidChangeNotification, object: textView)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: contentView)
     }
 
     @available(*, unavailable)
@@ -122,17 +133,46 @@ final class JobLogScrollView: NSScrollView {
     func show(_ text: String) {
         guard textView.string != text else { return }
         textView.string = text
-        scrollsToEnd = true
+        // The caret at the end: whatever scrolls it into view, such as becoming first responder, keeps the end shown.
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        opensAtEnd = true
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         // Once the sheet has its size, so the end is where the wrapped text really ends.
-        if scrollsToEnd, window != nil, bounds.width > 0 {
-            scrollsToEnd = false
-            textView.scrollToEndOfDocument(nil)
+        if opensAtEnd || keepsEnd {
+            scrollToEnd()
         }
+    }
+
+    @objc private func textViewResized() {
+        if opensAtEnd || keepsEnd {
+            scrollToEnd()
+        }
+    }
+
+    /// Any scroll that isn't the log's own: it keeps its end only if the end is still in view. A resize changes the clip
+    /// view's size but not its origin, so it doesn't count.
+    @objc private func scrolled() {
+        let origin = contentView.bounds.origin
+        defer { lastOrigin = origin }
+        guard origin != lastOrigin, !isScrollingToEnd, !opensAtEnd else { return }
+        keepsEnd = isAtEnd
+    }
+
+    var isAtEnd: Bool {
+        documentVisibleRect.maxY >= textView.frame.height - 1
+    }
+
+    private func scrollToEnd() {
+        guard !isScrollingToEnd, window != nil, bounds.width > 0 else { return }
+        isScrollingToEnd = true
+        defer { isScrollingToEnd = false }
+        textView.scrollToEndOfDocument(nil)
+        opensAtEnd = false
+        keepsEnd = true
     }
 }
 
