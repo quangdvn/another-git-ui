@@ -47,10 +47,9 @@ import Testing
             } composer: { _, _ in
                 EmptyView()
             }
-                .frame(width: 900)
                 .background(Theme.canvas)
                 .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-            let url = try Snapshot.write(view, appearance: appearance, name: "diff-\(layout.rawValue)-\(suffix)")
+            let url = try Snapshot.writeHosted(view, width: 900, appearance: appearance, name: "diff-\(layout.rawValue)-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }

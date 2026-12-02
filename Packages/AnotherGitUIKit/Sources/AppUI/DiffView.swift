@@ -13,8 +13,8 @@ enum DiffLayout: String, CaseIterable {
 enum DiffItem: Identifiable {
     case file(PullRequestFile, isCollapsed: Bool)
     case hunk(file: String, DiffHunk)
-    case line(file: String, DiffLine)
-    case split(file: String, SplitRow)
+    /// Lines drawn as one selectable text (BF-02).
+    case segment(file: String, DiffSegment)
     case unavailable(PullRequestFile)
     case thread(file: String, PullRequestDetail.ReviewThread)
     case composer(ComposerTarget, lineText: String)
@@ -23,8 +23,7 @@ enum DiffItem: Identifiable {
         switch self {
         case .file(let file, _): "f:\(file.path)"
         case .hunk(let path, let hunk): "h:\(path):\(hunk.id)"
-        case .line(let path, let line): "l:\(path):\(line.id)"
-        case .split(let path, let row): "s:\(path):\(row.id)"
+        case .segment(let path, let segment): "g:\(path):\(segment.id)"
         case .unavailable(let file): "u:\(file.path)"
         case .thread(_, let thread): "t:\(thread.id)"
         case .composer(let target, _): "c:\(target.path):\(target.lineID):\(target.side)"
@@ -34,8 +33,8 @@ enum DiffItem: Identifiable {
     /// Files longer than this start collapsed, so huge generated files don't swamp the list.
     static let collapseThreshold = 400
 
-    /// Threads go right after the line they're on (`LEFT` threads by old line number, `RIGHT` by new);
-    /// threads whose line isn't in the diff, such as outdated ones, go at the end of their file.
+    /// Threads go right after the line they're on (`LEFT` threads by old line number, `RIGHT` by new), ending the
+    /// segment there; threads whose line isn't in the diff, such as outdated ones, go at the end of their file.
     static func make(
         _ files: [PullRequestFile],
         layout: DiffLayout,
@@ -70,20 +69,36 @@ enum DiffItem: Identifiable {
             if let hunks = file.hunks {
                 for hunk in hunks {
                     items.append(.hunk(file: file.path, hunk))
+                    let words = UnifiedDiff.wordChanges(in: hunk)
+                    var segment = DiffSegment(layout: layout, words: words)
+                    func close() {
+                        if segment.count > 0 {
+                            items.append(.segment(file: file.path, segment))
+                            segment = DiffSegment(layout: layout, words: words)
+                        }
+                    }
                     switch layout {
                     case .unified:
                         for line in hunk.lines {
-                            items.append(.line(file: file.path, line))
-                            items += threads(on: line)
-                            items += composerItem(on: line, side: line.kind == .deletion ? "LEFT" : "RIGHT")
+                            segment.lines.append(line)
+                            let inline = threads(on: line) + composerItem(on: line, side: line.kind == .deletion ? "LEFT" : "RIGHT")
+                            if !inline.isEmpty || segment.count == DiffSegment.maxRows {
+                                close()
+                            }
+                            items += inline
                         }
                     case .split:
                         for row in UnifiedDiff.splitRows(hunk) {
-                            items.append(.split(file: file.path, row))
-                            items += threads(on: row.left) + threads(on: row.right)
-                            items += composerItem(on: row.left, side: "LEFT") + composerItem(on: row.right, side: "RIGHT")
+                            segment.pairs.append(row)
+                            let inline = threads(on: row.left) + threads(on: row.right)
+                                + composerItem(on: row.left, side: "LEFT") + composerItem(on: row.right, side: "RIGHT")
+                            if !inline.isEmpty || segment.count == DiffSegment.maxRows {
+                                close()
+                            }
+                            items += inline
                         }
                     }
+                    close()
                 }
             } else {
                 items.append(.unavailable(file))
@@ -267,19 +282,11 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.info.opacity(0.08))
                         .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of These Lines", .hunk(path, hunk))] : [], onHistory: onHistory))
-                case .line(let path, let line):
-                    UnifiedLineRow(line: line, tokens: syntax[path]?[line.id], onComment: commentAction(ComposerTarget.unified(path: path, line: line)))
-                        .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of This Line", .line(path, line))] : [], onHistory: onHistory))
-                case .split(let path, let row):
-                    // Both halves take the taller half's height when a line wraps.
-                    HStack(spacing: 0) {
-                        SplitHalf(line: row.left, side: .old, tokens: row.left.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.left.flatMap { ComposerTarget(path: path, line: $0, side: "LEFT") }))
-                            .modifier(HistoryMenu(items: offersLineHistory ? row.left.map { [("Show History of This Line", .line(path, $0))] } ?? [] : [], onHistory: onHistory))
-                        Rectangle().fill(Theme.border).frame(width: 1)
-                        SplitHalf(line: row.right, side: .new, tokens: row.right.flatMap { syntax[path]?[$0.id] }, onComment: commentAction(row.right.flatMap { ComposerTarget(path: path, line: $0, side: "RIGHT") }))
-                            .modifier(HistoryMenu(items: offersLineHistory ? row.right.map { [("Show History of This Line", .line(path, $0))] } ?? [] : [], onHistory: onHistory))
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+                case .segment(let path, let segment):
+                    DiffSegmentRows(
+                        path: path, segment: segment, tokens: syntax[path] ?? [:],
+                        onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory
+                    )
                 case .unavailable:
                     HStack(spacing: 10) {
                         Text("Binary file, or a diff too large to show.")
@@ -293,13 +300,6 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
                 }
             }
         }
-    }
-}
-
-extension DiffRows {
-    func commentAction(_ target: ComposerTarget?) -> (() -> Void)? {
-        guard let onComment, let target else { return nil }
-        return { onComment(target) }
     }
 }
 
@@ -318,32 +318,6 @@ struct HistoryMenu: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-/// A small "+" in the gutter, shown while the pointer is over a line that can take a comment.
-struct CommentButton: ViewModifier {
-    let action: (() -> Void)?
-    let offset: CGFloat
-    @State private var isHovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .leading) {
-                if let action, isHovering {
-                    Button(action: action) {
-                        Image(systemName: "plus")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 16, height: 16)
-                            .background(Theme.accentStrong, in: .rect(cornerRadius: 4, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Comment on this line")
-                    .padding(.leading, offset)
-                }
-            }
-            .onHover { isHovering = $0 }
     }
 }
 
@@ -416,81 +390,6 @@ struct FileHeaderRow: View {
     }
 }
 
-struct UnifiedLineRow: View {
-    let line: DiffLine
-    var tokens: [SyntaxToken]?
-    var onComment: (() -> Void)?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            LineNumber(number: line.oldLine)
-            LineNumber(number: line.newLine)
-            DiffText(line: line, tokens: tokens)
-        }
-        // Backgrounds take the row's full height, so the gutters stay tinted when a long line wraps.
-        .background(alignment: .leading) { line.kind.gutter.frame(width: LineNumber.width * 2) }
-        .background(line.kind.background)
-        .modifier(CommentButton(action: onComment, offset: LineNumber.width * 2 - 18))
-        .modifier(SpokenDiffLine(line: line, onComment: onComment))
-    }
-}
-
-/// VoiceOver reads a diff line as one element, such as "Added line 13: let x = 1", instead of its numbers, marker
-/// and text one by one. Commenting stays available as an action.
-struct SpokenDiffLine: ViewModifier {
-    let line: DiffLine?
-    let onComment: (() -> Void)?
-
-    func body(content: Content) -> some View {
-        if let line {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.label(line))
-                .accessibilityActions {
-                    if let onComment {
-                        Button("Comment on this line", action: onComment)
-                    }
-                }
-        } else {
-            content.accessibilityHidden(true)
-        }
-    }
-
-    nonisolated static func label(_ line: DiffLine) -> String {
-        let text = line.text.trimmingCharacters(in: .whitespaces).isEmpty ? "blank" : line.text
-        return switch line.kind {
-        case .addition: "Added line \(line.newLine ?? 0): \(text)"
-        case .deletion: "Removed line \(line.oldLine ?? 0): \(text)"
-        case .context: "Line \(line.newLine ?? line.oldLine ?? 0): \(text)"
-        }
-    }
-}
-
-struct SplitHalf: View {
-    enum Side { case old, new }
-
-    let line: DiffLine?
-    let side: Side
-    var tokens: [SyntaxToken]?
-    var onComment: (() -> Void)?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            if let line {
-                LineNumber(number: side == .old ? line.oldLine : line.newLine)
-                DiffText(line: line, tokens: tokens)
-            } else {
-                Color.clear.frame(maxWidth: .infinity, minHeight: 18)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(alignment: .leading) { line?.kind.gutter.frame(width: LineNumber.width) }
-        .background(line.map { $0.kind.background } ?? Theme.sunken.opacity(0.5))
-        .modifier(CommentButton(action: onComment, offset: LineNumber.width - 18))
-        .modifier(SpokenDiffLine(line: line, onComment: onComment))
-    }
-}
-
 struct LineNumber: View {
     static let width: CGFloat = 48
 
@@ -506,32 +405,8 @@ struct LineNumber: View {
     }
 }
 
-struct DiffText: View {
-    let line: DiffLine
-    var tokens: [SyntaxToken]?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Text(line.kind.marker)
-                .foregroundStyle(line.kind.markerColor)
-                .frame(width: 16)
-            Text(Self.styled(line.text, tokens: tokens))
-                .foregroundStyle(Theme.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            if line.hasNoNewline {
-                Image(systemName: "nosign")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.danger)
-                    .padding(.leading, 4)
-                    .help("No newline at end of file")
-            }
-        }
-        .font(Theme.code)
-        .padding(.vertical, 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
+/// A line of code in its syntax colors, for SwiftUI text (blame).
+enum DiffText {
     /// The line in its syntax colors. Tabs become four spaces after the token offsets are applied.
     static func styled(_ text: String, tokens: [SyntaxToken]?) -> AttributedString {
         guard !text.isEmpty else { return AttributedString(" ") }
@@ -572,40 +447,6 @@ extension SyntaxToken.Kind {
         case .type: Theme.syntaxType
         case .function: Theme.syntaxFunction
         case .punctuation: Theme.textSecondary
-        }
-    }
-}
-
-extension DiffLine.Kind {
-    var marker: String {
-        switch self {
-        case .addition: "+"
-        case .deletion: "−"
-        case .context: " "
-        }
-    }
-
-    var markerColor: Color {
-        switch self {
-        case .addition: Theme.success
-        case .deletion: Theme.danger
-        case .context: Theme.textTertiary
-        }
-    }
-
-    var background: Color {
-        switch self {
-        case .addition: Theme.success.opacity(0.12)
-        case .deletion: Theme.danger.opacity(0.10)
-        case .context: .clear
-        }
-    }
-
-    var gutter: Color {
-        switch self {
-        case .addition: Theme.success.opacity(0.10)
-        case .deletion: Theme.danger.opacity(0.08)
-        case .context: Theme.sunken.opacity(0.6)
         }
     }
 }
