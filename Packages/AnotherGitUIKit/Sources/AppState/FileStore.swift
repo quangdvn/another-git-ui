@@ -11,6 +11,8 @@ public enum SettingsKey {
     public static let repositories = "repositories"
     /// The accounts the user picked for repositories: path → account storage key (CR-03).
     public static let repositoryAccounts = "repositoryAccounts"
+    /// The sidebar's folded repository groups (CR-05).
+    public static let collapsedRepositoryGroups = "collapsedRepositoryGroups"
     /// The command palette's recent item IDs, most recent first.
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.

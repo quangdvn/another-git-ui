@@ -7,9 +7,18 @@ import SwiftUI
 struct RepositoryGroupHeader: View {
     let kind: RepositoryGroup.Kind
     let avatarURL: URL?
+    /// The toolbar's account: its label is in the primary colour, the other groups' in the secondary one (CR-05).
+    var isShown = false
+    var count = 0
     private let avatars = AvatarImages.shared
 
     var body: some View {
+        label
+            .foregroundStyle(isShown ? Theme.text : Theme.textSecondary)
+            .accessibilityValue((count == 1 ? "1 repository" : "\(count) repositories") + (isShown ? ", shown in the toolbar" : ""))
+    }
+
+    @ViewBuilder private var label: some View {
         switch kind {
         case .account(let account):
             HStack(spacing: 6) {

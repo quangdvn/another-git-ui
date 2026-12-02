@@ -120,7 +120,8 @@ import Testing
         #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer gho_octo")
     }
 
-    @Test func sidebarGroupsPutTheShownAccountFirst() async throws {
+    /// CR-05: the groups follow the accounts' fixed order, whichever account is shown.
+    @Test func sidebarGroupsKeepTheirOrderWhenTheShownAccountChanges() async throws {
         let defaults = Self.defaults(#function)
         defaults.set(Self.work.storageKey, forKey: SettingsKey.selectedAccount)
         let runner = FakeCommandRunner { _ in .exited(1) }
@@ -152,7 +153,12 @@ import Testing
             keys: { _ in [] },
             access: { _, _ in .read }
         ))
-        #expect(reloaded.repositoryGroups.map(\.kind) == [.account(Self.work), .account(Self.personal), .other, .localOnly])
-        #expect(reloaded.repositoryGroups.first?.repositories == [try #require(byName["theirs"])])
+        let order: [RepositoryGroup.Kind] = [.account(Self.personal), .account(Self.work), .other, .localOnly]
+        #expect(reloaded.repositoryGroups.map(\.kind) == order)
+        #expect(reloaded.repositoryGroups.first?.repositories == [try #require(byName["mine"])])
+        reloaded.accounts.select(Self.personal)
+        #expect(reloaded.repositoryGroups.map(\.kind) == order)
+        reloaded.accounts.select(Self.work)
+        #expect(reloaded.repositoryGroups.map(\.kind) == order)
     }
 }

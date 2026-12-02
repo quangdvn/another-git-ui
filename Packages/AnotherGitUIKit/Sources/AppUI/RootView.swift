@@ -61,8 +61,11 @@ public struct RootView: View {
                             .tag(SidebarItem.inbox(section))
                     }
                 }
-                repositorySections
-                Section {
+                Section("Repositories") {
+                    repositoryRows
+                    addRepositoryButton
+                }
+                Section("GitHub CLI") {
                     Label("Setup", systemImage: "checklist")
                         .tag(SidebarItem.setup)
                 }
@@ -147,25 +150,29 @@ public struct RootView: View {
         .onAppear { uiLog.notice("window: appeared") }
     }
 
-    /// Repositories grouped by the account they belong to (CR-03); "Add Repository…" closes the last group.
-    @ViewBuilder private var repositorySections: some View {
-        let groups = model.repositoryGroups
-        if groups.isEmpty {
-            Section("Repositories") { addRepositoryButton }
-        } else {
-            ForEach(groups) { group in
-                Section {
+    /// Repositories grouped by the account they belong to (CR-03). Each group folds away, the groups keep a fixed order,
+    /// and the shown account's stands out (CR-05). Before detection has run, the repositories are listed without groups.
+    @ViewBuilder private var repositoryRows: some View {
+        ForEach(model.repositoryGroups) { group in
+            if group.kind == .pending {
+                ForEach(group.repositories, id: \.self) { repositoryRow($0) }
+            } else {
+                DisclosureGroup(isExpanded: expansion(of: group.kind)) {
                     ForEach(group.repositories, id: \.self) { repositoryRow($0) }
-                    if group.id == groups.last?.id {
-                        addRepositoryButton
+                } label: {
+                    if case .account(let account) = group.kind {
+                        RepositoryGroupHeader(kind: group.kind, avatarURL: model.accounts.avatars[account], isShown: account == model.accounts.selection,
+                                              count: group.repositories.count)
+                    } else {
+                        RepositoryGroupHeader(kind: group.kind, avatarURL: nil, count: group.repositories.count)
                     }
-                } header: {
-                    RepositoryGroupHeader(kind: group.kind, avatarURL: {
-                        if case .account(let account) = group.kind { model.accounts.avatars[account] } else { nil }
-                    }())
                 }
             }
         }
+    }
+
+    private func expansion(of group: RepositoryGroup.Kind) -> Binding<Bool> {
+        Binding { !model.repositories.isCollapsed(group) } set: { model.repositories.setCollapsed(!$0, group) }
     }
 
     private func repositoryRow(_ repository: Repository) -> some View {

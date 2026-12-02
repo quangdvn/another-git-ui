@@ -9,6 +9,8 @@ public final class RepositoriesStore {
     public private(set) var repositories: [Repository] = []
     /// Why the last add failed, in words that say what to do.
     public var addError: String?
+    /// The sidebar groups the user folded (CR-05).
+    public private(set) var collapsedGroups: Set<String>
 
     @ObservationIgnored private let git: Git
     @ObservationIgnored private let defaults: UserDefaults
@@ -17,6 +19,20 @@ public final class RepositoriesStore {
         self.git = git
         self.defaults = defaults
         repositories = (defaults.data(forKey: SettingsKey.repositories)).flatMap { try? JSONDecoder().decode([Repository].self, from: $0) } ?? []
+        collapsedGroups = Set(defaults.stringArray(forKey: SettingsKey.collapsedRepositoryGroups) ?? [])
+    }
+
+    public func isCollapsed(_ group: RepositoryGroup.Kind) -> Bool {
+        collapsedGroups.contains(group.storageKey)
+    }
+
+    public func setCollapsed(_ collapsed: Bool, _ group: RepositoryGroup.Kind) {
+        if collapsed {
+            collapsedGroups.insert(group.storageKey)
+        } else {
+            collapsedGroups.remove(group.storageKey)
+        }
+        defaults.set(collapsedGroups.sorted(), forKey: SettingsKey.collapsedRepositoryGroups)
     }
 
     /// Links the repository at or above `url` (once) and returns it, so the caller can select it.

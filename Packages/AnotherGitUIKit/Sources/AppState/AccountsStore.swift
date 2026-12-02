@@ -29,12 +29,13 @@ public final class AccountsStore {
         store(fallback?.id)
     }
 
-    /// The account for `host`: the shown one when it's on that host, else the first signed-in account there.
+    /// The account for `host`: the shown one when it's on that host, else gh's active account there, else the first
+    /// signed-in one.
     public func account(forHost host: String) -> AccountID? {
         if let selection, selection.host == host {
             return selection
         }
-        return accounts.first { $0.id.host == host }?.id
+        return (accounts.first { $0.id.host == host && $0.isActive } ?? accounts.first { $0.id.host == host })?.id
     }
 
     public func setAvatar(_ url: URL?, for account: AccountID) {

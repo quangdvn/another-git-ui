@@ -201,3 +201,15 @@ public struct RepositoryGroup: Identifiable, Equatable, Sendable {
     public var repositories: [Repository]
     public var id: Kind { kind }
 }
+
+extension RepositoryGroup.Kind {
+    /// How a folded group is saved (CR-05).
+    var storageKey: String {
+        switch self {
+        case .account(let account): "account:\(account.storageKey)"
+        case .other: "other"
+        case .localOnly: "local"
+        case .pending: "pending"
+        }
+    }
+}
