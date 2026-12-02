@@ -40,6 +40,12 @@ public struct NotificationThread: Sendable, Hashable, Decodable, Identifiable {
         self.repository = repository
     }
 
+    /// The pull request's number, from a subject URL such as `…/repos/o/r/pulls/12`.
+    public var pullRequestNumber: Int? {
+        guard let parts = subject.url?.pathComponents, parts.count >= 2, parts[parts.count - 2] == "pulls" else { return nil }
+        return Int(parts[parts.count - 1])
+    }
+
     /// The page to open in a browser: `/repos/o/r/pulls/1` (github.com or `/api/v3` on GHES) becomes `/o/r/pull/1`.
     public var webURL: URL? {
         guard let url = subject.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
