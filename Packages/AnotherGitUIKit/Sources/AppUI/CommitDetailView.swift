@@ -244,19 +244,22 @@ struct ChangesBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // Narrow panes get the short label; counts never break across lines (BF-05).
+            // Narrow panes get the short label, then go without the line counts; the label never truncates ("23…"),
+            // and counts never break across lines (BF-05, BF-14).
             ViewThatFits(in: .horizontal) {
-                Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
-                Text(files.count == 1 ? "1 file" : "\(files.count) files")
+                HStack(spacing: 12) {
+                    Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
+                    counts
+                }
+                HStack(spacing: 12) {
+                    Text(shortLabel)
+                    counts
+                }
+                Text(shortLabel)
+                    .fixedSize()
             }
             .lineLimit(1)
             .foregroundStyle(Theme.textSecondary)
-            HStack(spacing: 3) {
-                Text("+\(files.reduce(0) { $0 + $1.additions })").foregroundStyle(Theme.success)
-                Text("−\(files.reduce(0) { $0 + $1.deletions })").foregroundStyle(Theme.danger)
-            }
-            .font(.callout.monospacedDigit())
-            .fixedSize()
             Spacer(minLength: 8)
             Picker("Layout", selection: $layout) {
                 Text("Unified").tag(DiffLayout.unified)
@@ -268,6 +271,19 @@ struct ChangesBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+
+    private var shortLabel: String {
+        files.count == 1 ? "1 file" : "\(files.count) files"
+    }
+
+    private var counts: some View {
+        HStack(spacing: 3) {
+            Text("+\(files.reduce(0) { $0 + $1.additions })").foregroundStyle(Theme.success)
+            Text("−\(files.reduce(0) { $0 + $1.deletions })").foregroundStyle(Theme.danger)
+        }
+        .font(.callout.monospacedDigit())
+        .fixedSize()
     }
 }
 

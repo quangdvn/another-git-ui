@@ -190,7 +190,7 @@ struct MergeSheet: View {
                 .font(Theme.heading(20))
                 .foregroundStyle(Theme.text)
             if let detail {
-                Text("#\(detail.number) \(detail.title)")
+                Text(verbatim: "#\(detail.number) \(detail.title)")
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(2)
                 HStack(spacing: 6) {
@@ -227,8 +227,8 @@ struct MergeSheet: View {
                             .help("Merge automatically once required reviews and checks pass")
                     }
                     Spacer()
+                    // A plain button, so only the confirmation stands out (BF-14).
                     Button("Cancel", action: close)
-                        .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Button("Confirm \(Self.title(method))") { run { await store.merge(method) } }
                         .buttonStyle(.glassProminent)

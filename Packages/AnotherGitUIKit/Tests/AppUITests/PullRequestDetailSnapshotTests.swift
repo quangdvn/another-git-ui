@@ -142,4 +142,34 @@ import Testing
         let width = SplitWidths.detail - 2 * 28
         #expect(NSHostingController(rootView: content).sizeThatFits(in: CGSize(width: width, height: 100_000)).width <= width)
     }
+
+    nonisolated static let detailReply = #"""
+    {"data":{"repository":{"pullRequest":{"id":"PR_1","number":3335,"title":"Add a commit graph with lane layout","url":"https://github.com/octo-org/app/pull/3335",
+     "state":"OPEN","isDraft":false,"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z","author":{"login":"octo-one","avatarUrl":null},
+     "baseRefName":"main","headRefName":"feat/commit-graph","headRefOid":"abc","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"APPROVED",
+     "viewerDidAuthor":false,"viewerCanUpdate":true,"viewerCanEnableAutoMerge":true,"viewerCanDisableAutoMerge":false,"viewerCanMergeAsAdmin":false,
+     "autoMergeRequest":null,"repository":{"mergeCommitAllowed":true,"squashMergeAllowed":true,"rebaseMergeAllowed":false,"autoMergeAllowed":true,
+     "viewerDefaultMergeMethod":"SQUASH","viewerPermission":"WRITE"},"additions":120,"deletions":8,"changedFiles":3,"bodyHTML":"","bodyText":"",
+     "reviewRequests":{"nodes":[]},"latestReviews":{"nodes":[]},"files":{"totalCount":0,"nodes":[]},"reviewThreads":{"totalCount":0,"nodes":[]},
+     "reviews":{"nodes":[]},"statusCheckRollup":null}},"rateLimit":{"cost":1,"remaining":4999}}}
+    """#
+
+    /// BF-14: the merge sheet, whose Cancel is plain so only the confirmation stands out, and the Finish popover, with a
+    /// placeholder in its text box and a Cancel, light and dark.
+    @Test func mergeSheetAndFinishPopoverRenderInLightAndDark() async throws {
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: FakeHTTPTransport { HTTPURLResponse.reply(200, Self.detailReply, to: $0) }) { _ in "ghp_FAKE" }
+        let store = PullRequestStore(summary: Self.summary, client: client)
+        await store.load()
+        #expect(store.detail?.number == 3335)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let scheme: ColorScheme = appearance == .darkAqua ? .dark : .light
+            let merge = try Snapshot.writeHosted(MergeSheet(store: store) {}.environment(\.colorScheme, scheme), width: 460, appearance: appearance, name: "merge-sheet-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: merge.path))
+            let finish = FinishReviewForm(store: store) {}
+                .background(Theme.canvas)
+                .environment(\.colorScheme, scheme)
+            let url = try Snapshot.writeHosted(finish, width: 400, appearance: appearance, name: "finish-review-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

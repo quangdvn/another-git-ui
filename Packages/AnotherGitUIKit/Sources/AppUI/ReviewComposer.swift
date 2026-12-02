@@ -129,10 +129,23 @@ struct FinishReviewForm: View {
             Text("Finish your review")
                 .font(Theme.heading(17))
                 .foregroundStyle(Theme.text)
+                .accessibilityAddTraits(.isHeader)
             TextEditor(text: $summary)
                 .font(.callout)
                 .scrollContentBackground(.hidden)
                 .frame(width: 360, height: 100)
+                .overlay(alignment: .topLeading) {
+                    if summary.isEmpty {
+                        // Where the editor puts the first character: its text container's 5 pt line padding.
+                        Text("Leave a comment")
+                            .font(.callout)
+                            .foregroundStyle(Theme.textTertiary)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("Review comment")
                 .padding(6)
                 .background(Theme.sunken, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
             Picker("Review", selection: $event) {
@@ -164,6 +177,8 @@ struct FinishReviewForm: View {
                     .buttonStyle(.glass)
                 }
                 Spacer()
+                Button("Cancel", action: close)
+                    .keyboardShortcut(.cancelAction)
                 Button("Submit Review") {
                     Task { await submit() }
                 }
@@ -175,6 +190,9 @@ struct FinishReviewForm: View {
         }
         .padding(16)
         .frame(width: 400)
+        // The popover reads as one titled group, so VoiceOver says what it's for (BF-14).
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Finish your review")
     }
 
     private func submit() async {

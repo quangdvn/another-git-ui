@@ -1,6 +1,7 @@
 import Foundation
 import GHAuth
 import GitHubAPI
+import Shell
 import Synchronization
 import Testing
 @testable import AppState
@@ -72,6 +73,49 @@ func pullRequest(_ id: String) -> PullRequestSummary {
         await partial.refresh()
         #expect(partial.inbox == fresh)
         #expect(partial.banner == .partialResults(organizations: 2))
+    }
+
+    /// BF-14: while the app is active the selected inbox refreshes every five minutes, so its checks and review states
+    /// keep up; an inactive app skips its turn.
+    @Test func refreshesEveryFiveMinutesWhileTheAppIsActive() async throws {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.InboxStore.\(#function.prefix { $0 != "(" })"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(account.storageKey, forKey: SettingsKey.selectedAccount)
+        let runner = FakeCommandRunner { command in
+            command.arguments.starts(with: ["auth", "token"]) ? .exited(0, stdout: "gho_TEST\n") : .exited(1)
+        }
+        let transport = FakeHTTPTransport {
+            HTTPURLResponse.reply(200, #"{"data":{"search":{"issueCount":0,"nodes":[]},"rateLimit":{"cost":1,"remaining":4999}}}"#, to: $0)
+        }
+        let isActive = Mutex(true)
+        // Each sleep says how long it is, then lasts until the test lets that time pass.
+        let (sleeps, sleeping) = AsyncStream.makeStream(of: Duration.self)
+        let (passes, pass) = AsyncStream.makeStream(of: Void.self)
+        let model = AppModel(
+            runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
+            notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults, isAppActive: { isActive.withLock { $0 } },
+            sleep: { duration in
+                sleeping.yield(duration)
+                for await _ in passes { return }
+                throw CancellationError()
+            }
+        ) { transport }
+        var naps = sleeps.makeAsyncIterator()
+        let loop = Task { await model.refreshInboxPeriodically() }
+        defer { loop.cancel() }
+
+        #expect(await naps.next() == .seconds(5 * 60))
+        #expect(transport.requests.isEmpty)
+        pass.yield()
+        // The next sleep starts once the refresh is done: one search per section.
+        #expect(await naps.next() != nil)
+        #expect(transport.requests.count == InboxSection.allCases.count)
+
+        isActive.withLock { $0 = false }
+        pass.yield()
+        #expect(await naps.next() != nil)
+        #expect(transport.requests.count == InboxSection.allCases.count)
     }
 }
 

@@ -44,7 +44,7 @@ struct CheckOutSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Check out #\(pullRequest.number) in a worktree")
+            Text(verbatim: "Check out #\(pullRequest.number) in a worktree")
                 .font(Theme.heading(20))
                 .foregroundStyle(Theme.text)
             if let result {

@@ -41,6 +41,9 @@ public final class AppModel {
     @ObservationIgnored private let files: any FileStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let makeTransport: @Sendable () -> any HTTPTransport
+    /// Whether the app is in front; the inbox refreshes by itself only then.
+    @ObservationIgnored private let isAppActive: @MainActor () -> Bool
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var pendingCheck: Task<Void, Never>?
     /// gh at the path the setup check found; used for `gh auth switch`.
     @ObservationIgnored private var gh: GhCLI
@@ -59,11 +62,15 @@ public final class AppModel {
         notifier: any ReviewRequestNotifier,
         defaults: UserDefaults = .standard,
         worktreeRoot: URL = URL.applicationSupportDirectory.appending(path: "AnotherGitUI/Worktrees", directoryHint: .isDirectory),
+        isAppActive: @escaping @MainActor () -> Bool = { true },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         makeTransport: @escaping @Sendable () -> any HTTPTransport
     ) {
         self.worktreeRoot = worktreeRoot
         self.runner = runner
         self.notifier = notifier
+        self.isAppActive = isAppActive
+        self.sleep = sleep
         self.setup = SetupCheckStore(setupCheck: setupCheck)
         self.accounts = AccountsStore(defaults: defaults)
         self.gh = GhCLI(path: GhLocator.knownPaths[0], runner: runner)
@@ -305,12 +312,27 @@ public final class AppModel {
     }
 
     /// For the app's lifetime: check gh and refresh, then re-check after every login, logout or switch
-    /// made in a terminal, and poll notifications for new review requests.
+    /// made in a terminal, poll notifications for new review requests, and keep the inbox fresh.
     public func run() async {
         await check()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.watchGhConfig() }
             group.addTask { await self.pollNotifications() }
+            group.addTask { await self.refreshInboxPeriodically() }
+        }
+    }
+
+    /// How often the inbox refreshes by itself while the app is active.
+    static let inboxRefreshInterval: Duration = .seconds(5 * 60)
+
+    /// Notifications only bring in new review requests, so without this the inbox's checks and review states go stale
+    /// (BF-14). An inactive app skips its turn; ⌘R or an account switch still refresh at once.
+    func refreshInboxPeriodically() async {
+        while !Task.isCancelled {
+            try? await sleep(Self.inboxRefreshInterval)
+            if !Task.isCancelled, isAppActive() {
+                await inbox?.refresh()
+            }
         }
     }
 

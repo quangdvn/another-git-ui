@@ -128,7 +128,7 @@ struct BlameLineRow: View {
                 .help(tooltip)
                 .contextMenu {
                     if let pullRequest {
-                        Button("Open Pull Request #\(pullRequest.number)") { openURL(pullRequest.url) }
+                        Button("Open Pull Request \(Self.number(pullRequest))") { openURL(pullRequest.url) }
                     }
                     if let owner {
                         Button("Copy Commit ID") {
@@ -162,7 +162,7 @@ struct BlameLineRow: View {
         .accessibilityValue(tooltip.replacingOccurrences(of: "\n", with: ", "))
         .accessibilityActions {
             if let pullRequest {
-                Button("Open Pull Request #\(pullRequest.number)") { openURL(pullRequest.url) }
+                Button("Open Pull Request \(Self.number(pullRequest))") { openURL(pullRequest.url) }
             }
             if let owner {
                 Button("Copy Commit ID") {
@@ -181,7 +181,7 @@ struct BlameLineRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let pullRequest {
-                    Text("#\(pullRequest.number)")
+                    Text(verbatim: Self.number(pullRequest))
                         .foregroundStyle(Theme.info)
                 }
                 Text(owner.commit.authorDate.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
@@ -208,6 +208,11 @@ struct BlameLineRow: View {
             lines.append("Written in \(owner.path)")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// "#3335". A `String`, so text shows it as it is: an `Int` in a localized string is grouped for the locale ("#3,335").
+    nonisolated static func number(_ pullRequest: CommitPullRequest) -> String {
+        "#\(pullRequest.number)"
     }
 
     /// Age 1 (oldest) is faint and age 10 (newest) is the full accent, as on GitHub.

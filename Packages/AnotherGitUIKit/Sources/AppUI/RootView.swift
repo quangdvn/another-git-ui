@@ -81,8 +81,14 @@ public struct RootView: View {
             List(selection: $navigation.sidebar) {
                 Section("Inbox") {
                     ForEach(InboxSection.allCases) { section in
+                        let count = model.inbox?.inbox?[section].totalCount ?? 0
                         Label(section.title, systemImage: section.systemImage)
-                            .badge(model.inbox?.inbox?[section].totalCount ?? 0)
+                            .badge(count)
+                            // A sidebar row takes its title from its text's value, which the badge fills with the count.
+                            // One text that says both keeps the section's name first (BF-14).
+                            .accessibilityRepresentation {
+                                Text(verbatim: count > 0 ? "\(section.title), \(count)" : section.title)
+                            }
                             .tag(SidebarItem.inbox(section))
                     }
                 }

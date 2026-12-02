@@ -21,7 +21,8 @@ public struct Card<Content: View>: View {
     }
 }
 
-/// A status capsule: the color at low opacity behind colored text.
+/// A status capsule: the color at low opacity behind colored text. The title says what it means, so the icon is
+/// decoration and VoiceOver skips it (a checkmark would read "Selected").
 public struct Pill: View {
     private let title: String
     private let systemImage: String?
@@ -36,7 +37,9 @@ public struct Pill: View {
     public var body: some View {
         HStack(spacing: 4) {
             if let systemImage {
-                Image(systemName: systemImage).imageScale(.small)
+                Image(systemName: systemImage)
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
             }
             Text(title)
                 .lineLimit(1)

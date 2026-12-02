@@ -235,6 +235,25 @@ import Testing
         #expect(height(SplitWidths.detail) == height(900))
     }
 
+    /// BF-14: in the narrowest detail pane the changes bar keeps its short label whole ("25 files", never "25…"), giving up
+    /// the line counts when they don't fit beside it, light and dark.
+    @Test func theChangesBarKeepsItsShortLabelWhole() throws {
+        func files(_ count: Int, additions: Int, deletions: Int) -> [PullRequestFile] {
+            (0..<count).map { PullRequestFile(path: "Sources/File\($0).swift", previousPath: nil, status: "modified", additions: additions, deletions: deletions, hunks: []) }
+        }
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(spacing: 0) {
+                ChangesBar(files: files(25, additions: 719, deletions: 69), layout: .constant(.unified))
+                Rectangle().fill(Theme.border).frame(height: 1)
+                ChangesBar(files: files(3, additions: 4, deletions: 1), layout: .constant(.split))
+            }
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: SplitWidths.detail, appearance: appearance, name: "changes-bar-narrowest-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     /// BF-01: at any width, ref names, the commit ID and the parents stay on one line each.
     @Test func commitHeaderReflowsAtNarrowWidths() throws {
         let commit = Self.commit("c7", ["26"], "docs: record the local install recipe and pruning after merges", "Ada", hoursAgo: 0.1, refs: [
@@ -316,7 +335,7 @@ import Testing
         let owners = [old, lanes, lanes, old, limit, old]
         let ages = Git.ageLevels([old, lanes, limit])
         let pullRequests = [
-            lanes.id: CommitPullRequest(number: 15, title: "feat: commit graph with lanes", url: URL(string: "https://github.com/octo/app/pull/15")!, state: "MERGED"),
+            lanes.id: CommitPullRequest(number: 3335, title: "feat: commit graph with lanes", url: URL(string: "https://github.com/octo/app/pull/3335")!, state: "MERGED"),
             limit.id: CommitPullRequest(number: 16, title: "fix: fold lanes", url: URL(string: "https://github.com/octo/app/pull/16")!, state: "MERGED"),
         ]
         let tokens = await SyntaxHighlighter.shared.highlight(lines.joined(separator: "\n"), as: .swift)
@@ -343,6 +362,13 @@ import Testing
             let url = try Snapshot.write(view, appearance: appearance, name: "blame-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
+    }
+
+    /// BF-14: blame's gutter shows a pull request's number as it is, where an `Int` in a localized string was grouped
+    /// for the locale ("#3,335").
+    @Test func blameShowsPullRequestNumbersAsTheyAre() {
+        let pullRequest = CommitPullRequest(number: 3335, title: "Lanes", url: URL(string: "https://github.com/octo/app/pull/3335")!, state: "MERGED")
+        #expect(BlameLineRow.number(pullRequest) == "#3335")
     }
 
     @Test func compareRendersInLightAndDark() throws {

@@ -160,7 +160,7 @@ final class DiffSegmentView: NSView {
     }
 }
 
-/// One diff line for VoiceOver ("Added line 13: …"), with commenting as an action.
+/// One diff line for VoiceOver ("Added line 13: …"), with the line's context menu items as actions.
 final class DiffLineElement: NSAccessibilityElement {
     private weak var textView: DiffTextView?
     private weak var parentView: NSView?
@@ -173,12 +173,29 @@ final class DiffLineElement: NSAccessibilityElement {
         super.init()
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(SpokenDiffLine.label(line))
-        setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: "Comment on this line") { [weak textView, row] in
-                // Accessibility calls arrive on the main thread.
+    }
+
+    /// Read when asked, since commenting and the history are set after the lines are shown: Comment only where the line
+    /// takes one (not in a commit's or a comparison's diff), and the history wherever the menu offers it (BF-14).
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        let textView = textView
+        let row = row
+        // Accessibility calls arrive on the main thread.
+        let (comments, history) = MainActor.assumeIsolated {
+            (textView?.commentTarget(row: row) != nil, textView?.historyRequest(row: row) != nil)
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        if comments {
+            actions.append(NSAccessibilityCustomAction(name: "Comment on this line") { [weak textView] in
                 MainActor.assumeIsolated { textView?.comment(onRow: row) ?? false }
-            },
-        ])
+            })
+        }
+        if history {
+            actions.append(NSAccessibilityCustomAction(name: DiffTextView.lineHistoryTitle) { [weak textView] in
+                MainActor.assumeIsolated { textView?.showHistory(ofRow: row) ?? false }
+            })
+        }
+        return actions
     }
 
     override func accessibilityFrame() -> NSRect {
@@ -472,6 +489,22 @@ final class DiffTextView: NSTextView {
         return true
     }
 
+    nonisolated static let lineHistoryTitle = "Show History of This Line"
+
+    /// The line's history, where the context menu offers it.
+    func historyRequest(row: Int) -> HistoryRequest? {
+        guard offersLineHistory, onHistory != nil, row < rows.count, let line = rows[row] else { return nil }
+        return .line(path, line)
+    }
+
+    /// Shows the history of `row`'s line; false when there's none to show.
+    @discardableResult
+    func showHistory(ofRow row: Int) -> Bool {
+        guard let request = historyRequest(row: row), let onHistory else { return false }
+        onHistory(request)
+        return true
+    }
+
     func commentButtonRect(row: Int) -> NSRect {
         let x = (side == .unified ? LineNumber.width * 2 : LineNumber.width) - 18
         return NSRect(x: x, y: firstLineRects[row].midY - 8, width: 16, height: 16)
@@ -534,13 +567,12 @@ final class DiffTextView: NSTextView {
             copy.target = self
             menu.addItem(copy)
         }
-        if let row = row(at: point), let line = rows[row] {
+        if let row = row(at: point) {
             if let target = commentTarget(row: row) {
                 menu.addItem(ClosureMenuItem("Comment on Line \(target.number)") { [weak self] in self?.onComment?(target) })
             }
-            if offersLineHistory, let onHistory {
-                let path = path
-                menu.addItem(ClosureMenuItem("Show History of This Line") { onHistory(.line(path, line)) })
+            if let request = historyRequest(row: row), let onHistory {
+                menu.addItem(ClosureMenuItem(Self.lineHistoryTitle) { onHistory(request) })
             }
         }
         return menu.items.isEmpty ? nil : menu
