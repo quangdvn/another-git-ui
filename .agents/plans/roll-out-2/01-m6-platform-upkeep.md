@@ -28,11 +28,13 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
    → verify: tests for 202, poll, done and failed; live on a throwaway PR in this repo
 4. [ ] Test hygiene (open follow-ups from roll-out 1):
    - GitEngine's `Fixture` deletes its temp repositories.
-   - Tests stop leaking UserDefaults suites.
+   - Tests stop leaking UserDefaults suites (done in roll-out 1, #59).
    - The viewed state is right past 100 files.
    → verify: `$TMPDIR` holds no new `agui-git-*` folders and `~/Library/Preferences` no new test plists after a full `swift test`
 5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers the above against github.com, with each account read-only.
    → verify: green run, logged with counts and costs only
+6. [ ] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
+   → verify: a Java snapshot with colors; the first detail's time logged before and after
 
 ## Done when
 

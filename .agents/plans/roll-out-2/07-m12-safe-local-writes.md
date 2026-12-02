@@ -18,10 +18,11 @@ Branches: `feat/staging`, `feat/commit`, `feat/branches-and-remotes`, `feat/undo
 ## Steps
 
 1. [ ] Working copy view: staged and unstaged files with diffs (reusing the BF-02 text view). Stage or unstage a file, a hunk, or selected lines (`git apply --cached` with a built patch).
+   - It's where uncommitted changes first show at all (QA F17).
    → verify: GitEngine fixture tests for partial-hunk patches, including no-newline-at-end and CRLF; real run
 2. [ ] Commit and amend: message editor (subject length hint, Conventional Commits prefix menu); amend only for unpushed commits unless confirmed; optional on-device commit message suggestion from the staged diff.
    → verify: fixture tests; real run
-3. [ ] Branches and remotes: switch (refuses a dirty tree, or stashes on request), create from any commit, fetch with progress, pull (fast-forward only by default), push with upstream. Tags read-only.
+3. [ ] Branches and remotes: switch (shipped in roll-out 1 as CR-09, refusing a dirty tree; this adds stashing on request), create from any commit, fetch with progress, pull (fast-forward only by default), push with upstream. Tags read-only.
    → verify: fixture tests with a local bare remote
 4. [ ] Undo journal: ⌘Z undoes the last write (reset the index, restore a ref, drop a stash entry it created). A History ▸ Undo list keeps 30 days.
    → verify: tests that each write's undo restores the exact prior refs and index; real run

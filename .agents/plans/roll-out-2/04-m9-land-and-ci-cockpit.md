@@ -28,6 +28,8 @@ Branches: `feat/merge-readiness`, `feat/merge-queue`, `feat/ci-actions`, `feat/n
    → verify: poller tests per reason; banner action test; real run
 5. [ ] Post-merge check: after a merge or queue landing, compare the base branch's new commit with the PR's head tree. Warn when they differ unexpectedly (the 2026-04-23 class of bug).
    → verify: GitEngine test with a fixture where the trees differ
+6. [ ] Merge options (QA F20): edit the squash commit's title and message before merging, and offer to delete the head branch afterwards (on GitHub, then prune the remote-tracking ref).
+   → verify: mutation tests on a throwaway PR in this repo; real run
 
 ## Done when
 

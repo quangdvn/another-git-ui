@@ -66,6 +66,21 @@ Sources are in the research notes cited in each milestone. Vendor numbers (Linea
 
 **Suggested path:** M6 → M7 → M8 → M9, then M10 or M11 depending on how much the owner works with agents, then M13 and M12. Each milestone ends with a release tag (v0.2, v0.3, …) and notes only, no binaries.
 
+## From the roll-out 1 QA run
+
+A hands-on run of every roll-out 1 feature (2026-12-02) found bugs, fixed in roll-out 1 (BF-10 to BF-15), and these wishes, which belong here:
+
+| Finding | What the run showed | Milestone |
+|---|---|---|
+| F16 | The graph opens at the newest commit of any branch, often `origin/main`, rather than at HEAD. Java files get no syntax colors. A commit's detail took 4.4 s the first time it opened | M13 step 4 (open at HEAD); M6 step 6 (Java, first detail) |
+| F17 | Uncommitted changes show nowhere | M12 step 1 |
+| F19 | A long history only pages forward: there's no jump to a SHA or a date | M13 step 4 |
+| F20 | Merging can't edit the squash commit's message, or delete the branch afterwards | M9 step 6 |
+| F22 | Explain's summaries were weak on real pull requests | M7 step 5 |
+| F24 | ⌘K's fuzzy matching is too loose | M13 step 5 |
+
+Roll-out 1 has since shipped two things these drafts list: switching branches from the header (CR-09, part of M12 step 3) and named test defaults suites (#59, part of M6 step 4).
+
 ## Later / parked
 
 - **Team-signed extras:** Spotlight and Siri actions that run, widgets, Control Center controls, and an opt-in "team-signed build" profile.

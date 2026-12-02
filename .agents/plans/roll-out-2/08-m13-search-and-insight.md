@@ -18,6 +18,10 @@ Branches: `feat/history-search`, `feat/conflict-preview`, `feat/branch-hygiene`.
    → verify: fixture with a known conflict; real run on a throwaway conflicting PR
 3. [ ] Branch hygiene: local branches whose PR was merged (squash, rebase or merge) or closed, from PR state rather than git ancestry. Delete them in one action with confirmation, never deleting the current branch or unpushed work.
    → verify: fixture plus fake PR data; real run on this repo's merged feature branches
+4. [ ] Navigation (QA F16, F19): the graph opens at HEAD, and jumps to a SHA, a ref or a date in a long history without paging through it.
+   → verify: GitEngine tests; real run on a large clone
+5. [ ] ⌘K matching (QA F24): tighter fuzzy matching, so loose matches don't crowd out close ones.
+   → verify: `FuzzyText` tests with the run's examples
 
 ## Done when
 

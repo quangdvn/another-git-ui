@@ -29,6 +29,7 @@ Branches: `feat/agent-aware-inbox`, `feat/since-last-review`, `feat/risk-order`,
    → verify: grouping tests; live apply on a throwaway PR
 5. [ ] Per-file explanations: on-device Foundation Models summarize each changed file in a sentence ("what, why, risk"), map-reduce style within the model's context window (read `contextSize` at run time).
    - Never sends code off the Mac. Cancellable, with progress, cached per head SHA.
+   - The QA run (F22) found Explain's summaries weak on real pull requests: judge the new prompts against the old on the same PRs.
    → verify: summarizer tests with a fake model; live timing on a 20-file PR logged
 6. [ ] Reviewer load: "Who I'm blocking", meaning review requests waiting on the viewer sorted by age, and "Waiting on others" for the viewer's own PRs.
    → verify: tests from inbox fixtures; snapshot
