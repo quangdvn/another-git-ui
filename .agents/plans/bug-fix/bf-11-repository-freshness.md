@@ -1,6 +1,6 @@
 # BF-11: the repository view goes stale
 
-Found in the QA run on 2026-12-02 (F2, F4). Status: open.
+Found in the QA run on 2026-12-02 (F2, F4). Status: fixed 2026-12-03 (`fix/repository-freshness`).
 
 ## Symptom
 
@@ -16,11 +16,11 @@ Found in the QA run on 2026-12-02 (F2, F4). Status: open.
 
 ## Steps
 
-1. [ ] GitEngine: a watcher for what changes the view (FSEvents, file events).
+1. [x] GitEngine: a watcher for what changes the view (FSEvents, file events).
    - It watches the git directory and, for a linked worktree, the common directory (`git rev-parse --git-common-dir`).
    - It reports changes to `HEAD`, `packed-refs`, `refs/` and `worktrees/`, debounced.
    - It ignores `objects/`, `index`, `FETCH_HEAD`, `logs/` and lock files: staging, an object write or a bare fetch of nothing new doesn't change what the view shows.
-2. [ ] AppState: each repository store starts its watcher after its first load.
+2. [x] AppState: each repository store starts its watcher after its first load.
    - While the repository is shown, a change reloads it.
    - While it isn't shown, a change marks it stale, and it reloads when shown again.
    - A reload keeps the selected commit while it still exists.
@@ -35,6 +35,16 @@ Found in the QA run on 2026-12-02 (F2, F4). Status: open.
   - a fetch shows the new remote refs;
   - a worktree added in a terminal shows in the worktrees menu;
   - Done from a history or blame leaves the graph at the selected commit (F4, CR-10).
+
+- Evidence:
+  - `RepositoryWatcherTests`, on a real repository: a commit, a new branch, a switch and a worktree added are each reported, and staging isn't; which paths matter; a linked worktree's two directories.
+  - `RepositoriesStoreTests`: a change while hidden reloads once when shown, and at once while shown; a reload keeps the 1,000 commits loaded.
+  - A real run of the installed build (Computer Use), 2026-12-03, on a throwaway clone of this repository, with no ⌘R:
+    - `git switch -c` in a terminal: the log says `repository: changed; reloading` 0.5 s later, and the header shows the new branch (with CR-13's "Not on GitHub");
+    - a commit and a `git worktree add` from the terminal, within one debounce: one reload, and the commit heads the graph (77 → 78 commits). The worktree on its own is covered by the watcher test;
+    - a fetch from another remote: its branches show as pills on their commits;
+    - the plan expected the new worktree in the worktrees menu, but that menu lists only the app's own pull request worktrees (M3), so a terminal's worktree doesn't show there by design;
+    - Done from a file history: the graph is back at the selected commit, at y = 762 in the window, not at the top (F4).
 
 ## Done when
 
