@@ -236,6 +236,7 @@ struct EmptyInbox: View {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
             Text(title)
                 .font(Theme.heading(20))
                 .foregroundStyle(Theme.text)

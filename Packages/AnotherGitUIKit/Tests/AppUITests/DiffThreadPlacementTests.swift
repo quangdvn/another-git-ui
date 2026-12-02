@@ -106,4 +106,33 @@ import Testing
         #expect(labels.contains("Added line 2: TWO"))
         #expect(labels.contains("Removed line 2: two"))
     }
+
+    /// BF-14: a line's VoiceOver actions are its context menu's: Comment only where the line can take one, and the line's
+    /// history wherever the menu offers it.
+    @Test func voiceOverActionsFollowTheContextMenu() throws {
+        let view = DiffSegmentView()
+        view.show(path: "a.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        let first = try #require(view.accessibilityChildren()?.first as? NSAccessibilityElement)
+        func actions() -> [String] {
+            first.accessibilityCustomActions()?.map(\.name) ?? []
+        }
+        var requests: [HistoryRequest] = []
+
+        // A commit's diff: nowhere to comment, and each line has a history.
+        view.setActions(onComment: nil, onHistory: { requests.append($0) }, offersLineHistory: true)
+        #expect(actions() == ["Show History of This Line"])
+        #expect(first.accessibilityCustomActions()?.first?.handler?() == true)
+        guard case .line(let path, let line) = requests.first else {
+            Issue.record("expected the line's history, got \(requests)")
+            return
+        }
+        #expect(path == "a.swift")
+        #expect(line.text == "one")
+        // A pull request's: comments, and no line history, which GitHub doesn't have.
+        view.setActions(onComment: { _ in }, onHistory: { _ in }, offersLineHistory: false)
+        #expect(actions() == ["Comment on this line"])
+        // A comparison's: neither.
+        view.setActions(onComment: nil, onHistory: nil, offersLineHistory: true)
+        #expect(actions().isEmpty)
+    }
 }

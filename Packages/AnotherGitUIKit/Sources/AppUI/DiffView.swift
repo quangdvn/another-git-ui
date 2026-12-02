@@ -339,51 +339,58 @@ struct FileHeaderRow: View {
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(width: 12)
-                ChangeTypeBadge(changeType: Self.changeType(file.status))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(file.path)
-                        .font(Theme.code)
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                    if let previous = file.previousPath, previous != file.path {
-                        Text("renamed from \(previous)")
-                            .font(.caption)
-                            .foregroundStyle(Theme.textTertiary)
+        // The Viewed checkbox sits beside the button that folds the file, not inside it, so it's a control of its own.
+        HStack(spacing: 10) {
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(width: 12)
+                    ChangeTypeBadge(changeType: Self.changeType(file.status))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.path)
+                            .font(Theme.code)
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                        if let previous = file.previousPath, previous != file.path {
+                            Text("renamed from \(previous)")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
                     }
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 4) {
-                    Text("+\(file.additions)").foregroundStyle(Theme.success)
-                    Text("−\(file.deletions)").foregroundStyle(Theme.danger)
-                }
-                .font(.caption.monospacedDigit())
-                if let isViewed {
-                    Button { setViewed(!isViewed) } label: {
-                        Label("Viewed", systemImage: isViewed ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(isViewed ? Theme.success : Theme.textSecondary)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 4) {
+                        Text("+\(file.additions)").foregroundStyle(Theme.success)
+                        Text("−\(file.deletions)").foregroundStyle(Theme.danger)
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .help(isViewed ? "Mark as not viewed" : "Mark as viewed")
+                    .font(.caption.monospacedDigit())
+                }
+                .padding(.leading, 12)
+                .padding(.vertical, 8)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
+            if let isViewed {
+                Button { setViewed(!isViewed) } label: {
+                    Label("Viewed", systemImage: isViewed ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(isViewed ? Theme.success : Theme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .help(isViewed ? "Mark as not viewed" : "Mark as viewed")
+                .accessibilityRepresentation {
+                    Toggle("Viewed", isOn: Binding(get: { isViewed }, set: { setViewed($0) }))
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
-            .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
         .padding(.top, 12)
     }
 

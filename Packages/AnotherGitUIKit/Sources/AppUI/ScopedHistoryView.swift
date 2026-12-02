@@ -156,6 +156,10 @@ struct ScopedRow: View {
         .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
         .contentShape(.rect)
         .onTapGesture(perform: select)
+        // One VoiceOver element that selects the commit, as a click does.
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, select)
     }
 }
 

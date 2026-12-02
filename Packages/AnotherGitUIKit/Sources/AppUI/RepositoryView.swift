@@ -552,6 +552,18 @@ struct RefPill: View {
         // Long names truncate in the middle; the help tag has the whole name.
         CappedWidth(maxWidth: 220) { pill }
             .help(ref.name)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spoken(ref))
+    }
+
+    /// What VoiceOver reads, since Pill skips its icon: the kind of ref the icon shows, and the checked-out branch.
+    nonisolated static func spoken(_ ref: Ref) -> String {
+        switch ref.kind {
+        case .head: "HEAD"
+        case .branch: ref.isHead ? "Current branch \(ref.name)" : "Branch \(ref.name)"
+        case .remoteBranch: "Remote branch \(ref.name)"
+        case .tag: "Tag \(ref.name)"
+        }
     }
 
     @ViewBuilder private var pill: some View {
