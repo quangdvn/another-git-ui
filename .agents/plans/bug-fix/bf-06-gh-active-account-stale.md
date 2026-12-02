@@ -1,6 +1,6 @@
 # BF-06: the toolbar and Setup keep showing gh's previous active account
 
-Reported by the owner on 2026-12-02, with a screenshot. Status: open.
+Reported by the owner on 2026-12-02, with a screenshot. Status: fixed 2026-12-03 (`fix/gh-active-account`).
 
 ## Symptom
 
@@ -21,8 +21,8 @@ Reported by the owner on 2026-12-02, with a screenshot. Status: open.
 
 ## Steps
 
-1. [ ] After a successful switch, the app marks the picked account as gh's active one on its host, at once. This covers both the accounts shown in the toolbar menu and the setup report shown on Setup.
-2. [ ] The watcher also watches `hosts.yml` itself: writes, size and attribute changes, deletes and renames. It re-opens the file when gh replaces or recreates it, and keeps watching the directory for when the file first appears.
+1. [x] After a successful switch, the app marks the picked account as gh's active one on its host, at once. This covers both the accounts shown in the toolbar menu and the setup report shown on Setup.
+2. [x] The watcher also watches `hosts.yml` itself: writes, size and attribute changes, deletes and renames. It re-opens the file when gh replaces or recreates it, and keeps watching the directory for when the file first appears.
 
 → verify:
 - Tests:
@@ -31,6 +31,15 @@ Reported by the owner on 2026-12-02, with a screenshot. Status: open.
 - Real run:
   - With the setting on, picking another account updates the menu's "· active in gh" and Setup's "Active in gh" right away, and switching back restores them.
   - `touch ~/.config/gh/hosts.yml` logs "gh config changed".
+
+- Done 2026-12-03:
+  - `[GhAccount].markActive` holds the rule: one active account per host. `AccountsStore` and `SetupCheckStore` apply it after a successful switch.
+  - The watcher's `Watch` follows `hosts.yml` by inode, as well as the directory.
+- Real run of the installed Release build:
+  - `touch ~/.config/gh/hosts.yml` logged "gh config changed", then a new setup check. Before the fix, the log never had that line.
+  - Picking another account in the toolbar (Computer Use) at once showed "Showing <account> · gh's active account", and `gh auth status` agreed.
+  - Picking quangdvn again switched gh back: the log shows a second "switched gh's active account". Setup showed "Active in gh" on quangdvn.
+- Tests that fail without the fix: `AccountSwitchTests.whenOnGhSwitchesToo` and `GhConfigWatcherTests.rewritingHostsInPlaceYieldsAlsoAfterAReplace`.
 
 ## Done when
 
