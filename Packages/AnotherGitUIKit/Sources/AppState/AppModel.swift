@@ -45,6 +45,10 @@ public final class AppModel {
     @ObservationIgnored private var avatarRequests: Set<AccountID> = []
     /// Why the last `gh auth switch` failed; the app still shows the account that was picked.
     public private(set) var accountSwitchError: String?
+    /// The walkthrough is open (CR-11).
+    public private(set) var isWalkthroughShown = false
+    /// Bumping it opens the walkthrough again for people who saw an older one.
+    public static let walkthroughVersion = 1
 
     public init(
         runner: any CommandRunner,
@@ -327,6 +331,7 @@ public final class AppModel {
             await tokens.use(gh)
         }
         accounts.update(from: report)
+        showWalkthroughIfNew()
         loadAvatars()
         await inbox?.refresh()
         await refreshRepositoryAccounts()
@@ -376,6 +381,23 @@ public final class AppModel {
             }
         }
         await inbox?.refresh()
+    }
+
+    /// Opens the walkthrough once per version, after Setup has passed (CR-11).
+    func showWalkthroughIfNew() {
+        guard setup.report?.isReady == true, defaults.integer(forKey: SettingsKey.walkthroughVersion) < Self.walkthroughVersion else { return }
+        isWalkthroughShown = true
+    }
+
+    /// From the App and Help menus, whatever was seen before.
+    public func showWalkthrough() {
+        isWalkthroughShown = true
+    }
+
+    /// Done or Skip: it won't open by itself again until a new version.
+    public func finishWalkthrough() {
+        defaults.set(Self.walkthroughVersion, forKey: SettingsKey.walkthroughVersion)
+        isWalkthroughShown = false
     }
 
     public func clearAccountSwitchError() {

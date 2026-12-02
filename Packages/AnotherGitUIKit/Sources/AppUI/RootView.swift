@@ -31,6 +31,17 @@ public struct AppCommands: Commands {
             }
             .keyboardShortcut("k")
         }
+        CommandGroup(after: .appInfo) {
+            Button("Show Walkthrough…", action: showWalkthrough)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Another Git UI Walkthrough", action: showWalkthrough)
+        }
+    }
+
+    private func showWalkthrough() {
+        openWindow(id: WindowID.main)
+        model.showWalkthrough()
     }
 }
 
@@ -140,6 +151,9 @@ public struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Another Git UI shows the account you picked, but gh's active account stays as it was. \(model.accountSwitchError ?? "")")
+        }
+        .sheet(isPresented: Binding(get: { model.isWalkthroughShown }, set: { if !$0 { model.finishWalkthrough() } })) {
+            WalkthroughView(onFinish: model.finishWalkthrough)
         }
         .alert("Couldn't open the link", isPresented: $showsLinkError, presenting: linkError) { _ in
             Button("OK", role: .cancel) {}

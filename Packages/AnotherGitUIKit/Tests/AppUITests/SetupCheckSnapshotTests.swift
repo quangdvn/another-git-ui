@@ -37,6 +37,18 @@ import Testing
         }
     }
 
+    /// CR-11: every walkthrough page, light and dark.
+    @Test func walkthroughPagesRenderInLightAndDark() throws {
+        for page in WalkthroughView.pages.indices {
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let view = WalkthroughView(onFinish: {}, page: page)
+                    .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let url = try Snapshot.write(view, appearance: appearance, name: "walkthrough-\(page + 1)-\(suffix)")
+                #expect(FileManager.default.fileExists(atPath: url.path))
+            }
+        }
+    }
+
     @Test(arguments: Fixture.allCases)
     func rendersInLightAndDark(_ fixture: Fixture) throws {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
