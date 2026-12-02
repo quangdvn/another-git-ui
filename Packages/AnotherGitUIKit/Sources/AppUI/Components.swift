@@ -50,13 +50,16 @@ public struct Pill: View {
     }
 }
 
-/// A command the user should run in a terminal, in monospace with a copy button.
+/// A command the user should run in a terminal, in monospace with a copy button. A path uses it too, with its own
+/// copy label (BF-13).
 public struct CommandChip: View {
     private let command: String
+    private let copyLabel: String
     @State private var copied = false
 
-    public init(_ command: String) {
+    public init(_ command: String, copyLabel: String = "Copy command") {
         self.command = command
+        self.copyLabel = copyLabel
     }
 
     public var body: some View {
@@ -74,8 +77,8 @@ public struct CommandChip: View {
                     .foregroundStyle(copied ? Theme.success : Theme.textSecondary)
             }
             .buttonStyle(.plain)
-            .help("Copy command")
-            .accessibilityLabel("Copy \(command)")
+            .help(copyLabel)
+            .accessibilityLabel("\(copyLabel): \(command)")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

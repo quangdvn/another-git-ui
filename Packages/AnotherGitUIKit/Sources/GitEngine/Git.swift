@@ -126,4 +126,19 @@ public struct Git: Sendable {
     public func version() async throws -> String {
         try await run(["version"], in: nil).stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// A git command line to show or copy, with each argument quoted for a POSIX shell when it needs it (BF-13).
+    public static func commandLine(_ arguments: [String]) -> String {
+        (["git"] + arguments).map(shellQuoted).joined(separator: " ")
+    }
+
+    /// The argument as it is when no shell treats any of its characters specially, else in single quotes, with each `'`
+    /// written as `'\''`.
+    public static func shellQuoted(_ argument: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./=:@%+,")
+        if !argument.isEmpty, argument.unicodeScalars.allSatisfy(plain.contains) {
+            return argument
+        }
+        return "'" + argument.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
 }

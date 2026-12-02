@@ -50,9 +50,10 @@ struct CheckOutSheet: View {
             if let result {
                 Text("The pull request is checked out, detached, at:")
                     .foregroundStyle(Theme.textSecondary)
-                CommandChip(result.path)
+                CommandChip(result.path, copyLabel: "Copy path")
                 HStack {
                     Button("Reveal in Finder") { Editor.reveal(result) }
+                        .buttonStyle(.glass)
                     Button("Open in \(Editor.name)") { Editor.open(result) }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accentStrong)
@@ -173,7 +174,7 @@ struct RepositoryNotices: View {
             .confirmationDialog("Remove this worktree?", isPresented: $confirmsRemoval, presenting: removing) { worktree in
                 Button("Remove", role: .destructive) { Task { await store.removeWorktree(worktree) } }
             } message: { worktree in
-                Text("Runs `git worktree remove --force \(worktree.path)`. Uncommitted changes in it are lost.")
+                Text("Runs `\(Git.commandLine(["worktree", "remove", "--force", worktree.path]))`. Uncommitted changes in it are lost.")
             }
         }
     }

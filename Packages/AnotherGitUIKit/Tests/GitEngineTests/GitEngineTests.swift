@@ -158,6 +158,25 @@ import Testing
         #expect(repository.compareURL(base: "main", head: branch)?.absoluteString == expected)
     }
 
+    /// BF-13: a command line the app offers to copy gives each argument back whole when a shell runs it.
+    @Test func commandLinesSurviveAShell() throws {
+        let arguments = ["-C", "/Users/me/Library/Application Support/AnotherGitUI/Worktrees/octo-app/pr-7", "it's", "$HOME", "a\"b", "--git-dir=/x y", "plain/path", ""]
+        let line = Git.commandLine(arguments)
+        #expect(line.hasPrefix("git -C '/Users/me/Library/Application Support/"))
+        #expect(Git.commandLine(["fetch", "--no-tags", "origin", "pull/7/head"]) == "git fetch --no-tags origin pull/7/head")
+
+        // The shell's printf stands in for git: it prints each argument it got on its own line.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "printf '%s\\n' " + line.dropFirst("git ".count)]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(printed.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init) == arguments)
+    }
+
     @Test func sshAliasesMapToTheirRealHost() async throws {
         // As `ssh -G` reports for an alias that uses GitHub's SSH endpoint on port 443.
         let runner = FakeCommandRunner { command in
