@@ -97,6 +97,45 @@ import Testing
         }
     }
 
+    @Test func flowLayoutMovesWholeItemsToTheNextRow() {
+        let flow = FlowLayout(spacing: 10, lineSpacing: 6) {
+            ForEach(0..<3, id: \.self) { _ in Color.clear.frame(width: 100, height: 20) }
+        }
+        #expect(NSHostingView(rootView: flow.frame(width: 400)).fittingSize.height == 20)
+        // Two items fit in 250 pt; the third starts a row instead of shrinking.
+        #expect(NSHostingView(rootView: flow.frame(width: 250)).fittingSize.height == 46)
+        #expect(NSHostingView(rootView: flow.frame(width: 90)).fittingSize.height == 72)
+        // A capped view keeps its own width when that's smaller.
+        #expect(NSHostingView(rootView: CappedWidth(maxWidth: 220) { Text("main").fixedSize() }).fittingSize.width < 60)
+        // A longer one truncates within the cap (at a character boundary, so just under it).
+        let capped = NSHostingView(rootView: CappedWidth(maxWidth: 220) { Text(String(repeating: "long-name/", count: 20)).lineLimit(1) }).fittingSize
+        #expect((180...220).contains(capped.width))
+    }
+
+    /// BF-01: at any width, ref names, the commit ID and the parents stay on one line each.
+    @Test func commitHeaderReflowsAtNarrowWidths() throws {
+        let commit = Self.commit("c7", ["26"], "docs: record the local install recipe and pruning after merges", "Ada", hoursAgo: 0.1, refs: [
+            Ref(kind: .branch, name: "docs/install-and-prune", isHead: true),
+            Ref(kind: .remoteBranch, name: "origin/docs/install-and-prune"),
+            Ref(kind: .tag, name: "v0.1.0-a-very-long-release-candidate-tag-name-for-testing"),
+        ])
+        let detail = CommitDetail(
+            body: "- Skill xcode-build-test: installing a Release build for daily use.\n- AGENTS.md: run git fetch --prune after a squash merge.",
+            committerName: "Ada", committerEmail: "ada@example.com", committerDate: Date(), files: []
+        )
+        for width in [360.0, 560, 900] {
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let view = CommitHeader(commit: commit, detail: detail, openOnGitHub: {}, explain: {})
+                    .padding(20)
+                    .frame(width: width, alignment: .leading)
+                    .background(Theme.canvas)
+                    .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let url = try Snapshot.write(view, appearance: appearance, name: "commit-header-\(Int(width))-\(suffix)")
+                #expect(FileManager.default.fileExists(atPath: url.path))
+            }
+        }
+    }
+
     @Test func scopedHistoryRendersInLightAndDark() throws {
         let renamed = ChangedFile(path: "Sources/GitEngine/GraphLayout.swift", previousPath: "Sources/GitEngine/Lanes.swift", status: .renamed)
         let revisions = [

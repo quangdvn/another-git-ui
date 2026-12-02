@@ -15,7 +15,7 @@ import Testing
         let detail = PullRequestDetail(
             id: "PR_1", number: 42, title: summary.title, url: summary.url, repository: "octo-org/app", state: .open, isDraft: false,
             viewerDidAuthor: false, author: "octo-one", authorAvatarURL: nil, createdAt: Date().addingTimeInterval(-86_400 * 3), updatedAt: Date(),
-            baseRef: "main", headRef: "feat/commit-graph", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
+            baseRef: "main", headRef: "feat/commit-graph-with-lane-layout-and-overflow-column", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
             mergeStateStatus: "BLOCKED", allowedMergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash,
             autoMergeAllowed: true, autoMergeEnabled: false, viewerCanEnableAutoMerge: true, viewerCanDisableAutoMerge: false,
             viewerCanUpdate: true, viewerPermission: "WRITE", reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
@@ -46,14 +46,18 @@ import Testing
             pendingReviewID: nil,
             pendingCommentCount: 0
         )
-        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let view = PullRequestDetailContent(summary: summary, detail: detail, errorMessage: nil, isLoading: false, showsDescription: false)
-                .padding(28)
-                .frame(width: 760)
-                .background(Theme.canvas)
-                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-            let url = try Snapshot.write(view, appearance: appearance, name: "pull-request-\(suffix)")
-            #expect(FileManager.default.fileExists(atPath: url.path))
+        // 760 pt is the usual pane; 420 pt checks that the header reflows instead of breaking words (BF-01).
+        for width in [760.0, 420] {
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let view = PullRequestDetailContent(summary: summary, detail: detail, errorMessage: nil, isLoading: false, showsDescription: false)
+                    .padding(28)
+                    .frame(width: width)
+                    .background(Theme.canvas)
+                    .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let name = width == 760 ? "pull-request-\(suffix)" : "pull-request-\(Int(width))-\(suffix)"
+                let url = try Snapshot.write(view, appearance: appearance, name: name)
+                #expect(FileManager.default.fileExists(atPath: url.path))
+            }
         }
     }
 }

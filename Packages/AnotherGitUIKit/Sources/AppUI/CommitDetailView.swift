@@ -166,50 +166,61 @@ struct CommitHeader: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // The author line gives way first: it truncates, then the buttons drop their titles.
             HStack(spacing: 8) {
                 Monogram(text: commit.authorName, size: 22)
                 Text(people)
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(2)
-            }
-            HStack(spacing: 6) {
-                ForEach(commit.refs, id: \.self) { RefPill(ref: $0) }
-                Text(commit.id.prefix(12))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Theme.textTertiary)
-                    .textSelection(.enabled)
-                    .help(commit.id)
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(commit.id, forType: .string)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                }
-                .buttonStyle(.borderless)
-                .help("Copy the full commit ID")
-                .accessibilityLabel("Copy the full commit ID")
-                if !commit.parents.isEmpty {
-                    Text(commit.parents.count > 1 ? "Parents" : "Parent")
-                        .font(.caption)
-                        .foregroundStyle(Theme.textTertiary)
-                    ForEach(commit.parents, id: \.self) { parent in
-                        Text(parent.prefix(7))
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Theme.textTertiary)
-                            .textSelection(.enabled)
+                    .lineLimit(1)
+                    .help(people)
+                    .layoutPriority(1)
+                Spacer(minLength: 8)
+                AdaptiveButtons {
+                    if let explain {
+                        Button("Explain", systemImage: "sparkles", action: explain)
+                            .disabled(isExplaining)
+                            .help("Summarize this commit with Apple Intelligence, on this Mac")
+                    }
+                    if let openOnGitHub {
+                        Button("Open on GitHub", systemImage: "arrow.up.right.square", action: openOnGitHub)
+                            .help("Open on GitHub")
                     }
                 }
-                Spacer()
-                if let explain {
-                    Button("Explain", systemImage: "sparkles", action: explain)
-                        .buttonStyle(.glass)
-                        .disabled(isExplaining)
-                        .help("Summarize this commit with Apple Intelligence, on this Mac")
+                .buttonStyle(.glass)
+            }
+            FlowLayout(spacing: 6, lineSpacing: 6) {
+                ForEach(commit.refs, id: \.self) { RefPill(ref: $0) }
+                HStack(spacing: 4) {
+                    Text(commit.id.prefix(12))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(Theme.textTertiary)
+                        .textSelection(.enabled)
+                        .help(commit.id)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(commit.id, forType: .string)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Copy the full commit ID")
+                    .accessibilityLabel("Copy the full commit ID")
                 }
-                if let openOnGitHub {
-                    Button("Open on GitHub", action: openOnGitHub)
-                        .buttonStyle(.glass)
+                .fixedSize()
+                if !commit.parents.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(commit.parents.count > 1 ? "Parents" : "Parent")
+                            .font(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                        ForEach(commit.parents, id: \.self) { parent in
+                            Text(parent.prefix(7))
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Theme.textTertiary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .fixedSize()
                 }
             }
         }
