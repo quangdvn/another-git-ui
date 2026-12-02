@@ -25,6 +25,11 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 ```
 
 - Quit with `kill <pid>` (literal PID from `pgrep`). `osascript … quit app` may trigger an Automation consent prompt.
+- CI (`.github/workflows/ci.yml`):
+  - GitHub's `xcode-27` runner (macOS 27) with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`, because the image's default is 27.1.
+  - `actions/checkout` must be v7 or later, which handles this SHA-256 repository. Pin it by SHA.
+  - The window, hot-key and snapshot tests pass there, since the runner has a GUI session. A run takes about 7 minutes.
+  - Read the results with `GH_TOKEN=… gh run watch <id> --exit-status`.
 - Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
 - `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
 - On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures. `appintentsmetadataprocessor … Metadata extraction skipped` is Xcode's note for apps that don't link App Intents, not our code.

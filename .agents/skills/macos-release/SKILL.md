@@ -7,6 +7,12 @@ description: Parked - the app ships as source only (owner decision 2026-12-01). 
 
 > **Parked.** The owner builds and runs the app locally, and others build it from source (plan `06-m5-oss-readiness.md`). Don't add Sparkle, signing identities or notarization unless the owner asks to publish binaries.
 
+## Source-only releases (how v0.1.0 was made, 2026-12-02)
+
+1. Check that `MARKETING_VERSION` in `project.yml` matches the version, and wait for CI to be green on that `main` commit.
+2. `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z` (SSH alias `me-github`; the repository's own identity).
+3. `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z --verify-tag --title "Another Git UI X.Y.Z" --notes-file <notes>`, with no assets. Write the notes in Markdown, with what's in the release, privacy, and known limits.
+
 ## Prerequisites (the user owns these; agents never handle the secrets)
 
 - Apple Developer Program membership and a "Developer ID Application" certificate in the login keychain. Check with `security find-identity -v -p codesigning`.
