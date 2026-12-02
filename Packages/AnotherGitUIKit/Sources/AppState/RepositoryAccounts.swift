@@ -203,6 +203,12 @@ public struct RepositoryGroup: Identifiable, Equatable, Sendable {
     public var id: Kind { kind }
 }
 
+/// Where a repository can be dropped in the sidebar (CR-07).
+public enum RepositoryDropTarget: Hashable, Sendable {
+    case pinned
+    case group(RepositoryGroup.Kind)
+}
+
 extension RepositoryGroup.Kind {
     /// How a folded group is saved (CR-05).
     var storageKey: String {

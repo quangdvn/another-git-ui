@@ -120,13 +120,13 @@ import Testing
         #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer gho_octo")
     }
 
-    /// CR-05: the groups follow the accounts' fixed order, whichever account is shown.
-    @Test func sidebarGroupsKeepTheirOrderWhenTheShownAccountChanges() async throws {
-        let defaults = Self.defaults(#function)
+    /// A model whose repositories were detected: mine (octo's), theirs (octo-work's), oss (another owner's, so Other
+    /// GitHub) and notes (no remote, so Local only), in that saved order. The caller removes `folder`.
+    func detectedModel(_ test: String) async throws -> (model: AppModel, byName: [String: Repository], folder: URL) {
+        let defaults = Self.defaults(test)
         defaults.set(Self.work.storageKey, forKey: SettingsKey.selectedAccount)
         let runner = FakeCommandRunner { _ in .exited(1) }
         let folder = FileManager.default.temporaryDirectory.appending(path: "agui-groups-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: folder) }
         var repositories: [Repository] = []
         for name in ["mine", "theirs", "notes", "oss"] {
             let url = folder.appending(path: name, directoryHint: .isDirectory)
@@ -134,14 +134,13 @@ import Testing
             repositories.append(Repository(path: url.path))
         }
         defaults.set(try JSONEncoder().encode(repositories), forKey: SettingsKey.repositories)
-        let reloaded = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
-                                notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { FakeHTTPTransport { HTTPURLResponse.reply(500, "{}", to: $0) } }
-        reloaded.accounts.update(from: SetupReport(accounts: Self.accounts.map {
+        let model = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
+                             notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { FakeHTTPTransport { HTTPURLResponse.reply(500, "{}", to: $0) } }
+        model.accounts.update(from: SetupReport(accounts: Self.accounts.map {
             GhAccount(id: $0, isActive: false, status: .ok, tokenSource: "keyring", scopes: ["repo", "read:org"], gitProtocol: "ssh")
         }))
-        #expect(reloaded.repositoryGroups.map(\.kind) == [.pending])
-        let byName = Dictionary(uniqueKeysWithValues: repositories.map { ($0.name, $0) })
-        await reloaded.repositoryAccounts.refresh(repositories, accounts: Self.accounts, lookup: RepositoryAccounts.Lookup(
+        #expect(model.repositoryGroups.map(\.kind) == [.pending])
+        await model.repositoryAccounts.refresh(repositories, accounts: Self.accounts, lookup: RepositoryAccounts.Lookup(
             inspect: { repository in
                 switch repository.name {
                 case "mine": Self.info([Remote(name: "origin", gitHub: GitHubRepository(host: "github.com", owner: "octo", name: "mine"))])
@@ -153,6 +152,13 @@ import Testing
             keys: { _ in [] },
             access: { _, _ in .read }
         ))
+        return (model, Dictionary(uniqueKeysWithValues: repositories.map { ($0.name, $0) }), folder)
+    }
+
+    /// CR-05: the groups follow the accounts' fixed order, whichever account is shown.
+    @Test func sidebarGroupsKeepTheirOrderWhenTheShownAccountChanges() async throws {
+        let (reloaded, byName, folder) = try await detectedModel(#function)
+        defer { try? FileManager.default.removeItem(at: folder) }
         let order: [RepositoryGroup.Kind] = [.account(Self.personal), .account(Self.work), .other, .localOnly]
         #expect(reloaded.repositoryGroups.map(\.kind) == order)
         #expect(reloaded.repositoryGroups.first?.repositories == [try #require(byName["mine"])])
@@ -165,5 +171,36 @@ import Testing
         reloaded.repositories.setPinned(true, try #require(byName["mine"]))
         #expect(reloaded.repositoryGroups.map(\.kind) == [.account(Self.work), .other, .localOnly])
         #expect(reloaded.repositories.pinned == [try #require(byName["mine"])])
+    }
+
+    /// CR-07: dragging reorders, pins and unpins, and a move into another account's group chooses that account. Drops
+    /// that wouldn't say which account to use are refused.
+    @Test func draggingRepositoriesReordersPinsAndChoosesAccounts() async throws {
+        let (model, byName, folder) = try await detectedModel(#function)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mine = try #require(byName["mine"]), notes = try #require(byName["notes"]), oss = try #require(byName["oss"])
+
+        #expect(model.canMove(mine, to: .group(.account(Self.work))))
+        #expect(model.canMove(oss, to: .group(.account(Self.work))))
+        #expect(model.canMove(mine, to: .group(.account(Self.personal))))
+        #expect(model.canMove(notes, to: .pinned))
+        #expect(!model.canMove(notes, to: .group(.account(Self.personal))))
+        #expect(!model.canMove(mine, to: .group(.account(Self.ghes))))
+        #expect(!model.canMove(mine, to: .group(.other)))
+        #expect(!model.canMove(oss, to: .group(.localOnly)))
+
+        await model.move(oss, to: .group(.account(Self.work)), at: 0)
+        #expect(model.repositoryAccounts.choice(for: oss) == Self.work)
+        #expect(model.repositories.repositories.map(\.name) == ["mine", "oss", "theirs", "notes"])
+
+        await model.move(mine, to: .pinned, at: 0)
+        await model.move(notes, to: .pinned, at: 0)
+        #expect(model.repositories.pinned == [notes, mine])
+        await model.move(mine, to: .pinned, at: 0)
+        #expect(model.repositories.pinned == [mine, notes])
+        await model.move(notes, to: .group(.account(Self.personal)), at: 0)
+        #expect(model.repositories.pinned == [mine, notes])
+        await model.move(mine, to: .group(.account(Self.personal)), at: 0)
+        #expect(model.repositories.pinned == [notes])
     }
 }
