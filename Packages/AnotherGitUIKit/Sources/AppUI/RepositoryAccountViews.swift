@@ -3,7 +3,7 @@ import GHAuth
 import GitEngine
 import SwiftUI
 
-/// A sidebar section title: the account a group of repositories belongs to (CR-03).
+/// A sidebar group's label: the account a group of repositories belongs to (CR-03).
 struct RepositoryGroupHeader: View {
     let kind: RepositoryGroup.Kind
     let avatarURL: URL?
@@ -14,8 +14,15 @@ struct RepositoryGroupHeader: View {
 
     var body: some View {
         label
-            .foregroundStyle(isShown ? Theme.text : Theme.textSecondary)
+            .foregroundStyle(color)
+            // One element, so VoiceOver reads the help and the count once.
+            .accessibilityElement(children: .combine)
+            .help(help)
             .accessibilityValue((count == 1 ? "1 repository" : "\(count) repositories") + (isShown ? ", shown in the toolbar" : ""))
+    }
+
+    private var color: Color {
+        isShown ? Theme.text : Theme.textSecondary
     }
 
     @ViewBuilder private var label: some View {
@@ -29,15 +36,22 @@ struct RepositoryGroupHeader: View {
                 }
                 Text(account.host == "github.com" ? account.login : "\(account.login) · \(account.host)")
             }
-            .help("Repositories of \(account.login): their GitHub lookups use this account")
+        // The icons take the label's colour, not the sidebar's accent, so groups don't look like repositories.
         case .other:
-            Label("Other GitHub", systemImage: "questionmark.circle")
-                .help("No signed-in account could be matched, so lookups use the account in the toolbar. Right-click a repository ▸ Account to choose one.")
+            Label { Text("Other GitHub") } icon: { Image(systemName: "questionmark.circle").foregroundStyle(color) }
         case .localOnly:
-            Label("Local only", systemImage: "internaldrive")
-                .help("Repositories without a GitHub remote")
+            Label { Text("Local only") } icon: { Image(systemName: "internaldrive").foregroundStyle(color) }
         case .pending:
             Text("Repositories")
+        }
+    }
+
+    private var help: String {
+        switch kind {
+        case .account(let account): "Repositories of \(account.login): their GitHub lookups use this account"
+        case .other: "No signed-in account could be matched, so lookups use the account in the toolbar. Right-click a repository ▸ Account to choose one."
+        case .localOnly: "Repositories without a GitHub remote"
+        case .pending: ""
         }
     }
 }
