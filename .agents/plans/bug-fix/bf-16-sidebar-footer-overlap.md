@@ -1,0 +1,24 @@
+# BF-16: the sidebar's last rows show through its footer
+
+Found in a real run on 2026-12-03. Status: open.
+
+## Symptom
+
+- With every account group open, the sidebar's list is taller than the window. Its last rows, "GitHub CLI" and "Setup", are drawn under the footer's Settings button and appearance switch, so text and controls overlap.
+- Scrolling to the end shows the rows above the footer: the overlap is only where rows scroll under it.
+
+## Cause
+
+- CR-12 attached the footer with `.safeAreaInset(edge: .bottom)`. That keeps the list's end clear of it, but the footer has no background, and nothing fades the rows that scroll under it.
+- macOS 26 has `.safeAreaBar(edge:)` for this: a custom bar that gets the system's scroll edge effect, the same soft fade the toolbar has.
+
+## Steps
+
+1. [ ] The footer is a `.safeAreaBar(edge: .bottom)`, so rows passing under it fade as they do under the toolbar. It keeps its look, size and controls.
+
+→ verify:
+- A real run in a short window with every group open: the rows under the footer fade behind it instead of crossing its controls, in light and dark, and the last row still scrolls clear of it.
+
+## Done when
+
+The footer's controls never sit on top of readable sidebar text.

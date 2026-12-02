@@ -161,6 +161,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   - on GitHub: `--delete-branch` does it;
   - locally: `git branch -D <branch>` if it's still there;
   - its remote-tracking ref: `git fetch --prune`.
+- A PR stacked on another: retarget it to `main` (`gh pr edit <n> --base main`) before squash-merging the one below with `--delete-branch`, or GitHub closes it.
 - Local helper branches, such as an integration build, are never pushed, and are deleted when the work is done.
 - Commit subjects follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`).
 - Run write-path smoke tests (comments, reviews, merges) only on repos owned by `quangdvn`, e.g. a throwaway PR in this repo. Never write to other users' or organizations' repos without explicit approval.
