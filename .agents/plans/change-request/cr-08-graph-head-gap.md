@@ -1,6 +1,6 @@
 # CR-08: a small gap where the graph's lanes meet the HEAD ring
 
-Requested by the owner on 2026-12-03, with a screenshot of the commit graph: "can you a small cut in the circle of the top root branch". Status: done 2026-12-03 (`feat/graph-head-gap`).
+Requested by the owner on 2026-12-03, with a screenshot of the commit graph: "can you a small cut in the circle of the top root branch". Status: withdrawn 2026-12-03. This misread the request: the owner meant that the HEAD ring is cut off on its left side. That's BF-07, which also removes this gap.
 
 ## Problem
 
