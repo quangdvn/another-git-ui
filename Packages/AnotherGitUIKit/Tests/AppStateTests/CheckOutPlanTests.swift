@@ -8,6 +8,14 @@ import Testing
 
 @MainActor
 @Suite struct CheckOutPlanTests {
+    /// One suite per test, emptied first, so test runs don't pile up files in ~/Library/Preferences.
+    static func defaults(_ test: String) throws -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.CheckOutPlan.\(test.prefix { $0 != "(" })"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
     struct SilentNotifier: ReviewRequestNotifier {
         func requestPermission() async -> Bool { false }
         func post(_ threads: [NotificationThread]) async {}
@@ -38,9 +46,7 @@ import Testing
     }
 
     @Test func aPlanUsesTheRemoteThatPointsAtThePullRequestsRepository() async throws {
-        let suite = "CheckOutPlanTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try Self.defaults(#function)
         defaults.set(try JSONEncoder().encode([Repository(path: "/work/app")]), forKey: SettingsKey.repositories)
         let root = URL(fileURLWithPath: "/tmp/agui-worktrees")
         let model = AppModel(runner: Self.runner, setupCheck: SetupCheck(locator: GhLocator(runner: Self.runner), runner: Self.runner), files: MemoryFiles(),

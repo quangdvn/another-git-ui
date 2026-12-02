@@ -75,6 +75,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 
 - Full spec: `.agents/plans/change-request/cr-01-claude-liquid-glass-design.md`.
 - Layers: navigation (sidebar, toolbar, menu bar, sheets) is system Liquid Glass, so don't override its backgrounds. Content uses `Theme` (`canvas`, `surface`, `border`, `text…`, `accent`), so views never use raw hex values or system grays. Views drawn by AppKit (the diff's `DiffTextView`) use the same tokens as `NSColor`s from `Palette`, which `Theme` reads from.
+  - The content column runs under the glass sidebar and toolbar, and `.background(_ style:)` fills the safe area by default. A background at the column's edge therefore spreads under them; pass `ignoresSafeAreaEdges: []` (CR-10's pane rail was 305 pt wide in the accessibility tree before that).
 - Diff text: each run of up to 250 lines between threads is one read-only TextKit 1 `NSTextView` (`DiffSegmentView`), so selection spans lines and a copy holds only code. Gutters and tints are drawn in `drawBackground(in:)`, under the text and its selection; drawing after `super.draw` didn't show. Inside a loop, set a fill color for every rect you fill: an optional `setFill()` that's skipped leaves the previous color, black at first.
 - Type: New York serif (`design: .serif`) for headings and detail titles, SF Pro for UI text, SF Mono for code, SHAs and paths.
 - Controls:

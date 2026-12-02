@@ -77,10 +77,16 @@ func pullRequest(_ id: String) -> PullRequestSummary {
 
 @MainActor
 @Suite struct AccountsStoreTests {
-    @Test func selectionSurvivesARelaunchAndFallsBackToGhsActiveAccount() throws {
-        let suite = "AccountsStoreTests-\(UUID().uuidString)"
+    /// One suite per test, emptied first, so test runs don't pile up files in ~/Library/Preferences.
+    static func defaults(_ test: String) throws -> UserDefaults {
+        let suite = "io.github.quangdvn.AnotherGitUI.tests.AccountsStore.\(test.prefix { $0 != "(" })"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    @Test func selectionSurvivesARelaunchAndFallsBackToGhsActiveAccount() throws {
+        let defaults = try Self.defaults(#function)
         func account(_ login: String, active: Bool = false, status: GhAccount.Status = .ok) -> GhAccount {
             GhAccount(id: AccountID(host: "github.com", login: login), isActive: active, status: status, tokenSource: "keyring", scopes: [], gitProtocol: "ssh")
         }
