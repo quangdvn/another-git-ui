@@ -1,6 +1,6 @@
 # CR-08: a small gap where the graph's lanes meet the HEAD ring
 
-Requested by the owner on 2026-12-03, with a screenshot of the commit graph: "can you a small cut in the circle of the top root branch". Status: open.
+Requested by the owner on 2026-12-03, with a screenshot of the commit graph: "can you a small cut in the circle of the top root branch". Status: done 2026-12-03 (`feat/graph-head-gap`).
 
 ## Problem
 
@@ -15,11 +15,16 @@ Requested by the owner on 2026-12-03, with a screenshot of the commit graph: "ca
 
 ## Steps
 
-1. [ ] `GraphCell`: on a HEAD row, draw the lanes in a context clipped outside a circle 2 pt wider than the ring, then draw the dot and the ring.
+1. [x] `GraphCell`: on a HEAD row, draw the lanes in a context clipped outside a circle 2 pt wider than the ring, then draw the dot and the ring.
 
 → verify:
 - Light and dark snapshots of a HEAD row and a plain row.
 - A real run: the top commit's ring has a clear gap above and below.
+
+- Done 2026-12-03:
+  - `GraphCell` strokes the lanes through a copy of the canvas context, which a HEAD row clips with an even-odd path: the cell minus a circle of the ring radius plus 2.7 pt.
+  - The test `lanesLeaveAGapAroundTheHeadRing` reads rendered pixels instead of snapshots. 8 pt below the HEAD node there's no line, while a plain row has one there, and the line resumes 16 pt below. It fails without the change.
+  - Real run (installed build, another-git-ui): the top commit's ring stands apart, with a gap before the line.
 
 ## Done when
 
