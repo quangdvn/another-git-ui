@@ -151,6 +151,11 @@ public struct RootView: View {
         } message: { folder in
             Text("A link asked to open \(folder). Another Git UI will read its history with git.")
         }
+        .alert("gh didn't switch accounts", isPresented: Binding(get: { model.accountSwitchError != nil }, set: { if !$0 { model.clearAccountSwitchError() } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Another Git UI shows the account you picked, but gh's active account stays as it was. \(model.accountSwitchError ?? "")")
+        }
         .alert("Couldn't open the link", isPresented: $showsLinkError, presenting: linkError) { _ in
             Button("OK", role: .cancel) {}
         } message: { message in
@@ -261,31 +266,5 @@ public struct RootView: View {
             model.navigation.sidebar = .inbox(.reviewRequested)
         }
         model.unlink(repository)
-    }
-}
-
-/// Chooses which gh account the app shows. gh's own active account doesn't change.
-struct AccountPicker: View {
-    let model: AppModel
-
-    var body: some View {
-        if !model.accounts.accounts.isEmpty {
-            Menu {
-                ForEach(model.accounts.accounts) { account in
-                    Button {
-                        Task { await model.select(account.id) }
-                    } label: {
-                        if account.id == model.accounts.selection {
-                            Label(account.id.description, systemImage: "checkmark")
-                        } else {
-                            Text(account.id.description)
-                        }
-                    }
-                }
-            } label: {
-                Label(model.accounts.selection?.login ?? "Account", systemImage: "person.crop.circle")
-            }
-            .help("Switch the account shown here (gh's active account doesn't change)")
-        }
     }
 }

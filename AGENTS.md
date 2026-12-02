@@ -3,7 +3,7 @@
 ## Agent thinking
 
 - ALWAYS run `date '+%Y-%m-%d %H:%M:%S %Z'` at the beginning of every session
-- Plans related to this project are located in `.agents/plans/**` (shared and committed): one folder per roll-out, `roll-out-<n>/`, each starting with its `00-overview.md`, and the change requests that amend them in `change-request/cr-*.md`
+- Plans related to this project are located in `.agents/plans/**` (shared and committed): one folder per roll-out, `roll-out-<n>/`, each starting with its `00-overview.md`, the change requests that amend them in `change-request/cr-*.md`, and bug fixes in `bug-fix/bf-*.md`
 - Skills related to this project are located in `.agents/skills/**` (shared, committed)
 - DO NOT try to generate verbose markdown unless it's explicitly requested by the user
 - When you run a CLI command on your behalf, ALWAYS wait for the response of the final output, without hallucinating that the output is cut-off
@@ -120,14 +120,14 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Stack: Swift 6 language mode (Swift 6.4, Xcode 27.2), SwiftUI with AppKit where needed, macOS 26.0+, App Sandbox OFF + Hardened Runtime ON.
 - Distribution: none for now. The owner builds and runs it locally (ad-hoc signed), and the repo is open source (MIT) so others build from source. No Developer ID, notarization or binary releases unless the owner asks.
 - Design: Claude-style content on Apple Liquid Glass chrome, per `.agents/plans/change-request/cr-01-claude-liquid-glass-design.md`. Views use the `AppUI` `Theme` tokens, never raw colors (skill `swift-app-conventions`).
-- Scope and order of work live in `.agents/plans/roll-out-<n>/`: `00-overview.md`, then its milestones (roll-out 1 is `01-…` to `06-…`), amended by change requests in `.agents/plans/change-request/cr-*.md`. Do one milestone at a time and tick a checkbox only after its verify step passes. Never invent scope; if a plan is unclear, ask the user.
+- Scope and order of work live in `.agents/plans/roll-out-<n>/`: `00-overview.md`, then its milestones (roll-out 1 is `01-…` to `06-…`), amended by change requests in `.agents/plans/change-request/cr-*.md`; bugs get a plan in `.agents/plans/bug-fix/bf-*.md` before their fix. Do one milestone at a time and tick a checkbox only after its verify step passes. Never invent scope; if a plan is unclear, ask the user.
 - Plans (`.agents/plans/`) and skills (`.agents/skills/`) are shared and committed. Per-agent ledgers (`.agents/<agent_name>/`) are local only (gitignored). When you verify a durable fact or fix a recurring mistake, update the matching skill in a line or two.
 
 ## Architecture rules
 
-- `gh` is used ONLY to list accounts (`gh auth status --json hosts`) and read tokens (`gh auth token -h <host> -u <login>`). All GitHub traffic goes through our own URLSession client, never `gh api`. Skills: `gh-auth`, `github-api`.
+- `gh` is used ONLY to list accounts (`gh auth status --json hosts`), read tokens (`gh auth token -h <host> -u <login>`) and, when the user opts in, switch its active account (below). All GitHub traffic goes through our own URLSession client, never `gh api`. Skills: `gh-auth`, `github-api`.
 - Tokens stay in memory. Never log or persist them, never write them to disk or caches, and never put them in URLs, command-line arguments or test fixtures.
-- The app never changes the user's global state: no `gh auth switch|login|logout|refresh|setup-git`, no `git config --global`, no writes under `~/.config/gh`. Accounts are selected inside the app.
+- The app never changes the user's global state: no `gh auth login|logout|refresh|setup-git`, no `git config --global`, no writes under `~/.config/gh`. Accounts are selected inside the app. The one exception is `gh auth switch --hostname <host> --user <login>`, run only when the user turns on Settings ▸ Accounts ▸ "Also switch gh's active account" (off by default, CR-04).
 - Local git always runs as `git -C <path>` with machine-readable output (skill `git-cli`). Commands that write to a user's repo (fetch, checkout, worktree add, commit-graph write) run only after an explicit user action.
 - Add a third-party dependency only when a plan names it (swift-subprocess, STTextView, SwiftTreeSitter, GRDB), and pin exact versions.
 - Layout (created in M0):

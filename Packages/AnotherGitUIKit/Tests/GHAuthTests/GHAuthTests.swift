@@ -62,6 +62,13 @@ enum Fixture {
         }
     }
 
+    /// CR-04: the only global change the app can make, and only when Settings says so.
+    @Test func switchesTheActiveAccountWithExactArguments() async throws {
+        let runner = FakeCommandRunner { _ in .exited(0) }
+        try await GhCLI(path: "/opt/homebrew/bin/gh", runner: runner).switchAccount(host: "github.com", login: "octo-two")
+        #expect(runner.commands.map(\.arguments) == [["auth", "switch", "--hostname", "github.com", "--user", "octo-two"]])
+    }
+
     @Test func ghWithoutJSONSupportIsTooOld() async {
         let runner = FakeCommandRunner { _ in .exited(1, stderr: "unknown flag: --json\n") }
         await #expect(throws: GHAuthError.ghTooOld) {

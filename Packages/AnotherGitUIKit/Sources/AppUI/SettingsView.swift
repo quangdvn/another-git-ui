@@ -8,6 +8,7 @@ public struct SettingsView: View {
     private let hotKey: HotKeyController
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
     @AppStorage(SettingsKey.notifyReviewRequests) private var notifyReviewRequests = false
+    @AppStorage(SettingsKey.switchGhAccount) private var switchGhAccount = false
     @State private var notificationsDenied = false
 
     public init(model: AppModel, hotKey: HotKeyController) {
@@ -27,6 +28,15 @@ public struct SettingsView: View {
                 Text(hotKey.registrationError ?? "Works from any app: it brings the window forward, or hides the app when it's in front.")
                     .font(.caption)
                     .foregroundStyle(hotKey.registrationError == nil ? Theme.textSecondary : Theme.warning)
+            }
+            Section {
+                Toggle("Also switch gh's active account when I pick one here", isOn: $switchGhAccount)
+            } header: {
+                Text("Accounts")
+            } footer: {
+                Text("Off: the account you pick is shown here, and gh stays as it is. On: picking an account also runs gh auth switch, which changes the account gh uses in every terminal and agent.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Section {
                 Toggle("Notify me about new review requests", isOn: $notifyReviewRequests)

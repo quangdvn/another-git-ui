@@ -38,6 +38,11 @@ public final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let makeTransport: @Sendable () -> any HTTPTransport
     @ObservationIgnored private var pendingCheck: Task<Void, Never>?
+    /// gh at the path the setup check found; used for `gh auth switch`.
+    @ObservationIgnored private var gh: GhCLI
+    @ObservationIgnored private var avatarRequests: Set<AccountID> = []
+    /// Why the last `gh auth switch` failed; the app still shows the account that was picked.
+    public private(set) var accountSwitchError: String?
 
     public init(
         runner: any CommandRunner,
@@ -53,7 +58,8 @@ public final class AppModel {
         self.notifier = notifier
         self.setup = SetupCheckStore(setupCheck: setupCheck)
         self.accounts = AccountsStore(defaults: defaults)
-        self.tokens = TokenProvider(cli: GhCLI(path: GhLocator.knownPaths[0], runner: runner))
+        self.gh = GhCLI(path: GhLocator.knownPaths[0], runner: runner)
+        self.tokens = TokenProvider(cli: gh)
         let git = Git(runner: runner)
         self.git = git
         self.repositories = RepositoriesStore(git: git, defaults: defaults)
@@ -216,11 +222,28 @@ public final class AppModel {
         let override = defaults.string(forKey: SettingsKey.ghPath).flatMap { $0.isEmpty ? nil : $0 }
         await setup.refresh(ghPathOverride: override)
         guard let report = setup.report else { return }
-        if let gh = report.gh {
-            await tokens.use(GhCLI(path: gh.path, runner: runner))
+        if let location = report.gh {
+            gh = GhCLI(path: location.path, runner: runner)
+            await tokens.use(gh)
         }
         accounts.update(from: report)
+        loadAvatars()
         await inbox?.refresh()
+    }
+
+    /// Each account's avatar for the toolbar and its menu: `GET /user`, once per account and launch.
+    private func loadAvatars() {
+        for account in accounts.accounts where accounts.avatars[account.id] == nil && !avatarRequests.contains(account.id) {
+            guard let client = session(for: account.id)?.client else { continue }
+            avatarRequests.insert(account.id)
+            Task {
+                if let viewer = try? await client.viewer() {
+                    accounts.setAvatar(viewer.avatarURL, for: account.id)
+                } else {
+                    avatarRequests.remove(account.id)
+                }
+            }
+        }
     }
 
     /// A check shortly after the last call, e.g. while a path is typed in Settings.
@@ -233,8 +256,24 @@ public final class AppModel {
         }
     }
 
+    /// Shows `account`. With Settings ▸ Accounts ▸ "Also switch gh's active account" on, gh switches too (CR-04);
+    /// if that fails, the app still shows the account and says why.
     public func select(_ account: AccountID) async {
         accounts.select(account)
+        if defaults.bool(forKey: SettingsKey.switchGhAccount), accounts.accounts.contains(where: { $0.id == account && !$0.isActive }) {
+            do {
+                try await gh.switchAccount(host: account.host, login: account.login)
+                accountSwitchError = nil
+                log.notice("accounts: switched gh's active account")
+            } catch {
+                accountSwitchError = error.localizedDescription
+                log.error("accounts: gh auth switch failed: \(String(describing: error), privacy: .private)")
+            }
+        }
         await inbox?.refresh()
+    }
+
+    public func clearAccountSwitchError() {
+        accountSwitchError = nil
     }
 }

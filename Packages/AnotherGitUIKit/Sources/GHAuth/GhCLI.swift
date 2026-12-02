@@ -43,6 +43,12 @@ public struct GhCLI: Sendable {
         return token
     }
 
+    /// `gh auth switch`, which changes gh's active account for every terminal and agent. The app runs it only when
+    /// the user turned it on in Settings ▸ Accounts (CR-04). No token is involved.
+    public func switchAccount(host: String, login: String) async throws {
+        _ = try await run(["auth", "switch", "--hostname", host, "--user", login])
+    }
+
     func command(_ arguments: [String]) -> Command {
         Command(path, arguments, environment: Self.environment(ghPath: path, base: baseEnvironment), timeout: .seconds(5))
     }

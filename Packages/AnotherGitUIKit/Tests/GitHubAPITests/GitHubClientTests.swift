@@ -149,4 +149,13 @@ actor FakeTokens {
         #expect(transport.requests.first?.url?.absoluteString == rest + "/user")
         #expect(transport.requests.first?.value(forHTTPHeaderField: "X-GitHub-Api-Version") == apiVersion)
     }
+
+    @Test func readsTheViewersLoginAndAvatar() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"{"login":"octo","id":1,"avatar_url":"https://avatars.githubusercontent.com/u/1?v=4"}"#, to: request)
+        }
+        let viewer = try await client(transport).viewer()
+        #expect(transport.requests.first?.url?.path() == "/user")
+        #expect(viewer == Viewer(login: "octo", avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1?v=4")))
+    }
 }

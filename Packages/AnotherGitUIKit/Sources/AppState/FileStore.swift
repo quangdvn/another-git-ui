@@ -5,6 +5,8 @@ public enum SettingsKey {
     public static let ghPath = "ghPathOverride"
     public static let selectedAccount = "selectedAccount"
     public static let notifyReviewRequests = "notifyReviewRequests"
+    /// Picking an account also runs `gh auth switch` (CR-04). Off by default.
+    public static let switchGhAccount = "switchGhAccount"
     /// The linked local repositories, as JSON.
     public static let repositories = "repositories"
     /// The command palette's recent item IDs, most recent first.
