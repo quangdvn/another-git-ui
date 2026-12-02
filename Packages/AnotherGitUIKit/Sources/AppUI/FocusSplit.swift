@@ -174,7 +174,8 @@ private struct RailLabel: View {
     var body: some View {
         configuration.label
             .foregroundStyle(isHovered ? Theme.text : Theme.textTertiary)
-            .background(configuration.isPressed ? Theme.border : isHovered ? Theme.surface : Theme.sunken)
+            // Not into the safe area: the content runs under the sidebar's glass, where the rail would spread.
+            .background(configuration.isPressed ? Theme.border : isHovered ? Theme.surface : Theme.sunken, ignoresSafeAreaEdges: [])
             .onHover { isHovered = $0 }
     }
 }
