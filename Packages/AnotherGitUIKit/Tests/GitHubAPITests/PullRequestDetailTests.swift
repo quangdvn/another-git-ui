@@ -11,8 +11,8 @@ import Testing
       "author":{"login":"octo-one","avatarUrl":"https://avatars.githubusercontent.com/u/1?s=64"},
       "baseRefName":"main","headRefName":"feat/graph","headRefOid":"4bd4cb52ffe8b0a3f1d7e3c2b1a0918273645546372819a0b1c2d3e4f5a6b7c8",
       "mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"CHANGES_REQUESTED","viewerDidAuthor":false,
-      "viewerCanUpdate":true,"viewerCanEnableAutoMerge":true,"viewerCanDisableAutoMerge":false,"autoMergeRequest":null,
-      "repository":{"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":true,"autoMergeAllowed":true,"viewerDefaultMergeMethod":"REBASE"},"additions":120,"deletions":8,"changedFiles":3,
+      "viewerCanUpdate":true,"viewerCanEnableAutoMerge":true,"viewerCanDisableAutoMerge":false,"viewerCanMergeAsAdmin":false,"autoMergeRequest":null,
+      "repository":{"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":true,"autoMergeAllowed":true,"viewerDefaultMergeMethod":"REBASE","viewerPermission":"READ"},"additions":120,"deletions":8,"changedFiles":3,
       "bodyHTML":"<p>Adds the <code>Canvas</code> graph.</p>",
       "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","name":"core"}},{"requestedReviewer":{"__typename":"User","login":"octo-two"}}]},
       "latestReviews":{"nodes":[{"author":{"login":"octo-three"},"state":"CHANGES_REQUESTED","submittedAt":"2026-11-29T12:00:00Z"}]},
@@ -51,6 +51,15 @@ import Testing
         #expect(detail.allowedMergeMethods == [.squash, .rebase])
         #expect(detail.defaultMergeMethod == .rebase)
         #expect(detail.autoMergeAllowed && !detail.autoMergeEnabled && detail.viewerCanUpdate)
+        // An author can edit their pull request on a repository they only read, but not merge it.
+        #expect(detail.viewerPermission == "READ" && !detail.viewerCanMerge && !detail.viewerCanMergeAsAdmin)
+        #expect(!detail.canMergeNow)
+        var admin = detail
+        admin.viewerPermission = "ADMIN"
+        admin.viewerCanMergeAsAdmin = true
+        #expect(admin.viewerCanMerge && admin.canMergeNow)
+        admin.mergeStateStatus = "DIRTY"
+        #expect(!admin.canMergeNow)
         #expect(detail.requestedReviewers == ["core", "octo-two"])
         #expect(detail.latestReviews.map(\.state) == ["CHANGES_REQUESTED"])
         #expect(detail.files.map(\.isViewed) == [true, false, false])
