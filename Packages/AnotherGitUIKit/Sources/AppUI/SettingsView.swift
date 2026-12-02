@@ -80,7 +80,7 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
-        .onChange(of: appearance) { appearance.apply() }
+        .onChange(of: appearance) { appearance.apply(animated: true) }
         .onChange(of: ghPathOverride) {
             model.scheduleCheck()
         }

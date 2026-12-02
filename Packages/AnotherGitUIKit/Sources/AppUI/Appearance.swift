@@ -1,5 +1,6 @@
 import AppKit
 import AppState
+import QuartzCore
 import SwiftUI
 
 /// Light, dark, or whatever macOS uses (CR-12). It's set on the whole app, so sheets, Settings, the menu-bar extra and
@@ -44,8 +45,32 @@ public enum Appearance: String, CaseIterable, Identifiable, Sendable {
         saved(in: defaults).apply()
     }
 
-    @MainActor func apply() {
-        NSApplication.shared.appearance = nsAppearance
+    /// Sets the app's appearance. Animated, every open window crossfades into it, over 0.3 s. A dissolve is what Apple
+    /// suggests in place of motion, so it stays with Reduce Motion on. A switch that changes nothing does nothing, so
+    /// a second caller can't replace the first one's fade with an empty one.
+    @MainActor func apply(animated: Bool = false) {
+        let app = NSApplication.shared
+        guard app.appearance?.name != nsAppearance?.name else { return }
+        let windows = animated ? app.windows.filter(\.isVisible) : []
+        for window in windows {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.3
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // Core Animation keeps a transition under `kCATransition`, so a newer fade replaces an older one.
+            Self.transitionLayer(of: window)?.add(fade, forKey: kCATransition)
+        }
+        app.appearance = nsAppearance
+        // Redraw now, in the transaction that carries the fades, so they end on the new look.
+        for window in windows {
+            window.contentView?.superview?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+    }
+
+    /// The frame view's layer, which holds the title bar and toolbar as well as the content, else the content's.
+    @MainActor static func transitionLayer(of window: NSWindow) -> CALayer? {
+        window.contentView?.superview?.layer ?? window.contentView?.layer
     }
 }
 
@@ -81,6 +106,6 @@ struct SidebarFooter: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .onChange(of: appearance) { appearance.apply() }
+        .onChange(of: appearance) { appearance.apply(animated: true) }
     }
 }

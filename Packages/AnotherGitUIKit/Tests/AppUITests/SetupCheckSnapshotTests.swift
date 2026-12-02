@@ -1,6 +1,7 @@
 import AppKit
 import AppState
 import GHAuth
+import QuartzCore
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -76,6 +77,29 @@ import Testing
         #expect(Appearance.system.nsAppearance == nil)
         #expect(Appearance.light.nsAppearance?.name == .aqua)
         #expect(Appearance.dark.nsAppearance?.name == .darkAqua)
+    }
+
+    /// CR-12: an animated switch crossfades each open window; a switch that changes nothing adds no fade.
+    @Test func switchingCrossfadesOpenWindows() throws {
+        let app = NSApplication.shared
+        let before = app.appearance
+        defer { app.appearance = before }
+        app.appearance = NSAppearance(named: .aqua)
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: Text("Hello").padding())
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        let frame = try #require(Appearance.transitionLayer(of: window))
+
+        Appearance.dark.apply(animated: true)
+        #expect(app.appearance?.name == .darkAqua)
+        #expect((frame.animation(forKey: kCATransition) as? CATransition)?.type == .fade)
+
+        frame.removeAllAnimations()
+        Appearance.dark.apply(animated: true)
+        #expect(frame.animation(forKey: kCATransition) == nil)
     }
 }
 
