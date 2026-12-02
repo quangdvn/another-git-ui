@@ -27,14 +27,16 @@ struct RepositoryGroupHeader: View {
 
     @ViewBuilder private var label: some View {
         switch kind {
+        // A Label, like the other groups, so the sidebar puts every icon and title in the same columns (BF-09).
         case .account(let account):
-            HStack(spacing: 6) {
+            Label {
+                Text(account.host == "github.com" ? account.login : "\(account.login) · \(account.host)")
+            } icon: {
                 if let image = avatars.image(for: avatarURL, size: 16) {
                     Image(nsImage: image)
                 } else {
                     Monogram(text: account.login, size: 16)
                 }
-                Text(account.host == "github.com" ? account.login : "\(account.login) · \(account.host)")
             }
         // The icons take the label's colour, not the sidebar's accent, so groups don't look like repositories.
         case .other:
