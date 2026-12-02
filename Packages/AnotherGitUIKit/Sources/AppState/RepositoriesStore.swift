@@ -136,6 +136,11 @@ public final class RepositoryStore {
     /// More than a page of history and no commit-graph: "Optimize…" would make it load much faster.
     public internal(set) var needsCommitGraph = false
     public internal(set) var isOptimizing = false
+    /// The branches the header's menu offers (CR-09); nil for a bare repository or until they're read.
+    public internal(set) var branches: BranchList?
+    public internal(set) var isSwitching = false
+    /// Why the last switch didn't happen; the view clears it once it has said so.
+    public var switchProblem: BranchSwitchProblem?
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
@@ -182,6 +187,7 @@ public final class RepositoryStore {
                 log.notice("repository: no commit-graph; offering Optimize")
             }
             await refreshWorktrees()
+            await refreshBranches()
         } catch {
             self.error = error.localizedDescription
         }

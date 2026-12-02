@@ -14,7 +14,8 @@ struct RepositoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account) {
+            RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
+                             branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo) {
                 destination = .compare
             }
                 .padding(.horizontal, 20)
@@ -55,6 +56,12 @@ struct RepositoryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
         .navigationTitle(store.repository.name)
+        .alert(Self.title(store.switchProblem), isPresented: Binding(get: { store.switchProblem != nil }, set: { if !$0 { store.switchProblem = nil } }),
+               presenting: store.switchProblem) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(Self.message(problem))
+        }
         .task {
             if store.info == nil {
                 await store.load()
@@ -109,6 +116,27 @@ struct RepositoryView: View {
                 .onKeyPress(.downArrow) { move(1, proxy) }
                 .onKeyPress(.upArrow) { move(-1, proxy) }
             }
+        }
+    }
+
+    private func switchTo(_ ref: Ref) {
+        Task { await store.switchBranch(to: ref) }
+    }
+
+    static func title(_ problem: BranchSwitchProblem?) -> Text {
+        switch problem {
+        case .uncommittedChanges: Text("Commit or stash your changes first")
+        case .failed(let branch, _): Text("Couldn't switch to \(branch)")
+        case nil: Text("")
+        }
+    }
+
+    static func message(_ problem: BranchSwitchProblem) -> String {
+        switch problem {
+        case .uncommittedChanges(let branch):
+            "Tracked files have changes that aren't committed, so Another Git UI didn't switch to \(branch) and changed nothing. Commit them, or set them aside with git stash, then switch again."
+        case .failed(_, let message):
+            message
         }
     }
 
@@ -218,6 +246,10 @@ struct RepositoryHeader: View {
     let info: RepositoryInfo?
     let isLoading: Bool
     var account: RepositoryAccountChip?
+    /// The branches to switch to (CR-09); nil shows the branch without a menu.
+    var branches: BranchList?
+    var isSwitching = false
+    var switchTo: ((Ref) -> Void)?
     /// Nil hides "Compare…".
     var onCompare: (() -> Void)?
 
@@ -246,7 +278,7 @@ struct RepositoryHeader: View {
                 .textSelection(.enabled)
             if let info {
                 HStack(spacing: 6) {
-                    HeadPill(head: info.head)
+                    BranchMenu(head: info.head, branches: branches, isBusy: isLoading || isSwitching, switchTo: switchTo)
                     if let gitHub = info.gitHub {
                         Pill(gitHub.host == "github.com" ? gitHub.fullName : "\(gitHub.host)/\(gitHub.fullName)", systemImage: "link", color: Theme.info)
                     }
@@ -273,6 +305,60 @@ struct HeadPill: View {
         case .branch(let name): Pill(name, systemImage: "arrow.triangle.branch", color: Theme.accentStrong)
         case .unborn(let name): Pill("\(name), no commits yet", systemImage: "arrow.triangle.branch", color: Theme.textTertiary)
         case .detached(let id): Pill("Detached at \(id.prefix(7))", systemImage: "scope", color: Theme.warning)
+        }
+    }
+}
+
+/// The checked-out branch. With branches to offer it's a menu that switches to another (CR-09): the local branches,
+/// with a checkmark on the current one, then the remote branches that have no local branch yet. Each list shows the
+/// most recently committed ones and says how many more there are.
+struct BranchMenu: View {
+    let head: RepositoryInfo.Head
+    let branches: BranchList?
+    var isBusy = false
+    let switchTo: ((Ref) -> Void)?
+
+    static let shownCount = 20
+
+    var body: some View {
+        if let branches, let switchTo, !branches.local.isEmpty || !branches.remote.isEmpty {
+            Menu {
+                ForEach(branches.local.prefix(Self.shownCount), id: \.self) { ref in
+                    Toggle(ref.name, isOn: Binding(get: { ref.isHead }, set: { _ in
+                        if !ref.isHead {
+                            switchTo(ref)
+                        }
+                    }))
+                }
+                Self.more(branches.local.count)
+                if !branches.remote.isEmpty {
+                    Divider()
+                    Menu("Remote Branches") {
+                        ForEach(branches.remote.prefix(Self.shownCount), id: \.self) { ref in
+                            Button(ref.name) { switchTo(ref) }
+                        }
+                        Self.more(branches.remote.count)
+                    }
+                }
+            } label: {
+                HeadPill(head: head)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(isBusy)
+            .help("Switch to another branch")
+        } else {
+            HeadPill(head: head)
+        }
+    }
+
+    /// A disabled item saying how many branches the menu leaves out.
+    @ViewBuilder private static func more(_ count: Int) -> some View {
+        let hidden = count - shownCount
+        if hidden > 0 {
+            Text(hidden == 1 ? "1 more branch" : "\(hidden) more branches")
         }
     }
 }
