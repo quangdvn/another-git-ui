@@ -92,9 +92,10 @@ extension GhAccount {
             }
             return lhs < rhs
         }
-        // gh lists each host's active account first. A fixed order keeps lists still when that changes (CR-05).
+        // gh lists each host's active account first. A fixed order keeps lists still when that changes (CR-05). Logins
+        // are ASCII, so the comparison isn't localized: the order doesn't depend on the user's locale or on ICU (BF-15).
         return hosts.flatMap { host in
-            status.hosts[host, default: []].sorted { $0.login.localizedStandardCompare($1.login) == .orderedAscending }.map { entry in
+            status.hosts[host, default: []].sorted { $0.login.compare($1.login, options: [.caseInsensitive, .numeric]) == .orderedAscending }.map { entry in
                 let accountStatus: GhAccount.Status = switch entry.state {
                 case "success": .ok
                 case "timeout": .timedOut

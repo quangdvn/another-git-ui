@@ -1,6 +1,6 @@
 # BF-15: a rare test failure in the accounts' fixed order
 
-Seen on 2026-12-03, twice: `GhAccountTests.decodesEveryHostAndState` failed on the first full test run after a forced rebuild. Status: open.
+Seen on 2026-12-03, twice: `GhAccountTests.decodesEveryHostAndState` failed on the first full test run after a forced rebuild. Status: fixed 2026-12-03 (`fix/account-order`); watched for a recurrence.
 
 ## Symptom
 
@@ -21,11 +21,16 @@ Not proven.
 
 ## Steps
 
-1. [ ] Accounts on a host are ordered by login with a non-localized, case-insensitive, numeric comparison (`compare(_:options: [.caseInsensitive, .numeric])`). GitHub logins are ASCII letters, digits and hyphens, so the order users see doesn't change, and ICU and the locale drop out.
+1. [x] Accounts on a host are ordered by login with a non-localized, case-insensitive, numeric comparison (`compare(_:options: [.caseInsensitive, .numeric])`). GitHub logins are ASCII letters, digits and hyphens, so the order users see doesn't change, and ICU and the locale drop out.
 2. [ ] If the test fails again after this, it gets a new look with the failing run's details. The cause would then be elsewhere.
 
 → verify:
 - The existing order tests pass, plus numeric order ("octo2" before "octo10") and case ("Octo-one" before "octo-two").
+
+- Done 2026-12-03:
+  - `GhAccount.decodeStatus` orders logins with `compare(_:options: [.caseInsensitive, .numeric])`, with no locale. No localized comparison is left in the sources.
+  - Step 2 stays open on purpose: it applies only if the test fails again.
+- Evidence: `listsEachHostsAccountsInAFixedOrder` checks "Octo-one" before "octo-two", and "octo2", "Octo3", "octo10" in that order. The GHAuth tests pass.
 
 ## Done when
 

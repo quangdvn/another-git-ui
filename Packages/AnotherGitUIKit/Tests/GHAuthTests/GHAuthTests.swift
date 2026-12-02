@@ -31,11 +31,15 @@ enum Fixture {
     }
 
     /// CR-05: gh lists the active account first; the app keeps a fixed order so lists don't move when it changes.
+    /// BF-15: case-insensitive, with numbers in numeric order, and the same in every locale.
     @Test func listsEachHostsAccountsInAFixedOrder() throws {
         let status = #"{"hosts":{"github.com":[{"state":"success","active":true,"host":"github.com","login":"octo-two"},{"state":"success","active":false,"host":"github.com","login":"Octo-one"}]}}"#
         let accounts = try GhAccount.decodeStatus(Data(status.utf8))
         #expect(accounts.map(\.id.login) == ["Octo-one", "octo-two"])
         #expect(accounts.map(\.isActive) == [false, true])
+
+        let numbered = #"{"hosts":{"github.com":[{"state":"success","host":"github.com","login":"octo10"},{"state":"success","host":"github.com","login":"octo2"},{"state":"success","host":"github.com","login":"Octo3"}]}}"#
+        #expect(try GhAccount.decodeStatus(Data(numbered.utf8)).map(\.id.login) == ["octo2", "Octo3", "octo10"])
     }
 
     @Test func emptyHostsMeansNoAccounts() throws {
