@@ -32,6 +32,8 @@ struct CompareView: View {
                 Text("Compare")
                     .font(Theme.heading(16))
                     .foregroundStyle(Theme.text)
+                    // Long ref names shorten the pickers instead of wrapping the title.
+                    .fixedSize()
                 RefPicker(title: "Base", refs: store.refs, selection: store.base) { ref in Task { await store.choose(base: ref) } }
                 Image(systemName: "arrow.left")
                     .foregroundStyle(Theme.textTertiary)
@@ -245,9 +247,10 @@ struct RefPicker: View {
         } label: {
             Text(selection?.name ?? title)
                 .font(.callout.monospaced())
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .fixedSize()
-        .help(title)
+        .help(selection.map { "\(title): \($0.name)" } ?? title)
     }
 
     @ViewBuilder private func section(_ name: String, _ refs: [Ref]) -> some View {
