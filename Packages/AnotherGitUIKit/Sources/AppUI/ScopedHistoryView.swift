@@ -48,11 +48,10 @@ struct ScopedHistoryView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                HSplitView {
+                FocusSplit(screen: .history, idealListWidth: 420) {
                     list
-                        .frame(minWidth: SplitWidths.list, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                    ZStack { detail }
-                        .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
+                } detail: {
+                    detail
                 }
             }
         }
@@ -108,6 +107,7 @@ struct ScopedHistoryView: View {
                 }
                 .padding(.vertical, 8)
             }
+            .modifier(ReopensDetail())
         }
     }
 

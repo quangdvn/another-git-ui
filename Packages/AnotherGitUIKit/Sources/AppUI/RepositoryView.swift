@@ -39,18 +39,14 @@ struct RepositoryView: View {
                     destination = nil
                 }
             case nil:
-                HSplitView {
+                FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
-                        .frame(minWidth: SplitWidths.list, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-                    // A stable container: only its content changes with the selection, so the divider stays put.
-                    ZStack {
-                        if let row = store.rows.first(where: { $0.id == selection }) {
-                            CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
-                                // The whole commit, refs too: after a switch or a reload, its branches show where they are now.
-                                .id(row.commit)
-                        }
+                } detail: {
+                    if let row = store.rows.first(where: { $0.id == selection }) {
+                        CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
+                            // The whole commit, refs too: after a switch or a reload, its branches show where they are now.
+                            .id(row.commit)
                     }
-                    .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
@@ -116,6 +112,13 @@ struct RepositoryView: View {
                 .focusEffectDisabled()
                 .onKeyPress(.downArrow) { move(1, proxy) }
                 .onKeyPress(.upArrow) { move(-1, proxy) }
+                .modifier(ReopensDetail())
+                // Back from being put away (CR-10) or from a history, the graph opens at the selected commit.
+                .onAppear {
+                    if let selection {
+                        proxy.scrollTo(selection)
+                    }
+                }
             }
         }
     }

@@ -23,6 +23,16 @@ public enum SettingsKey {
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
     public static let globalHotKey = "globalHotKey"
+
+    /// Which panes a kind of list-and-detail screen shows: both, the list or the detail (CR-10).
+    public static func paneFocus(_ screen: String) -> String {
+        "paneFocus.\(screen)"
+    }
+
+    /// The list's width beside the detail on a kind of screen (CR-10).
+    public static func paneListWidth(_ screen: String) -> String {
+        "paneListWidth.\(screen)"
+    }
 }
 
 /// Per-account files such as JSON snapshots. Never holds tokens.

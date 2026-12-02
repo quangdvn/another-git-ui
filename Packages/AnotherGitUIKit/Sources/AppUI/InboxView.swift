@@ -11,24 +11,23 @@ struct InboxSplitView: View {
 
     var body: some View {
         @Bindable var navigation = model.navigation
-        HSplitView {
+        FocusSplit(screen: .inbox, idealListWidth: 380, maxListWidth: 560) {
             InboxView(store: store, section: section, selection: $navigation.pullRequests[section])
-                .frame(minWidth: SplitWidths.list, idealWidth: 380, maxWidth: 560)
-            // A stable container: only its content changes with the selection, so the divider stays put.
-            ZStack {
-                if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == navigation.pullRequests[section] }),
-                   let pullRequest = model.pullRequest(summary) {
-                    PullRequestDetailView(store: pullRequest, model: model)
-                        .id(summary.id)
-                } else {
-                    Text("Select a pull request")
-                        .font(Theme.heading(18))
-                        .foregroundStyle(Theme.textTertiary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.canvas)
-                }
+        } detail: {
+            if let summary = store.inbox?[section].pullRequests.first(where: { $0.id == navigation.pullRequests[section] }),
+               let pullRequest = model.pullRequest(summary) {
+                PullRequestDetailView(store: pullRequest, model: model)
+                    .id(summary.id)
+            } else {
+                Text("Select a pull request")
+                    .font(Theme.heading(18))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.canvas)
+                    .overlay(alignment: .topTrailing) {
+                        PaneButtons().padding(12)
+                    }
             }
-            .frame(minWidth: SplitWidths.detail, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -46,12 +45,14 @@ enum SplitWidths {
     static let window = sidebarMax + 1 + content
 }
 
-/// One inbox section. Selecting a row shows its detail; Return or double-click opens it on GitHub.
+/// One inbox section. Selecting a row shows its detail; Return or double-click opens it on GitHub, or brings back the
+/// detail if it was put away (CR-10).
 struct InboxView: View {
     let store: InboxStore
     let section: InboxSection
     @Binding var selection: PullRequestSummary.ID?
     @Environment(\.openURL) private var openURL
+    @Environment(\.paneControls) private var paneControls
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -83,7 +84,11 @@ struct InboxView: View {
                 .contextMenu(forSelectionType: PullRequestSummary.ID.self) { ids in
                     Button("Open on GitHub") { open(ids, in: pullRequests) }
                 } primaryAction: { ids in
-                    open(ids, in: pullRequests)
+                    if let paneControls, paneControls.focus == .list {
+                        paneControls.set(.both)
+                    } else {
+                        open(ids, in: pullRequests)
+                    }
                 }
                 // A pull request chosen in the command palette may be further down.
                 .onChange(of: selection, initial: true) { _, id in
