@@ -154,6 +154,10 @@ public final class RepositoryStore {
     @ObservationIgnored let worktreeRoot: URL?
     @ObservationIgnored var isTreeless = false
     @ObservationIgnored private var layout = GraphLayout()
+    /// Whether the repository's view is on screen; a change while it isn't marks the store stale (BF-11).
+    @ObservationIgnored private(set) var isShown = false
+    @ObservationIgnored private(set) var isStale = false
+    @ObservationIgnored private var watching: Task<Void, Never>?
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
                 worktreeRoot: URL? = nil) {
@@ -164,26 +168,37 @@ public final class RepositoryStore {
         self.worktreeRoot = worktreeRoot
     }
 
-    /// Describes the repository and loads the first page of history, both at once: only a detached HEAD needs another walk.
+    /// Describes the repository and loads its history, both at once: only a detached HEAD needs another walk. A reload
+    /// keeps as many commits as were loaded, so the selected one stays. A change git makes meanwhile (BF-11) brings one
+    /// more load while the view is shown.
     public func load() async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
+        repeat {
+            isStale = false
+            await loadOnce()
+        } while isStale && isShown
+        startWatching()
+    }
+
+    private func loadOnce() async {
         let started = ContinuousClock.now
+        let limit = max(Git.pageSize, rows.count)
         do {
             async let inspected = git.inspect(URL(fileURLWithPath: repository.path))
-            async let firstPage = git.log(repository)
+            async let firstPage = git.log(repository, limit: limit)
             let info = try await inspected
             var page = try await firstPage
             if Git.isDetached(info.head) {
-                page = try await git.log(info)
+                page = try await git.log(info, limit: limit)
             }
             let laidOut = await GraphLayout.add(page, to: GraphLayout())
             self.info = info
             layout = laidOut.layout
             rows = zip(page, laidOut.rows).map(HistoryRow.init)
             graphColumns = laidOut.rows.map(\.width).max() ?? 1
-            hasMore = page.count == Git.pageSize
+            hasMore = page.count == limit
             error = nil
             let remote = info.gitHub.map { $0.host == "github.com" ? "github.com" : "other" } ?? "none"
             log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) columns=\(self.graphColumns, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
@@ -200,6 +215,46 @@ public final class RepositoryStore {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The view appeared: the first time, or after git changed something while it was away, it loads (BF-11).
+    public func appeared() async {
+        isShown = true
+        if info == nil || isStale {
+            await load()
+        }
+    }
+
+    public func disappeared() {
+        isShown = false
+    }
+
+    /// Git changed what the view shows (BF-11): it reloads now if the view is shown, else when it next appears.
+    func gitChanged() async {
+        isStale = true
+        guard isShown else {
+            log.notice("repository: changed while hidden; reloads when shown")
+            return
+        }
+        guard !isLoading else { return }
+        log.notice("repository: changed; reloading")
+        await load()
+    }
+
+    /// After the first load, reloads whenever git changes HEAD, the refs or the worktrees, in a terminal or anywhere.
+    private func startWatching() {
+        guard watching == nil, let repository = info?.repository else { return }
+        watching = Task { [weak self, git] in
+            guard let directories = try? await git.gitDirectories(of: repository), !directories.isEmpty else { return }
+            for await _ in RepositoryWatcher.changes(in: directories) {
+                guard let self else { return }
+                await self.gitChanged()
+            }
+        }
+    }
+
+    isolated deinit {
+        watching?.cancel()
     }
 
     /// The next page, when the list scrolls to its end.
