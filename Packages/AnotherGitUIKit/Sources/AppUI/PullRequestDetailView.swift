@@ -380,6 +380,7 @@ struct ChangeTypeBadge: View {
             .frame(width: 18, height: 18)
             .background(color.opacity(0.14), in: .rect(cornerRadius: 4, style: .continuous))
             .help(changeType.capitalized)
+            .accessibilityLabel(changeType.capitalized)
     }
 }
 
@@ -387,13 +388,15 @@ struct CheckOutcomeIcon: View {
     let outcome: PullRequestDetail.Check.Outcome
 
     var body: some View {
-        let (symbol, color): (String, Color) = switch outcome {
-        case .success: ("checkmark.circle.fill", Theme.success)
-        case .failure: ("xmark.circle.fill", Theme.danger)
-        case .pending: ("clock.fill", Theme.warning)
-        case .neutral: ("minus.circle.fill", Theme.textTertiary)
-        case .skipped: ("arrow.uturn.right.circle", Theme.textTertiary)
+        let (symbol, color, label): (String, Color, String) = switch outcome {
+        case .success: ("checkmark.circle.fill", Theme.success, "Passed")
+        case .failure: ("xmark.circle.fill", Theme.danger, "Failed")
+        case .pending: ("clock.fill", Theme.warning, "Pending")
+        case .neutral: ("minus.circle.fill", Theme.textTertiary, "Neutral")
+        case .skipped: ("arrow.uturn.right.circle", Theme.textTertiary, "Skipped")
         }
-        Image(systemName: symbol).foregroundStyle(color)
+        Image(systemName: symbol)
+            .foregroundStyle(color)
+            .accessibilityLabel(label)
     }
 }

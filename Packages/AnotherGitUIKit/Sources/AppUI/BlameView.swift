@@ -156,6 +156,21 @@ struct BlameLineRow: View {
                 Rectangle().fill(Theme.border).frame(height: 1)
             }
         }
+        // One element per line for VoiceOver: the code, then who changed it and when; the menu's items as actions.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Line \(number): \(text.trimmingCharacters(in: .whitespaces).isEmpty ? "blank" : text)")
+        .accessibilityValue(tooltip.replacingOccurrences(of: "\n", with: ", "))
+        .accessibilityActions {
+            if let pullRequest {
+                Button("Open Pull Request #\(pullRequest.number)") { openURL(pullRequest.url) }
+            }
+            if let owner {
+                Button("Copy Commit ID") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(owner.commit.id, forType: .string)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var gutter: some View {

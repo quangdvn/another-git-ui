@@ -400,6 +400,7 @@ struct FileHeaderRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
         .padding(.top, 12)
     }
 
@@ -430,6 +431,38 @@ struct UnifiedLineRow: View {
         .background(alignment: .leading) { line.kind.gutter.frame(width: LineNumber.width * 2) }
         .background(line.kind.background)
         .modifier(CommentButton(action: onComment, offset: LineNumber.width * 2 - 18))
+        .modifier(SpokenDiffLine(line: line, onComment: onComment))
+    }
+}
+
+/// VoiceOver reads a diff line as one element, such as "Added line 13: let x = 1", instead of its numbers, marker
+/// and text one by one. Commenting stays available as an action.
+struct SpokenDiffLine: ViewModifier {
+    let line: DiffLine?
+    let onComment: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let line {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.label(line))
+                .accessibilityActions {
+                    if let onComment {
+                        Button("Comment on this line", action: onComment)
+                    }
+                }
+        } else {
+            content.accessibilityHidden(true)
+        }
+    }
+
+    nonisolated static func label(_ line: DiffLine) -> String {
+        let text = line.text.trimmingCharacters(in: .whitespaces).isEmpty ? "blank" : line.text
+        return switch line.kind {
+        case .addition: "Added line \(line.newLine ?? 0): \(text)"
+        case .deletion: "Removed line \(line.oldLine ?? 0): \(text)"
+        case .context: "Line \(line.newLine ?? line.oldLine ?? 0): \(text)"
+        }
     }
 }
 
@@ -454,6 +487,7 @@ struct SplitHalf: View {
         .background(alignment: .leading) { line?.kind.gutter.frame(width: LineNumber.width) }
         .background(line.map { $0.kind.background } ?? Theme.sunken.opacity(0.5))
         .modifier(CommentButton(action: onComment, offset: LineNumber.width - 18))
+        .modifier(SpokenDiffLine(line: line, onComment: onComment))
     }
 }
 

@@ -49,6 +49,7 @@ struct CompareView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .help("Swap base and head")
+                .accessibilityLabel("Swap base and head")
                 if store.isComparing {
                     ProgressView().controlSize(.small)
                 }

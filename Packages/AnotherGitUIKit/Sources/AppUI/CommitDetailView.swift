@@ -188,6 +188,7 @@ struct CommitHeader: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Copy the full commit ID")
+                .accessibilityLabel("Copy the full commit ID")
                 if !commit.parents.isEmpty {
                     Text(commit.parents.count > 1 ? "Parents" : "Parent")
                         .font(.caption)
