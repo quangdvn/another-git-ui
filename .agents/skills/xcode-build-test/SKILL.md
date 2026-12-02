@@ -37,6 +37,11 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Resolution problems: `xcodebuild -resolvePackageDependencies -project AnotherGitUI.xcodeproj`.
   - Packages with macros or plugins in CLI builds: add `-skipMacroValidation -skipPackagePluginValidation`.
 - Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = -` in `Config/Signing.xcconfig`, "Sign to Run Locally"). That xcconfig ends with `#include? "Local.xcconfig"`, a git-ignored file where a contributor can set `DEVELOPMENT_TEAM`. Target settings in `project.yml` override xcconfig values, so keep signing settings out of `project.yml`. Verified 2026-12-01: Debug builds are signed without the runtime flag (`flags=0x2(adhoc)`, plus the debug dylib), and Release builds get `flags=0x10002(adhoc,runtime)`. Both launch.
+- Install for daily use (verified 2026-12-02):
+  - Build: `xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release -destination 'generic/platform=macOS' -derivedDataPath .build/xcode DSTROOT="$TMPDIR/AnotherGitUI.dst" install`.
+  - Then `ditto "$TMPDIR/AnotherGitUI.dst/Applications/AnotherGitUI.app" /Applications/AnotherGitUI.app` and `lsregister -f /Applications/AnotherGitUI.app`.
+  - The result is universal (arm64, x86_64), ad hoc with the Hardened Runtime, about 24 MB, with no quarantine flag. LaunchServices then sends `another-git-ui://` links to it.
+  - `DSTROOT=/` fails with "Cycle inside a single target", because the install root then contains the build folder.
 
 ## Verify behaviour (required before calling anything "done")
 
