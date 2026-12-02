@@ -9,6 +9,8 @@ public final class AccountsStore {
     public private(set) var accounts: [GhAccount] = []
     /// Restored at launch, before gh is checked, so the cached inbox can show immediately.
     public private(set) var selection: AccountID?
+    /// Each account's avatar, from `GET /user`.
+    public private(set) var avatars: [AccountID: URL] = [:]
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -33,6 +35,10 @@ public final class AccountsStore {
             return selection
         }
         return accounts.first { $0.id.host == host }?.id
+    }
+
+    public func setAvatar(_ url: URL?, for account: AccountID) {
+        avatars[account] = url
     }
 
     public func select(_ account: AccountID) {

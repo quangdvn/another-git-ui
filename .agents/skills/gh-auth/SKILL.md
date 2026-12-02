@@ -42,7 +42,9 @@ Verified on macOS 27.2 with gh 2.106.0 (two github.com accounts, tokens stored i
 
 - Read gh's Keychain item directly. gh writes it through `/usr/bin/security`, so the Keychain trusts that tool, not this app: reading it triggers a password prompt, and the item format is internal to gh.
 - Parse `hosts.yml` for tokens.
-- Run `gh auth switch|login|logout|refresh|setup-git` from the app. These change the user's state.
+- Run `gh auth login|logout|refresh|setup-git` from the app. These change the user's state.
+- Run `gh auth switch` unless Settings ▸ Accounts ▸ "Also switch gh's active account" is on (`switchGhAccount`, off by default, CR-04). Then `AppModel.select` runs `gh auth switch --hostname <host> --user <login>` only when the picked account isn't already gh's active one. A failure keeps the in-app choice and shows gh's message. The config watcher then re-checks the accounts.
+- An account's own SSH keys need its own token (`GET /user/keys`). Enterprise-managed accounts hide their keys from other accounts (`GET /users/<login>/keys` returns none), verified 2026-12-02.
 
 ## User-facing errors (tell the user what to run)
 
