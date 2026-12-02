@@ -383,7 +383,7 @@ struct RepositoryRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.textSecondary)
-                .help(isPinned ? "Unpin" : "Pin to the top")
+                .help(isPinned ? "Unpin, moving it back to its group" : "Pin to the top of the sidebar")
                 .accessibilityLabel(isPinned ? "Unpin" : "Pin to Top")
             }
         }
