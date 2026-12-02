@@ -55,6 +55,8 @@ struct GitHubAPILiveTests {
         #expect(detail.number == 15178)
         #expect(detail.state == .merged)
         #expect(!detail.checks.isEmpty)
+        // The account can read cli/cli but not merge there.
+        #expect(detail.viewerPermission == "READ" && !detail.viewerCanMerge)
     }
 
     @Test func filesOfAPublicPullRequestAcrossPages() async throws {

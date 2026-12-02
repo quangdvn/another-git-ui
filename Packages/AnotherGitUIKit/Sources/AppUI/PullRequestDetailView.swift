@@ -139,7 +139,7 @@ struct PullRequestDetailContent: View {
                         .buttonStyle(.glass)
                         .help("Check the pull request out in a worktree of a linked local clone")
                 }
-                if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanUpdate {
+                if store != nil, let detail, detail.state == .open, !detail.isDraft, detail.viewerCanMerge {
                     Button("Merge…") { showsMerge = true }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accentStrong)

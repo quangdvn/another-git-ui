@@ -102,8 +102,12 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var autoMergeEnabled: Bool
     public var viewerCanEnableAutoMerge: Bool
     public var viewerCanDisableAutoMerge: Bool
-    /// Write access, which merging needs.
+    /// Editing the pull request. Its author always can, so this doesn't mean the viewer can merge.
     public var viewerCanUpdate: Bool
+    /// The viewer's permission on the base repository: `ADMIN`, `MAINTAIN`, `WRITE`, `TRIAGE` or `READ`.
+    public var viewerPermission: String? = nil
+    /// Admins can merge past the branch's rules.
+    public var viewerCanMergeAsAdmin = false
     public var reviewDecision: PullRequestSummary.ReviewDecision?
     public var additions: Int
     public var deletions: Int
@@ -122,6 +126,22 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     /// The viewer's own unsubmitted review, which collects new comments until it's submitted.
     public var pendingReviewID: String?
     public var pendingCommentCount: Int
+}
+
+extension PullRequestDetail {
+    /// Merging needs write access to the base repository.
+    public var viewerCanMerge: Bool {
+        ["ADMIN", "MAINTAIN", "WRITE"].contains(viewerPermission ?? "")
+    }
+
+    /// GitHub refuses a merge with conflicts, and a blocked one unless the viewer is an admin.
+    public var canMergeNow: Bool {
+        switch mergeStateStatus {
+        case "DIRTY": false
+        case "BLOCKED": viewerCanMergeAsAdmin
+        default: true
+        }
+    }
 }
 
 extension GitHubClient {
@@ -148,9 +168,9 @@ enum PullRequestQuery {
           id number title url state isDraft createdAt updatedAt
           author { login avatarUrl(size: 64) }
           baseRefName headRefName headRefOid
-          mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge
+          mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
           autoMergeRequest { enabledAt }
-          repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod }
+          repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission }
           additions deletions changedFiles
           bodyHTML bodyText
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
@@ -253,6 +273,7 @@ enum PullRequestQuery {
             var rebaseMergeAllowed: Bool
             var autoMergeAllowed: Bool
             var viewerDefaultMergeMethod: String?
+            var viewerPermission: String?
         }
         struct AutoMerge: Decodable, Sendable { var enabledAt: Date? }
 
@@ -263,6 +284,7 @@ enum PullRequestQuery {
         var viewerCanUpdate: Bool?
         var viewerCanEnableAutoMerge: Bool?
         var viewerCanDisableAutoMerge: Bool?
+        var viewerCanMergeAsAdmin: Bool?
         var autoMergeRequest: AutoMerge?
         var repository: RepositorySettings?
         var additions: Int
@@ -297,6 +319,8 @@ enum PullRequestQuery {
                 viewerCanEnableAutoMerge: viewerCanEnableAutoMerge ?? false,
                 viewerCanDisableAutoMerge: viewerCanDisableAutoMerge ?? false,
                 viewerCanUpdate: viewerCanUpdate ?? false,
+                viewerPermission: self.repository?.viewerPermission,
+                viewerCanMergeAsAdmin: viewerCanMergeAsAdmin ?? false,
                 reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),
                 additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML, bodyText: bodyText ?? "",
                 requestedReviewers: reviewRequests.items.compactMap { $0.requestedReviewer.flatMap { $0.login ?? $0.name } },

@@ -18,7 +18,7 @@ import Testing
             baseRef: "main", headRef: "feat/commit-graph", headOid: String(repeating: "a", count: 64), mergeable: .mergeable,
             mergeStateStatus: "BLOCKED", allowedMergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash,
             autoMergeAllowed: true, autoMergeEnabled: false, viewerCanEnableAutoMerge: true, viewerCanDisableAutoMerge: false,
-            viewerCanUpdate: true, reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
+            viewerCanUpdate: true, viewerPermission: "WRITE", reviewDecision: .changesRequested, additions: 120, deletions: 8, changedFiles: 3, bodyHTML: "",
             requestedReviewers: ["octo-two"],
             latestReviews: [.init(author: "octo-three", state: "CHANGES_REQUESTED", submittedAt: Date())],
             files: [

@@ -104,6 +104,12 @@ struct MergeSheet: View {
                     BranchChip(name: detail.baseRef)
                 }
                 MergeStateNote(status: detail.mergeStateStatus)
+                if detail.mergeStateStatus == "BLOCKED", detail.viewerCanMergeAsAdmin {
+                    Label("As an admin, you can merge anyway. This bypasses the branch's rules.", systemImage: "exclamationmark.shield")
+                        .font(.callout)
+                        .foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("Method", selection: $method) {
                     ForEach(detail.allowedMergeMethods, id: \.self) { method in
                         Text(Self.title(method)).tag(method)
@@ -132,7 +138,7 @@ struct MergeSheet: View {
                     Button("Confirm \(Self.title(method))") { run { await store.merge(method) } }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accentStrong)
-                        .disabled(isWorking || detail.mergeStateStatus == "DIRTY" || !detail.allowedMergeMethods.contains(method))
+                        .disabled(isWorking || !detail.canMergeNow || !detail.allowedMergeMethods.contains(method))
                 }
             }
         }
