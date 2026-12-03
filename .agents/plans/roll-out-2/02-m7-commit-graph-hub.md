@@ -22,6 +22,10 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - The graph opens with HEAD's row selected and scrolled into view, wherever it falls in the walk.
    - Jump targets: HEAD, its upstream, its merge base with the default branch, and any SHA, ref or date. They're reachable from a field in the graph and from ⌘K (M8).
    - The walk loads up to the target in the background, with progress, instead of the user paging.
+   - Amended after measuring (2026-12-03, git/git with a commit-graph, warm medians):
+     - paging there takes 2.5 s for 41 pages of 500 with `--skip`;
+     - instead, one `rev-list --topo-order` finds the target's place (374 ms for the whole walk), then one `log` loads up to it (277 ms for 20,500 commits, 3.8 MB).
+   - A date jumps to the newest commit made by the end of that day (`rev-list -1 --before`). Other text is a SHA or a ref (`rev-parse --verify`).
    → verify:
    - GitEngine tests: HEAD behind `origin/main`, a detached HEAD, a date between two commits;
    - on git/git, a jump to a commit 20,000 deep: measure, then set the bar;
@@ -30,17 +34,23 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - Branch pills show ahead/behind against their upstream (`↑2 ↓1`), or that there's no upstream. The header's branch chip does too.
    - Commits on HEAD's branch that aren't on its upstream are marked unpushed; upstream commits not in HEAD are marked unpulled. Only HEAD's branch is computed.
    - Each row can show its change size (+/−), for visible rows only, from `git log --shortstat` per page. It's measured first, and dropped if it slows the first page.
+   - Amended after measuring (2026-12-03, git/git with a commit-graph, warm medians):
+     - **Ahead/behind:** every local branch's ahead/behind comes from one `for-each-ref refs/heads` with `%(upstream)` and `%(upstream:track,nobracket)`, run with `LC_ALL=C`. Apple Git 2.54 prints `ahead 2, behind 1` or `gone` in every locale, but builds with gettext translate it.
+     - **Change size, not in the page:** in a 500-commit page it costs too much. With `--numstat -z` the page takes 179 ms, with `--shortstat` 239 ms, against 46 ms without, and the bar is 150 ms. `--shortstat` is translated prose anyway.
+     - **Change size, after the rows show:** the visible rows get theirs from one `log --no-walk=unsorted --numstat -z --diff-merges=first-parent <ids>`. That's 45–52 ms for 40 rows, near the top or 30,000 deep. A merge compares with its first parent, as in the commit detail.
    → verify:
    - a fixture with ahead, behind, diverged and upstream-less branches;
    - snapshots, light and dark;
    - on git/git, the first page stays within roll-out 1's bar (≤ 150 ms median with a commit-graph)
 3. [ ] Focus: show all branches (today), only HEAD's branch, or one chosen branch with its upstream (`git log <ref> <upstream>`). It's set from the graph's toolbar and a branch pill's menu. Focus replaces GitLens's foldable lanes.
+   - Amended: HEAD's branch comes with its upstream too, so step 2's unpulled commits stay in view.
    → verify: GitEngine tests per scope; a real run on this repo
 4. [ ] Working changes, read-only (F17).
    - When the working tree is dirty, a "Working changes" row sits above HEAD's row, with the staged, unstaged and untracked counts.
    - Selecting it shows the staged and unstaged diffs, file by file, in the existing diff view (BF-02). Explain works on it, as on a commit.
    - It's read with `git status --porcelain=v2 -z` and `git diff [--cached]`, never taking `index.lock`, and refreshes with the repository watcher (BF-11).
    - Nothing can be staged or discarded here; that's M14, if approved.
+   - Checked 2026-12-03: with `.git/index.lock` held, `status --porcelain=v2 -z` and both `diff`s still read, and the lock's time, size and content don't change.
    → verify:
    - a fixture with staged, unstaged, untracked, renamed and binary files;
    - while another process holds `index.lock`, the row still reads and the lock is untouched;
@@ -49,6 +59,9 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - `#123`, `GH-123`, `owner/repo#123`, commit SHAs and GitHub URLs become links. A PR opens in the app, an issue on GitHub.
    - A popover shows an issue's or PR's title and state. The lookups are batched per repository with GraphQL `issueOrPullRequest`, using the repository's account (CR-03).
    - Custom patterns, such as `ABC-123` and a tracker's URL template, come from Settings ▸ Autolinks. A repository's own autolinks (`GET /repos/{o}/{r}/autolinks`, admin only per the docs) are added where they're readable.
+   - Checked 2026-12-03:
+     - `Repository.issueOrPullRequest(number:)` batches as aliases for 1 point. A missing number comes back null with a `NOT_FOUND` error beside the others.
+     - `/autolinks` answers 200 to an admin (`[]` on this repository) and 404 to anyone else, so a 404 just means none can be read.
    → verify:
    - parser tests: code spans, URLs, emails, `#` at the start of a line;
    - a popover snapshot;
@@ -62,5 +75,5 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
 
 ## Open questions
 
-- Is a change size per row worth its cost on big repositories? Step 2 measures it first.
+- Is a change size per row worth its cost on big repositories? Step 2 measures it first. Answered 2026-12-03: not in the page, but yes for the visible rows once they show (see step 2).
 - Which custom autolinks does the owner need, such as a tracker's issue keys?
