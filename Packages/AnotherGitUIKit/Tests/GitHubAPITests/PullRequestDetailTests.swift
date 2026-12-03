@@ -81,6 +81,40 @@ import Testing
         #expect(variables?["number"] as? Int == 42)
     }
 
+    /// A 150-file pull request: the detail has the first 100 files and a cursor; `remainingFiles` reads the rest.
+    static func largePullRequest() -> (detail: String, rest: String) {
+        func files(_ range: Range<Int>) -> String {
+            range.map { #"{"path":"f\#($0).swift","additions":1,"deletions":0,"changeType":"MODIFIED","viewerViewedState":"\#($0 % 2 == 0 ? "VIEWED" : "UNVIEWED")"}"# }
+                .joined(separator: ",")
+        }
+        let detail = response.replacing(
+            #/"files":\{"totalCount":3,"nodes":\[.*?\]\}/#.dotMatchesNewlines(),
+            with: #""files":{"totalCount":150,"pageInfo":{"hasNextPage":true,"endCursor":"MTAw"},"nodes":["# + files(0..<100) + "]}"
+        )
+        let rest = #"{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false,"endCursor":"MTUw"},"nodes":["# + files(100..<150) + "]}}}}}"
+        return (detail, rest)
+    }
+
+    @Test func aLargePullRequestsFilesPastTheFirstPageComeOnRequest() async throws {
+        let (first, rest) = Self.largePullRequest()
+        let transport = FakeHTTPTransport { request in
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            return HTTPURLResponse.reply(200, body.contains("PullRequestFilesPage") ? rest : first, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+        let detail = try await github.pullRequest(repository: "octo-org/app", number: 42)
+        #expect(detail.fileCount == 150)
+        #expect(detail.files.count == 100)
+        #expect(detail.nextFilesCursor == "MTAw")
+
+        let more = try await github.remainingFiles(repository: "octo-org/app", number: 42, after: "MTAw")
+        #expect(more.count == 50)
+        #expect(more.last?.path == "f149.swift")
+        #expect((detail.files + more).filter(\.isViewed).count == 75)
+        let page = String(decoding: transport.requests[1].httpBody ?? Data(), as: UTF8.self)
+        #expect(page.contains(#""after":"MTAw""#))
+    }
+
     @Test func missingPullRequestIsAnError() async {
         let (github, _) = client(#"{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 9."}]}"#)
         await #expect(throws: GitHubError.graphQL([GraphQLError(message: "Could not resolve to a PullRequest with the number of 9.", type: "NOT_FOUND")])) {

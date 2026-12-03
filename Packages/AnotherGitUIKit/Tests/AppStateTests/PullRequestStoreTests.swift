@@ -24,6 +24,38 @@ import Testing
         return PullRequestStore(summary: pullRequest("PR_1"), client: client)
     }
 
+    /// 150 files: the detail has the first 100; the store reads the other 50 once the detail shows.
+    @Test func filesPastTheFirstPageGetTheirViewedMarks() async throws {
+        func files(_ range: Range<Int>) -> String {
+            range.map { #"{"path":"f\#($0).swift","additions":1,"deletions":0,"changeType":"MODIFIED","viewerViewedState":"\#($0 % 2 == 0 ? "VIEWED" : "UNVIEWED")"}"# }
+                .joined(separator: ",")
+        }
+        let first = Self.detail.replacingOccurrences(
+            of: #""files":{"totalCount":1,"nodes":[{"path":"README.md","additions":1,"deletions":0,"changeType":"MODIFIED","viewerViewedState":"UNVIEWED"}]}"#,
+            with: #""files":{"totalCount":150,"pageInfo":{"hasNextPage":true,"endCursor":"MTAw"},"nodes":["# + files(0..<100) + "]}"
+        )
+        #expect(first != Self.detail)
+        let rest = #"{"data":{"repository":{"pullRequest":{"files":{"pageInfo":{"hasNextPage":false,"endCursor":"MTUw"},"nodes":["# + files(100..<150) + "]}}}}}"
+        let transport = FakeHTTPTransport { request in
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            let reply = body.contains("PullRequestFilesPage") ? rest
+                : body.contains("PullRequestDetail") ? first
+                : #"{"data":{"markFileAsViewed":{"pullRequest":{"id":"PR_1"}}}}"#
+            return HTTPURLResponse.reply(200, reply, to: request)
+        }
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+        let store = PullRequestStore(summary: pullRequest("PR_1"), client: client)
+
+        await store.load()
+        #expect(store.detail?.files.count == 150)
+        #expect(store.isViewed("f148.swift") == true)
+        #expect(store.isViewed("f149.swift") == false)
+        // Past the first page, a file couldn't be marked at all before.
+        await store.setViewed("f149.swift", true)
+        #expect(store.isViewed("f149.swift") == true)
+        #expect(store.actionError == nil)
+    }
+
     @Test func viewedStaysWhenGitHubAccepts() async {
         let store = store(mutationReply: #"{"data":{"markFileAsViewed":{"pullRequest":{"id":"PR_1"}}}}"#)
         await store.load()

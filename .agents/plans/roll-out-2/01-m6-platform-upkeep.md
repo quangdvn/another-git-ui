@@ -58,10 +58,15 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
      - `GitHubClient.requestMerge` and `asyncMerge(id:)`. Failures read "GitHub couldn't merge: <reason>" (`GitHubError.mergeFailed`), and two minutes of pending reads `stillMerging`.
      - `AsyncMergeTests` (the body, both possible 409 shapes, the 404 remembered, a 400, polling, an ID that isn't a UUID) and `MergeStoreTests` (waiting, `isMerging` true while waiting, a failure, the GraphQL fallback, bypass only for an admin on a blocked PR, giving up after 50 checks).
      - Live (`MergeLiveTests`, `AGUI_LIVE_MERGE_PR=91`): throwaway PR #91, `test/async-merge-head` into `test/async-merge-base`, merged through the real store in 5.2 s, after 3 checks; GitHub reports it MERGED. The branches were deleted afterwards. The sheet's "Merging…" follows `isMerging`; Computer Use couldn't open the sheet while the owner was using the app, so the label wasn't seen in a window.
-4. [ ] Test hygiene.
+4. [x] Test hygiene.
    - GitEngine's `Fixture` deletes its temporary repositories. They had piled up to 1,253 `agui-git-*` folders (189 MB) by 2026-12-02, and 62 more on 2026-12-03.
    - The PR detail asks for the first 100 files only (`files(first: 100)`), so viewed marks past 100 files are missing. Page through the rest.
    → verify: `$TMPDIR` holds no new `agui-git-*` folders after a full `swift test`; a 150-file fixture shows every file's viewed state
+   - Done 2026-12-03 (`chore/test-hygiene`):
+     - `Fixture` is a final class whose `deinit` removes its `agui-git-<UUID>` folder; the one test that used a temporary `Fixture()` keeps it in a variable. A full `swift test` (268 tests) went from 0 to 0 folders; 116 left by earlier runs were removed.
+     - Amended while implementing: eager paging would delay a big PR's detail (each page of 100 files took about 0.6 s, 1 point; about 3 s for 571 files, 15 s for 3,000). So the detail keeps its first 100 files and a cursor (`nextFilesCursor`), and `PullRequestStore` reads the rest with `remainingFiles` once the detail shows. A reload keeps the marks it already had until the new pages arrive.
+     - Tests: a 150-file pull request in `PullRequestDetailTests` and in `PullRequestStoreTests`, where marking file 150 as viewed now works (it was refused past the first page).
+     - Live: rust-lang/rust#166833 shows marks for all 571 files, 100 with the detail and 471 more in 2.4 s.
 5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com: a token read again after a short lifetime, the host features of github.com, and an async merge. It's read-only, except on a throwaway PR in this repo.
    → verify: a green run, logged with counts and costs only
 6. [ ] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.

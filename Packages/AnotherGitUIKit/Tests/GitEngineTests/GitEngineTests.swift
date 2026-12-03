@@ -66,7 +66,8 @@ import Testing
     }
 
     @Test func anEmptyRepositoryHasAnUnbornBranchAndNoHistory() async throws {
-        let info = try await git.inspect(try Fixture().root)
+        let fixture = try Fixture()
+        let info = try await git.inspect(fixture.root)
 
         #expect(info.head == .unborn("main"))
         #expect(try await git.log(info).isEmpty)

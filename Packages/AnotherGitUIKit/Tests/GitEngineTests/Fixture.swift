@@ -3,21 +3,29 @@ import Foundation
 
 /// A scratch repository built with fixed names, emails and dates, so its history is the same on every run.
 /// Setup uses its own git environment: no user or system config (which might sign commits) and no inherited `GIT_*`.
-struct Fixture {
+///
+/// A class, so its folder goes when the test lets go of it: test runs had left over a thousand behind. Keep it in
+/// a variable while its path is in use; a temporary, as in `Fixture().root`, is freed at once.
+final class Fixture: Sendable {
     struct Failure: Error, CustomStringConvertible {
         var description: String
     }
 
+    /// `agui-git-<UUID>`, which holds `root` and anything a test puts next to it.
+    private let container: URL
     let root: URL
 
     init(_ name: String = "repo", objectFormat: String = "sha1", initialize: Bool = true) throws {
-        root = FileManager.default.temporaryDirectory
-            .appending(path: "agui-git-\(UUID().uuidString)", directoryHint: .isDirectory)
-            .appending(path: name, directoryHint: .isDirectory)
+        container = FileManager.default.temporaryDirectory.appending(path: "agui-git-\(UUID().uuidString)", directoryHint: .isDirectory)
+        root = container.appending(path: name, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         if initialize {
             try git("init", "-q", "-b", "main", "--object-format=\(objectFormat)")
         }
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: container)
     }
 
     /// The path git reports: the temporary directory sits behind the `/var` → `/private/var` symlink.

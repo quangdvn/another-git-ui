@@ -46,15 +46,42 @@ public final class PullRequestStore {
     public func load() async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
         let started = ContinuousClock.now
+        var more: (cursor: String, firstPage: Int)?
         do {
-            detail = try await client.pullRequest(repository: summary.repository, number: summary.number)
+            var loaded = try await client.pullRequest(repository: summary.repository, number: summary.number)
+            if let cursor = loaded.nextFilesCursor {
+                more = (cursor, loaded.files.count)
+                // A reload after each action would otherwise blank the marks past the first page until they're read again.
+                let firstPage = Set(loaded.files.map(\.path))
+                loaded.files += (detail?.files ?? []).filter { !firstPage.contains($0.path) }
+            }
+            detail = loaded
             errorMessage = nil
-            log.notice("pull-request: loaded files=\(self.detail?.fileCount ?? 0, privacy: .public) threads=\(self.detail?.threadCount ?? 0, privacy: .public) checks=\(self.detail?.checks.count ?? 0, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            log.notice("pull-request: loaded files=\(loaded.fileCount, privacy: .public) threads=\(loaded.threadCount, privacy: .public) checks=\(loaded.checks.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
         } catch where Self.isCancellation(error) {
         } catch {
             errorMessage = error.localizedDescription
+        }
+        isLoading = false
+        if let more {
+            await loadRemainingFiles(after: more.cursor, firstPage: more.firstPage)
+        }
+    }
+
+    /// Reads the viewed marks of the files past the first page of 100, once the detail is showing. On failure, the
+    /// files keep the marks they had.
+    private func loadRemainingFiles(after cursor: String, firstPage: Int) async {
+        let started = ContinuousClock.now
+        do {
+            let rest = try await client.remainingFiles(repository: summary.repository, number: summary.number, after: cursor)
+            guard var current = detail else { return }
+            current.files = Array(current.files.prefix(firstPage)) + rest
+            detail = current
+            log.notice("pull-request: viewed marks for \(rest.count, privacy: .public) more files in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+        } catch where Self.isCancellation(error) {
+        } catch {
+            log.error("pull-request: more files failed: \(String(describing: error), privacy: .private)")
         }
     }
 
