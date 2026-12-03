@@ -23,7 +23,8 @@ struct RepositoryView: View {
             RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
                              branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo,
                              pullRequest: store.headPullRequest, openPullRequest: open, headTracking: store.headTracking,
-                             jump: destination == nil ? jumpControl : nil, jumpLoading: store.jumpLoading) {
+                             jump: destination == nil ? jumpControl : nil, jumpLoading: store.jumpLoading,
+                             focus: destination == nil ? GraphFocusMenu(scope: store.scope, focus: focus) : nil) {
                 destination = .compare
             }
                 .padding(.horizontal, 20)
@@ -144,8 +145,13 @@ struct RepositoryView: View {
                     }
                 }
                 .environment(\.branchPullRequestMenu, BranchPullRequestMenu(statuses: store.refPullRequests, open: open))
+                .environment(\.graphFocusMenu, GraphFocusMenu(scope: store.scope, focus: focus))
             }
         }
+    }
+
+    private func focus(_ scope: GraphScope) {
+        Task { await store.focus(scope) }
     }
 
     private var jumpControl: JumpControl {
@@ -214,6 +220,7 @@ struct HistoryRowView: View {
     var mark: RowMark?
     var size: ChangeSize?
     @Environment(\.branchPullRequestMenu) private var menu
+    @Environment(\.graphFocusMenu) private var focusMenu
 
     var body: some View {
         HStack(spacing: 10) {
@@ -225,32 +232,138 @@ struct HistoryRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        // The pull requests of the branches on this commit (CR-13): one menu for the row, which is one VoiceOver element,
-        // so its items are the row's actions too.
-        .modifier(PullRequestItems(items: menu?.actions(for: row.commit.refs) ?? [], open: menu?.open))
+        // The pull requests of the branches on this commit (CR-13), and focusing on them (M7): one menu for the row,
+        // which is one VoiceOver element, so its items are the row's actions too.
+        .modifier(RowMenu(items: menuItems))
+    }
+
+    private var menuItems: [RowMenuItem] {
+        var items: [RowMenuItem] = []
+        if let menu {
+            items += menu.actions(for: row.commit.refs).map { item in RowMenuItem(title: item.title) { menu.open(item.status) } }
+        }
+        if let focusMenu {
+            items += focusMenu.items(for: row.commit.refs)
+        }
+        return items
     }
 }
 
-private struct PullRequestItems: ViewModifier {
-    let items: [(title: String, status: BranchPullRequestStatus)]
-    let open: (@MainActor (BranchPullRequestStatus) -> Void)?
+struct RowMenuItem {
+    let title: String
+    let action: @MainActor () -> Void
+}
+
+private struct RowMenu: ViewModifier {
+    let items: [RowMenuItem]
 
     func body(content: Content) -> some View {
-        if let open, !items.isEmpty {
+        if items.isEmpty {
+            content
+        } else {
             content
                 .contextMenu {
                     ForEach(items, id: \.title) { item in
-                        Button(item.title) { open(item.status) }
+                        Button(item.title, action: item.action)
                     }
                 }
                 .accessibilityActions {
                     ForEach(items, id: \.title) { item in
-                        Button(item.title) { open(item.status) }
+                        Button(item.title, action: item.action)
                     }
                 }
-        } else {
-            content
         }
+    }
+}
+
+/// What the graph is focused on, and how to change it (M7), for the header's Focus menu and each row's menu.
+struct GraphFocusMenu: Equatable {
+    let scope: GraphScope
+    let focus: @MainActor (GraphScope) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.scope == rhs.scope
+    }
+
+    /// "Focus on <branch>" for each branch and remote branch on a row, unless it's the focus already, and "Show All
+    /// Branches" while focused.
+    func items(for refs: [Ref]) -> [RowMenuItem] {
+        var items = refs.compactMap { ref -> RowMenuItem? in
+            guard ref.kind == .branch || ref.kind == .remoteBranch else { return nil }
+            let target = GraphScope.branch(Ref(kind: ref.kind, name: ref.name))
+            guard target != scope else { return nil }
+            return RowMenuItem(title: "Focus on \(ref.name)") { focus(target) }
+        }
+        if scope != .all {
+            items.append(RowMenuItem(title: "Show All Branches") { focus(.all) })
+        }
+        return items
+    }
+
+    /// The menu's label: "All Branches", the checked-out branch's name, or the focused branch's.
+    func title(head: RepositoryInfo.Head?) -> String {
+        switch scope {
+        case .all: "All Branches"
+        case .head: head.map(FocusMenuButton.headName) ?? "Current Branch"
+        case .branch(let ref): ref.name
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var graphFocusMenu: GraphFocusMenu?
+}
+
+/// The header's Focus menu (M7): every branch, the checked-out branch with its upstream, or one branch.
+struct FocusMenuButton: View {
+    let menu: GraphFocusMenu
+    let head: RepositoryInfo.Head
+    let branches: BranchList?
+
+    var body: some View {
+        Menu {
+            choice("All Branches", .all)
+            choice(head.isUnborn ? "Current Branch" : "Current Branch (\(Self.headName(head)))", .head)
+                .disabled(head.isUnborn)
+            if let branches {
+                Divider()
+                ForEach(branches.local.prefix(BranchMenu.shownCount), id: \.self) { ref in
+                    choice(ref.name, .branch(Ref(kind: .branch, name: ref.name)))
+                }
+                if !branches.remote.isEmpty {
+                    Menu("Remote Branches") {
+                        ForEach(branches.remote.prefix(BranchMenu.shownCount), id: \.self) { ref in
+                            choice(ref.name, .branch(Ref(kind: .remoteBranch, name: ref.name)))
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(menu.title(head: head), systemImage: menu.scope == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .fixedSize()
+        .help("Show every branch, or focus on one branch and its upstream")
+        .accessibilityLabel("Focus: \(menu.title(head: head))")
+    }
+
+    private func choice(_ title: String, _ scope: GraphScope) -> some View {
+        Toggle(title, isOn: Binding(get: { menu.scope == scope }, set: { _ in menu.focus(scope) }))
+    }
+
+    nonisolated static func headName(_ head: RepositoryInfo.Head) -> String {
+        switch head {
+        case .branch(let name), .unborn(let name): name
+        case .detached(let id): "HEAD at \(id.prefix(7))"
+        }
+    }
+}
+
+extension RepositoryInfo.Head {
+    var isUnborn: Bool {
+        if case .unborn = self { return true }
+        return false
     }
 }
 
@@ -341,6 +454,8 @@ struct RepositoryHeader: View {
     var jump: JumpControl?
     /// How many commits a jump is loading, while it does.
     var jumpLoading: Int?
+    /// Nil hides the Focus menu (M7).
+    var focus: GraphFocusMenu?
     /// Nil hides "Compare…".
     var onCompare: (() -> Void)?
 
@@ -361,6 +476,9 @@ struct RepositoryHeader: View {
                 }
                 if let jump, info != nil {
                     JumpButton(control: jump)
+                }
+                if let focus, let info {
+                    FocusMenuButton(menu: focus, head: info.head, branches: branches)
                 }
                 if let onCompare, info != nil {
                     Button("Compare…", systemImage: "arrow.left.arrow.right", action: onCompare)

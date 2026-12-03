@@ -187,6 +187,8 @@ public final class RepositoryStore {
     public private(set) var unpulled: Set<String> = []
     /// The change sizes read so far, for rows that came into view (M7).
     public private(set) var changeSizes: [String: ChangeSize] = [:]
+    /// What the graph shows: every branch, or one with its upstream (M7).
+    public private(set) var scope: GraphScope = .all
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
@@ -206,6 +208,8 @@ public final class RepositoryStore {
     /// Rows in view whose change size isn't read yet, in the order they came in.
     @ObservationIgnored private var sizesWanted: [String] = []
     @ObservationIgnored private var sizing: Task<Void, Never>?
+    /// The revisions the loaded rows came from, for the next pages and for jumps.
+    @ObservationIgnored private var walk: [String]?
     /// Commits loaded past a jump's target, so it doesn't land on the list's last row.
     static let jumpMargin = 200
 
@@ -256,16 +260,32 @@ public final class RepositoryStore {
     }
 
     /// `opensAtHead`: the first load jumps to HEAD as soon as the first page shows, before the slower lookups (M7).
-    private func loadOnce(opensAtHead: Bool) async {
+    /// `fromTheTop`: a new focus starts again at the first page, rather than keeping as many commits as were loaded.
+    private func loadOnce(opensAtHead: Bool, fromTheTop: Bool = false) async {
         let started = ContinuousClock.now
-        let limit = max(Git.pageSize, rows.count)
+        let limit = fromTheTop ? Git.pageSize : max(Git.pageSize, rows.count)
         do {
-            async let inspected = git.inspect(URL(fileURLWithPath: repository.path))
-            async let firstPage = git.log(repository, limit: limit)
-            let info = try await inspected
-            var page = try await firstPage
-            if Git.isDetached(info.head) {
-                page = try await git.log(info, limit: limit)
+            let info: RepositoryInfo
+            var page: [Commit]
+            if scope == .all {
+                async let inspected = git.inspect(URL(fileURLWithPath: repository.path))
+                async let firstPage = git.log(repository, limit: limit)
+                info = try await inspected
+                page = try await firstPage
+                if Git.isDetached(info.head) {
+                    page = try await git.log(info, limit: limit)
+                }
+                walk = try await git.walk(.all, in: info)
+            } else {
+                info = try await git.inspect(URL(fileURLWithPath: repository.path))
+                guard let focused = try await git.walk(scope, in: info) else {
+                    // The focused branch is gone, or HEAD's has no commits: back to every branch.
+                    log.notice("repository: focus has nothing to show; showing every branch")
+                    scope = .all
+                    return await loadOnce(opensAtHead: opensAtHead, fromTheTop: true)
+                }
+                walk = focused
+                page = try await git.log(info.repository, walk: focused, limit: limit)
             }
             // Read before the rows show, so they show with HEAD selected rather than the newest commit first.
             let headID = opensAtHead ? try? await git.commit(for: .head, in: info) : nil
@@ -406,13 +426,26 @@ public final class RepositoryStore {
         await performJump(to: target, quietly: false)
     }
 
+    /// Shows every branch, or one branch with its upstream (M7), from the first page. The selected commit stays
+    /// selected if the new focus has it. A load under way finishes first.
+    public func focus(_ scope: GraphScope) async {
+        guard scope != self.scope else { return }
+        while isLoading {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        isLoading = true
+        defer { isLoading = false }
+        self.scope = scope
+        await loadOnce(opensAtHead: false, fromTheTop: true)
+    }
+
     /// Runs while `isLoading` is held. `quietly`: HEAD at the first load, where finding nothing (an unborn branch)
     /// isn't a problem to show.
     private func performJump(to target: JumpTarget, quietly: Bool) async {
         guard let info else { return }
         jumpProblem = nil
         do {
-            guard let id = try await git.commit(for: target, in: info) else {
+            guard let id = try await git.commit(for: target, in: info, walk: walk) else {
                 if !quietly {
                     jumpProblem = target == .upstream ? await noUpstream(info) : JumpProblem(Self.nothingAt(target))
                 }
@@ -420,14 +453,30 @@ public final class RepositoryStore {
             }
             if !rows.contains(where: { $0.id == id }) {
                 let started = ContinuousClock.now
-                guard let position = try await git.position(of: id, in: info) else {
-                    jumpProblem = JumpProblem("Commit \(id.prefix(7)) isn't on a branch or remote branch the graph shows.")
+                var position = try await git.position(of: id, in: info, walk: walk)
+                if position == nil, scope != .all, !quietly {
+                    // Outside the focus: every branch comes back, then the jump goes on there.
+                    scope = .all
+                    await loadOnce(opensAtHead: false, fromTheTop: true)
+                    if !rows.contains(where: { $0.id == id }) {
+                        position = try await git.position(of: id, in: info, walk: walk)
+                    }
+                }
+                if rows.contains(where: { $0.id == id }) {
+                    jumps += 1
+                    jump = GraphJump(commitID: id, serial: jumps, byUser: !quietly)
+                    return
+                }
+                guard let position else {
+                    if !quietly {
+                        jumpProblem = JumpProblem("Commit \(id.prefix(7)) isn't on a branch or remote branch the graph shows.")
+                    }
                     return
                 }
                 let count = position + 1 - rows.count + Self.jumpMargin
                 jumpLoading = count
                 defer { jumpLoading = nil }
-                let page = try await git.log(info, skip: rows.count, limit: count)
+                let page = try await git.log(info.repository, walk: walk ?? Git.allWalk(info), skip: rows.count, limit: count)
                 let laidOut = await GraphLayout.add(page, to: layout)
                 layout = laidOut.layout
                 rows += zip(page, laidOut.rows).map(HistoryRow.init)
@@ -479,7 +528,7 @@ public final class RepositoryStore {
         isLoading = true
         defer { isLoading = false }
         do {
-            let page = try await git.log(info, skip: rows.count)
+            let page = try await git.log(info.repository, walk: walk ?? Git.allWalk(info), skip: rows.count)
             let laidOut = await GraphLayout.add(page, to: layout)
             layout = laidOut.layout
             rows += zip(page, laidOut.rows).map(HistoryRow.init)

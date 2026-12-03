@@ -104,16 +104,16 @@ extension Git {
     /// The same, before the head is known. `includingHead` must be false for an unborn branch, where `HEAD` names nothing;
     /// with no refs at all, git prints nothing and succeeds.
     public func log(_ repository: Repository, includingHead: Bool = false, skip: Int = 0, limit: Int = Git.pageSize) async throws -> [Commit] {
-        var arguments = [
+        try await log(repository, walk: ["--branches", "--remotes"] + (includingHead ? ["HEAD"] : []) + ["--"], skip: skip, limit: limit)
+    }
+
+    /// One page of the history `walk` names, such as `walk(_:in:)` gives for a focus (M7); `walk` ends with `--`.
+    public func log(_ repository: Repository, walk: [String], skip: Int = 0, limit: Int = Git.pageSize) async throws -> [Commit] {
+        let arguments = [
             "log", "--topo-order", "-z", "--decorate=full",
             "--format=\(Self.commitFormat)",
             "-n", String(limit), "--skip=\(skip)",
-            "--branches", "--remotes",
-        ]
-        if includingHead {
-            arguments.append("HEAD")
-        }
-        arguments.append("--")
+        ] + walk
         return Self.parseLog(try await run(arguments, in: repository).stdout)
     }
 

@@ -44,8 +44,8 @@ public enum JumpTarget: Sendable, Equatable {
 
 extension Git {
     /// The commit `target` names, or nil when there's none: an unborn HEAD, no upstream, no default branch or no shared
-    /// history with it, an unknown revision, or nothing made by that date on the graph's branches.
-    public func commit(for target: JumpTarget, in info: RepositoryInfo) async throws -> String? {
+    /// history with it, an unknown revision, or nothing made by that date in `walk` (by default every branch).
+    public func commit(for target: JumpTarget, in info: RepositoryInfo, walk: [String]? = nil) async throws -> String? {
         let repository = info.repository
         if case .unborn = info.head, target == .head || target == .upstream || target == .mergeBase {
             return nil
@@ -62,15 +62,15 @@ extension Git {
         case .revision(let text):
             return try await verify("\(text)^{commit}", in: repository)
         case .date(let date):
-            return Self.firstLine(try await run(["rev-list", "-1", "--before=\(Int(date.timeIntervalSince1970)) +0000"] + Self.walk(info), in: repository).stdoutText)
+            return Self.firstLine(try await run(["rev-list", "-1", "--before=\(Int(date.timeIntervalSince1970)) +0000"] + (walk ?? Self.walk(info)), in: repository).stdoutText)
         }
     }
 
-    /// Where `commitID` comes in the graph's walk, the order of `log(_:)`'s pages, or nil when no branch, remote branch
-    /// or detached HEAD reaches it. The walk stops at the commit; the whole of git/git's takes 374 ms with a commit-graph.
-    public func position(of commitID: String, in info: RepositoryInfo) async throws -> Int? {
+    /// Where `commitID` comes in `walk` (by default every branch), the order of `log`'s pages, or nil when the walk
+    /// doesn't reach it. It stops at the commit; the whole of git/git's walk takes 374 ms with a commit-graph.
+    public func position(of commitID: String, in info: RepositoryInfo, walk: [String]? = nil) async throws -> Int? {
         var index = 0
-        for try await line in stream(["rev-list", "--topo-order"] + Self.walk(info), in: info.repository, timeout: .seconds(60)) {
+        for try await line in stream(["rev-list", "--topo-order"] + (walk ?? Self.walk(info)), in: info.repository, timeout: .seconds(60)) {
             if line == commitID {
                 return index
             }
@@ -106,12 +106,16 @@ extension Git {
     }
 
     /// The refs the graph walks, as in `log(_:)`: branches and remote branches, and HEAD when it's detached.
+    public static func allWalk(_ info: RepositoryInfo) -> [String] {
+        walk(info)
+    }
+
     static func walk(_ info: RepositoryInfo) -> [String] {
         ["--branches", "--remotes"] + (isDetached(info.head) ? ["HEAD"] : []) + ["--"]
     }
 
     /// The object `revision` names, or nil. `--end-of-options` keeps typed text from being read as an option.
-    private func verify(_ revision: String, in repository: Repository) async throws -> String? {
+    func verify(_ revision: String, in repository: Repository) async throws -> String? {
         Self.firstLine(try await run(["rev-parse", "-q", "--verify", "--end-of-options", revision], in: repository, allowedExits: [1]).stdoutText)
     }
 
