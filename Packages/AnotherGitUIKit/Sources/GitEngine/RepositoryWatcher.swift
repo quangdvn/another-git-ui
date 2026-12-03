@@ -9,8 +9,48 @@ public enum RepositoryWatcher {
     public static func changes(in gitDirectories: [String], debounce: DispatchTimeInterval = .milliseconds(300)) -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let roots = gitDirectories.compactMap(canonical)
-            let watch = EventStream(roots: roots, debounce: debounce) { continuation.yield() }
+            let watch = EventStream(roots: roots, debounce: debounce, matters: { path in
+                roots.contains { root in path.hasPrefix(root + "/") && matters(String(path.dropFirst(root.count + 1))) }
+            }) { _, _ in continuation.yield() }
             guard !roots.isEmpty, watch.start() else {
+                continuation.finish()
+                return
+            }
+            continuation.onTermination = { _ in watch.stop() }
+        }
+    }
+
+    /// Yields the edits to a worktree's files and to its staging area (M7), once per burst, `debounce` after the last
+    /// one: what `git status` and `git diff` read. The rest of the git directory, a linked worktree's `.git` file and
+    /// paths outside the worktree don't count. Finishes at once if they can't be watched.
+    public static func workingTreeEdits(in worktree: String, gitDirectory: String, debounce: DispatchTimeInterval = .milliseconds(300)) -> AsyncStream<WorkingTreeEdits> {
+        // At most one burst waits: one that comes while another waits joins it, so a slow reader gets no backlog and no
+        // edit is lost.
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            guard let root = canonical(worktree), let gitDirectory = canonical(gitDirectory) else {
+                continuation.finish()
+                return
+            }
+            let index = gitDirectory + "/index"
+            let watch = EventStream(roots: [root, gitDirectory], debounce: debounce, matters: { path in
+                path == index || (path.hasPrefix(root + "/") && !path.hasPrefix(gitDirectory + "/") && path != root + "/.git")
+            }) { paths, isRescan in
+                var edits = WorkingTreeEdits(isRescan: isRescan || paths.count > WorkingTreeEdits.maxPaths)
+                if !edits.isRescan {
+                    for path in paths {
+                        if path == index {
+                            edits.touchesIndex = true
+                        } else {
+                            edits.paths.insert(String(path.dropFirst(root.count + 1)))
+                        }
+                    }
+                }
+                if case .dropped(let waiting) = continuation.yield(edits) {
+                    // `edits` took the place of the burst that was waiting: both go back as one.
+                    continuation.yield(waiting.merged(with: edits))
+                }
+            }
+            guard watch.start() else {
                 continuation.finish()
                 return
             }
@@ -37,19 +77,59 @@ public enum RepositoryWatcher {
     }
 }
 
+/// What changed in a worktree during one burst of edits (M7).
+public struct WorkingTreeEdits: Sendable, Equatable {
+    /// Past this many paths a burst, such as a checkout or an install into an ignored folder, counts as a rescan.
+    static let maxPaths = 1_000
+
+    /// The edited files and folders, relative to the worktree's top level.
+    public var paths: Set<String>
+    /// The staging area changed: `git add`, a commit, a checkout, a reset or a stash.
+    public var touchesIndex: Bool
+    /// FSEvents dropped or merged events, or there were too many to list, so anything may have changed.
+    public var isRescan: Bool
+
+    public init(paths: Set<String> = [], touchesIndex: Bool = false, isRescan: Bool = false) {
+        self.paths = paths
+        self.touchesIndex = touchesIndex
+        self.isRescan = isRescan
+    }
+
+    /// These edits and `other`, as one burst.
+    public func merged(with other: WorkingTreeEdits) -> WorkingTreeEdits {
+        let paths = paths.union(other.paths)
+        let isRescan = isRescan || other.isRescan || paths.count > Self.maxPaths
+        return WorkingTreeEdits(paths: isRescan ? [] : paths, touchesIndex: touchesIndex || other.touchesIndex, isRescan: isRescan)
+    }
+
+    /// Whether the edits may change the diffs of the changes `status` lists: a path it names, a file inside a folder
+    /// it lists as untracked, or the staging area.
+    public func touch(_ status: WorkingStatus) -> Bool {
+        touchesIndex || isRescan || paths.contains { path in
+            status.paths.contains(path) || status.untrackedPaths.contains { $0.hasSuffix("/") && path.hasPrefix($0) }
+        }
+    }
+}
+
 /// The FSEvents stream and the debounce timer. Safe without a lock because only the watcher's serial queue touches them:
 /// FSEvents calls back on it, and `start` and `stop` run on it.
 private final class EventStream: @unchecked Sendable {
     let roots: [String]
     private let debounce: DispatchTimeInterval
-    private let onChange: @Sendable () -> Void
+    /// Whether a changed path, as FSEvents reports it, counts.
+    private let matters: @Sendable (String) -> Bool
+    /// The paths that counted since the last call, and whether FSEvents asked for a rescan.
+    private let onChange: @Sendable (Set<String>, Bool) -> Void
     private let queue = DispatchQueue(label: "io.github.quangdvn.AnotherGitUI.repository-watcher")
     private var stream: FSEventStreamRef?
     private var pending: DispatchWorkItem?
+    private var collected: Set<String> = []
+    private var isRescan = false
 
-    init(roots: [String], debounce: DispatchTimeInterval, onChange: @escaping @Sendable () -> Void) {
+    init(roots: [String], debounce: DispatchTimeInterval, matters: @escaping @Sendable (String) -> Bool, onChange: @escaping @Sendable (Set<String>, Bool) -> Void) {
         self.roots = roots
         self.debounce = debounce
+        self.matters = matters
         self.onChange = onChange
     }
 
@@ -76,6 +156,7 @@ private final class EventStream: @unchecked Sendable {
     func stop() {
         queue.async { [self] in
             pending?.cancel()
+            pending = nil
             if let stream {
                 FSEventStreamStop(stream)
                 FSEventStreamInvalidate(stream)
@@ -88,12 +169,23 @@ private final class EventStream: @unchecked Sendable {
     /// On the queue. A dropped or coalesced history (`MustScanSubDirs`) counts as a change.
     func received(_ paths: [String], flags: [FSEventStreamEventFlags]) {
         let rescan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)
-        let matters = flags.contains { $0 & rescan != 0 } || paths.contains { path in
-            roots.contains { root in path.hasPrefix(root + "/") && RepositoryWatcher.matters(String(path.dropFirst(root.count + 1))) }
+        let needsRescan = flags.contains { $0 & rescan != 0 }
+        let counted = paths.filter(matters)
+        guard needsRescan || !counted.isEmpty else { return }
+        isRescan = isRescan || needsRescan
+        // Past the limit only the count matters, so the set stops growing there.
+        if collected.count <= WorkingTreeEdits.maxPaths {
+            collected.formUnion(counted)
         }
-        guard matters else { return }
         pending?.cancel()
-        let item = DispatchWorkItem { [onChange] in onChange() }
+        // It holds `self` until it runs or the next one replaces it; `pending` lets go of it as it runs.
+        let item = DispatchWorkItem { [self] in
+            pending = nil
+            let (paths, rescan) = (collected, isRescan)
+            collected = []
+            isRescan = false
+            onChange(paths, rescan)
+        }
         pending = item
         queue.asyncAfter(deadline: .now() + debounce, execute: item)
     }

@@ -80,6 +80,21 @@ import Testing
         #expect(paged.add(Array(commits[..<2])) + paged.add(Array(commits[2...])) == whole.add(commits))
     }
 
+    /// M7 step 4: the working changes sit in HEAD's column when HEAD is a branch's tip; when a newer commit's line
+    /// comes down into HEAD, they take the first free column. Either way the lines into HEAD's row pass through them.
+    @Test func theWorkingChangesTakeHeadsColumnOrTheFirstFreeOne() {
+        let rows = Self.rows([Self.commit("O", "H"), Self.commit("T", "B"), Self.commit("H", "B"), Self.commit("B")])
+        // T is a tip next to O's line; H has O above it.
+        #expect(rows["T"]?.workingRowAbove() == GraphRow(lane: 1, outgoing: [1], passing: [0]))
+        #expect(rows["H"]?.workingRowAbove() == GraphRow(lane: 2, outgoing: [2], passing: [0, 1]))
+        #expect(rows["O"]?.workingRowAbove() == GraphRow(lane: 0, outgoing: [0]))
+        // Every column taken up to the limit: the overflow column, whose line goes on through.
+        let crowded = GraphRow(lane: 3, incoming: [3], outgoing: [3], passing: [0, 1, 2, 4])
+        #expect(crowded.workingRowAbove(maxLanes: 5) == GraphRow(lane: 5, outgoing: [5], passing: [3, 0, 1, 2, 4]))
+        let overflowing = GraphRow(lane: 2, incoming: [2], outgoing: [2], passing: [0, 1, 3, 4, 5])
+        #expect(overflowing.workingRowAbove(maxLanes: 5).passing.contains(5))
+    }
+
     @Test func lanesPastTheLimitShareTheOverflowColumn() {
         var layout = GraphLayout(maxLanes: 2)
         let rows = layout.add([

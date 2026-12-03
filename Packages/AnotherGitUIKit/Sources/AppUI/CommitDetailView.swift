@@ -243,6 +243,9 @@ struct CommitHeader: View {
 /// How many files changed, with their lines added and removed, and the unified/split switch.
 struct ChangesBar: View {
     let files: [PullRequestFile]
+    /// Files counted once each where `files` lists one twice, as the working changes do with a file that's partly
+    /// staged (M7).
+    var fileCount: Int?
     @Binding var layout: DiffLayout
 
     var body: some View {
@@ -251,7 +254,7 @@ struct ChangesBar: View {
             // and counts never break across lines (BF-05, BF-14).
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text(files.count == 1 ? "1 file changed" : "\(files.count) files changed")
+                    Text(count == 1 ? "1 file changed" : "\(count) files changed")
                     counts
                 }
                 HStack(spacing: 12) {
@@ -276,8 +279,10 @@ struct ChangesBar: View {
         .padding(.vertical, 10)
     }
 
+    private var count: Int { fileCount ?? files.count }
+
     private var shortLabel: String {
-        files.count == 1 ? "1 file" : "\(files.count) files"
+        count == 1 ? "1 file" : "\(count) files"
     }
 
     private var counts: some View {
@@ -300,6 +305,7 @@ extension PullRequestFile {
         case .renamed: "renamed"
         case .copied: "copied"
         case .typeChanged: "changed"
+        case .unmerged: "conflicted"
         }
         self.init(path: file.path, previousPath: file.previousPath, status: status, additions: file.additions, deletions: file.deletions,
                   hunks: file.hunks, isBinary: file.isBinary)

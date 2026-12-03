@@ -11,11 +11,13 @@ public protocol TextModel: Sendable {
     func respond(to prompt: String, instructions: String, maximumTokens: Int) async throws -> String
 }
 
-/// A pull request or a commit: what its author wrote, and each changed file's diff.
+/// A pull request, a commit or uncommitted changes: what its author wrote, and each changed file's diff.
 public struct Change: Sendable, Equatable {
+    /// Read in the prompts, as in "what the work in progress does".
     public enum Kind: String, Sendable {
         case pullRequest = "pull request"
         case commit
+        case workingChanges = "work in progress"
     }
 
     public struct File: Sendable, Equatable {

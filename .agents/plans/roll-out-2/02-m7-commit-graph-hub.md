@@ -128,7 +128,7 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
        - Current Branch hid the side commit; All Branches brought it back.
        - A background right-click doesn't open SwiftUI context menus in Computer Use, so the row menu's items were checked by the test only.
      - The full suite: 346 tests, zero warnings.
-4. [ ] Working changes, read-only (F17).
+4. [x] Working changes, read-only (F17).
    - When the working tree is dirty, a "Working changes" row sits above HEAD's row, with the staged, unstaged and untracked counts.
    - Selecting it shows the staged and unstaged diffs, file by file, in the existing diff view (BF-02). Explain works on it, as on a commit.
    - It's read with `git status --porcelain=v2 -z` and `git diff [--cached]`, never taking `index.lock`, and refreshes with the repository watcher (BF-11).
@@ -138,6 +138,36 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - a fixture with staged, unstaged, untracked, renamed and binary files;
    - while another process holds `index.lock`, the row still reads and the lock is untouched;
    - a real run while a file is being edited
+   - Done 2026-12-03 (`feat/working-changes`):
+     - **GitEngine:**
+       - `WorkingStatus` from `status --porcelain=v2 -z`: the staged, unstaged, untracked and conflicted counts and paths.
+       - `workingChanges(_:in:)`: `diff --cached`, and `diff --ours` on the paths `status` found changed or in conflict. Both run with `--no-color --submodule=short --diff-filter=u` and fixed prefixes, so a user's diff settings don't change the patch. Untracked text files up to 256 KB (4 MB in all) are read from disk as added lines.
+       - Found while building it: porcelain `git diff` against the worktree refreshes the index and writes it, taking `index.lock`, when a file's time changed but not its content, even with `GIT_OPTIONAL_LOCKS=0` (Apple Git 2.54). So the unstaged diff runs with `diff.autoRefreshIndex=false`, on `status`'s paths, and a file it lists by name alone is left out.
+       - From the code review: counts and patch sections are matched to files by path, not by place. Conflicts, type changes and name-only files shifted them, and every file in the list lost its lines; a commit with a type change now keeps them too.
+       - A file in conflict is listed once, as in conflict, with its markers against our side; one with no diff against our side is listed all the same.
+       - `RepositoryWatcher.workingTreeEdits`: the worktree's files and staging area, not the rest of `.git`. A burst that comes while another waits joins it, so a slow `status` gets no backlog.
+     - **RepositoryStore:**
+       - The status is read after each load and each burst of edits, while the view is shown; a hidden view reads it when shown again.
+       - The row goes above HEAD's: in HEAD's column, or the first free one when a newer commit's line comes down into HEAD. ↑ and ↓ pass through it.
+       - Its detail reloads when the status changes, or when the edits touch a file it lists.
+     - **Views:**
+       - The row: a dashed node and line into HEAD's dot, and its counts under "Working changes".
+       - The detail: the counts, Explain ("Uncommitted changes on <branch>", each file marked staged, not staged or untracked), a read-only note, then Staged, Not staged and Untracked in one lazy stack. Once the changes are gone, HEAD's commit is selected.
+     - **Tests:**
+       - The status parser, per record kind.
+       - A fixture with staged, unstaged, untracked (text, CRLF, folder, binary, large), renamed, binary, type-changed and quoted-path files.
+       - With `index.lock` held: the status and diffs read, and the lock is untouched. Without it, a stale index isn't rewritten, though a plain `git status` does rewrite it. A file read as changed just before it went back is left out.
+       - A merge with two conflicts, a merged file staged, and a conflict set back to our side by hand.
+       - The watcher: edits and staging reported, git's own files not, bursts merged. The row's place, a store test, and Explain.
+       - Snapshots `working-row-tip-*`, `working-row-behind-*` and `working-changes-*`, light and dark.
+     - **Real run** in the installed app, on this repository (the edits undone afterwards):
+       - A new file: "Working changes: 1 untracked" above HEAD's commit. One edit staged and two more left unstaged: "1 staged, 2 not staged, 1 untracked", with no reload.
+       - The detail listed the partly staged file under Staged and under Not staged, README.md under Not staged, and the new file's two lines under Untracked; it loaded in 47 ms.
+       - With `.git/index.lock` held by hand, an edit to README.md showed in the detail, and the lock's time, size and content, and the index, didn't change.
+       - Explain: "summary: work in progress files=4 in 6082 ms".
+       - Undoing the edits removed the row and selected HEAD's commit.
+       - Reading the window for accessibility failed while a nested diff stack sat below the fold; with one lazy stack it read in full.
+     - The full suite: 360 tests, zero warnings.
 5. [ ] Autolinks in commit subjects and messages (graph, commit detail, file history, blame).
    - `#123`, `GH-123`, `owner/repo#123`, commit SHAs and GitHub URLs become links. A PR opens in the app, an issue on GitHub.
    - A popover shows an issue's or PR's title and state. The lookups are batched per repository with GraphQL `issueOrPullRequest`, using the repository's account (CR-03).

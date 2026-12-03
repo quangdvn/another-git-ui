@@ -244,6 +244,106 @@ import Testing
         }
     }
 
+    /// M7 step 4: the "Working changes" row above HEAD's commit: in HEAD's column at a branch's tip, and in the next
+    /// free column when a newer commit's line comes down into HEAD.
+    @Test func workingChangesRowRendersInLightAndDark() throws {
+        let status = WorkingStatus(staged: 2, unstaged: 1, untracked: 3)
+        let head = Ref(kind: .branch, name: "main", isHead: true)
+        for (scenario, upstreamParent) in [("tip", "b8"), ("behind", "d7")] {
+            let commits = [
+                Self.commit("c9", [upstreamParent], "fix: keep lanes stable while scrolling", "Linus", hoursAgo: 1, refs: [Ref(kind: .remoteBranch, name: "origin/main")]),
+                Self.commit("d7", ["b8"], "feat: mark unpushed commits", "Ada", hoursAgo: 2, refs: [head]),
+                Self.commit("b8", ["a1"], "docs: describe ahead and behind", "Grace", hoursAgo: 5),
+                Self.commit("a1", [], "chore: initial commit", "Ada", hoursAgo: 30),
+            ]
+            var layout = GraphLayout()
+            let rows = zip(commits, layout.add(commits)).map(HistoryRow.init)
+            let working = WorkingRow(status: status, headID: rows[1].id, graph: rows[1].graph.workingRowAbove())
+            let columns = max(rows.map(\.graph.width).max() ?? 1, working.graph.width)
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let view = VStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        if row.id == working.headID {
+                            WorkingChangesRowView(working: working, columns: columns, isSelected: true)
+                        }
+                        HistoryRowView(row: row, columns: columns, workingLine: row.id == working.headID ? working.graph.lane : nil)
+                    }
+                }
+                .padding(.vertical, 8)
+                .frame(width: 560, alignment: .leading)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let url = try Snapshot.write(view, appearance: appearance, name: "working-row-\(scenario)-\(suffix)")
+                #expect(FileManager.default.fileExists(atPath: url.path))
+            }
+        }
+    }
+
+    /// M7 step 4: the working changes' detail: the counts, then what's staged, what isn't and what's untracked, a partly
+    /// staged file in both of the first two.
+    @Test func workingChangesDetailRendersInLightAndDark() async throws {
+        let path = "Sources/GitEngine/WorkingChanges.swift"
+        let staged = [
+            ChangedFile(path: path, status: .modified, hunks: UnifiedDiff.parse("""
+            @@ -10,3 +10,4 @@ extension Git {
+                 public func workingStatus(in repository: Repository) async throws -> WorkingStatus {
+            -        Self.parseStatus(try await run(["status"], in: repository).stdout)
+            +        // Never takes index.lock.
+            +        Self.parseStatus(try await run(["status", "--porcelain=v2", "-z"], in: repository).stdout)
+                 }
+            """)),
+            ChangedFile(path: "Docs/notes.md", previousPath: "notes.md", status: .renamed, hunks: []),
+        ]
+        let unstaged = [
+            ChangedFile(path: path, status: .modified, hunks: UnifiedDiff.parse("""
+            @@ -20,3 +20,3 @@ extension Git {
+                 static let untrackedFileLimit = 256 * 1024
+            -    static let untrackedTotal = 2 * 1024 * 1024
+            +    static let untrackedTotal = 4 * 1024 * 1024
+             }
+            """)),
+            ChangedFile(path: "Assets/logo.png", status: .modified, additions: 0, deletions: 0, isBinary: true),
+        ]
+        let untracked = [
+            ChangedFile(path: "scratch.txt", status: .added, hunks: UnifiedDiff.parse("@@ -0,0 +1,2 @@\n+try the dashed node\n+and the row's counts\n")),
+            ChangedFile(path: "drafts/", status: .added, hunks: []),
+        ]
+        var sections: [(title: String, items: [DiffItem], syntax: [String: [Int: [SyntaxToken]]], count: Int)] = []
+        for (title, files) in [("Staged", staged), ("Not staged", unstaged), ("Untracked", untracked)] {
+            let shown = files.map(PullRequestFile.init(changed:))
+            var syntax: [String: [Int: [SyntaxToken]]] = [:]
+            for file in files where file.path.hasSuffix(".swift") {
+                syntax[file.path] = await SyntaxHighlighter.shared.highlight(file.hunks ?? [], as: .swift)
+            }
+            sections.append((title, DiffItem.make(shown, layout: .unified, toggled: []), syntax, files.count))
+        }
+        let all = (staged + unstaged + untracked).map(PullRequestFile.init(changed:))
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // The three diffs' rows in one stack, as in the view; a plain one, since a lazy stack outside a scroll view
+            // makes only the rows of its first screen.
+            let view = VStack(alignment: .leading, spacing: 0) {
+                WorkingChangesHeader(title: "Uncommitted changes on main", status: WorkingStatus(staged: 2, unstaged: 2, untracked: 2), explain: {})
+                    .padding(20)
+                ChangesBar(files: all, fileCount: 5, layout: .constant(.unified))
+                Rectangle().fill(Theme.border).frame(height: 1)
+                ForEach(sections, id: \.title) { section in
+                    WorkingChangesSectionHeading(title: section.title, count: section.count)
+                    DiffRows(items: section.items, layout: .unified, toggle: { _ in }, openOnGitHub: nil, syntax: section.syntax) { _ in
+                        EmptyView()
+                    } composer: { _, _ in
+                        EmptyView()
+                    }
+                    .rows
+                }
+            }
+            .padding(.bottom, 24)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 760, appearance: appearance, name: "working-changes-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     @Test func commitDetailRendersInLightAndDark() async throws {
         let commit = Self.commits[2]
         let hunks = UnifiedDiff.parse("""

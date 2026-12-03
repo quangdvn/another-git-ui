@@ -96,7 +96,7 @@ public struct Git: Sendable {
                 } catch ShellError.launchFailed {
                     continuation.finish(throwing: GitError.notInstalled(path: gitPath))
                 } catch let ShellError.failed(_, _, stderr) {
-                    continuation.finish(throwing: GitError.failed(command: arguments.first ?? "", message: stderr.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    continuation.finish(throwing: GitError.failed(command: Self.subcommand(arguments), message: stderr.trimmingCharacters(in: .whitespacesAndNewlines)))
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -114,14 +114,23 @@ public struct Git: Sendable {
         } catch ShellError.launchFailed {
             throw GitError.notInstalled(path: path)
         } catch ShellError.outputTooLarge {
-            throw GitError.tooLarge(command: arguments.first ?? "")
+            throw GitError.tooLarge(command: Self.subcommand(arguments))
         } catch let error as ShellError {
-            throw GitError.failed(command: arguments.first ?? "", message: error.localizedDescription)
+            throw GitError.failed(command: Self.subcommand(arguments), message: error.localizedDescription)
         }
         if case .exited(let code) = output.termination, code == 0 || allowedExits.contains(code) {
             return output
         }
-        throw GitError.failed(command: arguments.first ?? "", message: output.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+        throw GitError.failed(command: Self.subcommand(arguments), message: output.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The subcommand that `arguments` run, past global options such as `-c <name>=<value>`, for messages.
+    static func subcommand(_ arguments: [String]) -> String {
+        var index = 0
+        while index < arguments.count, arguments[index].hasPrefix("-") {
+            index += arguments[index] == "-c" ? 2 : 1
+        }
+        return index < arguments.count ? arguments[index] : ""
     }
 
     /// `git version 2.54.0 (Apple Git-157)`.

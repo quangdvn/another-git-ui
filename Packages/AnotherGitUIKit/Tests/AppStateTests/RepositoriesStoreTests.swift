@@ -486,6 +486,68 @@ import Testing
         #expect(store.headPullRequest == expected)
     }
 
+    /// M7 step 4: with uncommitted changes, a "Working changes" row sits above HEAD's commit, in ↑ and ↓ order too, and
+    /// goes once they're committed. An edit reloads their detail only when it touches what the status lists; while the
+    /// view is hidden, nothing is read until it's shown.
+    @Test func theWorkingChangesSitAboveHead() async throws {
+        let id: @Sendable (Int) -> String = { String(format: "%040x", $0) }
+        let status = Mutex("1 .M N... 100644 100644 100644 aaa aaa notes.txt\0? draft.md\0")
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "main\n") : .exited(1)
+            }
+            if arguments.contains("--verify") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: id(2) + "\n") : .exited(1)
+            }
+            if arguments.contains("status") {
+                return .exited(0, stdout: status.withLock { $0 })
+            }
+            if arguments.contains("log") {
+                let commits = [(1, 2, "refs/remotes/origin/main"), (2, 3, "HEAD -> refs/heads/main"), (3, 0, "")].map { index, parent, refs in
+                    [id(index), parent > 0 ? id(parent) : "", "Ada", "ada@example.com", "1700000000", refs, "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+
+        let working = try #require(store.working)
+        #expect(working.headID == id(2))
+        #expect(working.status == WorkingStatus(unstaged: 1, untracked: 1, paths: ["notes.txt", "draft.md"], untrackedPaths: ["draft.md"], unstagedPaths: ["notes.txt"]))
+        // origin/main's line comes down into HEAD, so the working changes take the next column.
+        #expect(working.graph == GraphRow(lane: 1, outgoing: [1], passing: [0]))
+        #expect(store.neighbour(of: id(1), by: 1) == WorkingRow.id)
+        #expect(store.neighbour(of: WorkingRow.id, by: 1) == id(2))
+        #expect(store.neighbour(of: id(2), by: -1) == WorkingRow.id)
+        #expect(store.neighbour(of: WorkingRow.id, by: -1) == id(1))
+        #expect(store.neighbour(of: id(3), by: 1) == id(3))
+
+        let revision = store.workingRevision
+        await store.workingTreeEdited(WorkingTreeEdits(paths: [".build/out.o"]))
+        #expect(store.workingRevision == revision)
+        await store.workingTreeEdited(WorkingTreeEdits(paths: ["notes.txt"]))
+        #expect(store.workingRevision == revision + 1)
+
+        store.disappeared()
+        status.withLock { $0 = "" }
+        let reads = runner.commands.count { $0.arguments.contains("status") }
+        await store.workingTreeEdited(WorkingTreeEdits(touchesIndex: true))
+        #expect(runner.commands.count { $0.arguments.contains("status") } == reads)
+        #expect(store.working != nil)
+
+        await store.appeared()
+
+        #expect(store.working == nil)
+        #expect(store.workingRevision == revision + 2)
+        #expect(store.neighbour(of: id(1), by: 1) == id(2))
+    }
+
     /// CR-17: a commit author's picture is asked once per email. A commit GitHub doesn't have isn't remembered, and
     /// nothing is asked before the repository's GitHub remote is known.
     @Test func authorPicturesAreLookedUpOncePerEmail() async throws {
