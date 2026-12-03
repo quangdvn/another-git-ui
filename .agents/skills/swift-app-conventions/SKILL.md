@@ -16,7 +16,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 | `GitHubAPI` | transport, REST/GraphQL requests, models, ETag store, rate limits | `Diff` |
 | `GitEngine` | git commands and parsers | `Shell` |
 | `Summaries` | "Explain": prompts, packing a diff into parts, the `TextModel` protocol and its Foundation Models adapter | `Diff` |
-| `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine`, `Summaries` |
+| `Workflows` | GitHub Actions workflow files read with tree-sitter's YAML grammar (`jobs`, `needs`, matrices, called workflows), a run's job graph, and a job log cut by step (CR-20) | `GitHubAPI` |
+| `AppState` | `@Observable` stores, use cases, on-disk cache | `GHAuth`, `GitHubAPI`, `GitEngine`, `Summaries`, `Workflows` |
 | `AppUI` | SwiftUI views and AppKit bridges | `AppState` |
 
 - The app target (`App/`) holds only `@main`, the scenes, the composition root (where the real implementations are built), assets, Info.plist and entitlements.

@@ -80,6 +80,9 @@ public struct JobLog: Sendable, Equatable {
         if text.hasPrefix("##[group]") {
             return "▸ " + text.dropFirst("##[group]".count)
         }
+        for (marker, label) in [("##[error]", "Error: "), ("##[warning]", "Warning: "), ("##[notice]", "Notice: ")] where text.hasPrefix(marker) {
+            return label + text.dropFirst(marker.count)
+        }
         if text.hasSuffix("\r") {
             text = text.dropLast()
         }

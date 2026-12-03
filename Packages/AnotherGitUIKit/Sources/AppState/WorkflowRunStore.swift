@@ -7,9 +7,10 @@ import Workflows
 /// run goes on, and the selected job's log, cut by step, once that job has finished.
 @MainActor
 @Observable
-public final class WorkflowRunStore {
+public final class WorkflowRunStore: Identifiable {
     public let repository: String
-    public let runID: Int
+    public nonisolated let runID: Int
+    public nonisolated var id: Int { runID }
     public private(set) var run: WorkflowRun?
     public private(set) var jobs: [WorkflowJob] = []
     public private(set) var graph: RunGraph?

@@ -124,7 +124,7 @@ import Testing
         #expect(log.sections.map(\.step) == [1, 2, 3])
         #expect(log.sections[0].lines == ["Current runner version: '2.338.2'", "▸ Runner Image", "Image: macos-27"])
         #expect(log.sections[1].lines == ["▸ Run actions/checkout@v7", ""])
-        #expect(log.sections[2].lines == ["swift test --package-path Packages/AnotherGitUIKit", "##[error]Process completed with exit code 1."])
+        #expect(log.sections[2].lines == ["swift test --package-path Packages/AnotherGitUIKit", "Error: Process completed with exit code 1."])
         #expect(log.firstToShow?.step == 3)
     }
 

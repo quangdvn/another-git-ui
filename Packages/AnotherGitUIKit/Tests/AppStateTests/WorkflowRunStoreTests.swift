@@ -52,7 +52,7 @@ import Workflows
         await store.follow()
         #expect(store.graph?.columns.map { $0.map(\.id) } == [["lint"], ["test"]])
         #expect(store.selectedJobID == 12)
-        #expect(store.log?.sections.map(\.lines) == [["setting up"], ["##[error]boom"]])
+        #expect(store.log?.sections.map(\.lines) == [["setting up"], ["Error: boom"]])
         #expect(store.log?.firstToShow?.name == "Test")
     }
 
