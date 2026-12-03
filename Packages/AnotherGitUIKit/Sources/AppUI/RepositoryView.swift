@@ -16,6 +16,9 @@ struct RepositoryView: View {
     /// A history or a blame, opened from a diff's context menu, in place of the graph.
     @State private var destination: RepositoryDestination?
     @FocusState private var isHistoryFocused: Bool
+    /// The search's selected commit (M8), apart from the graph's, so clearing the search goes back to where the graph was.
+    @State private var searchSelection: Commit.ID?
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -51,7 +54,12 @@ struct RepositoryView: View {
                 FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
                 } detail: {
-                    if selection == WorkingRow.id, let working = store.working {
+                    if store.search.query != nil {
+                        if let commit = store.search.results.first(where: { $0.id == searchSelection }) {
+                            CommitDetailView(store: store.commitStore(for: commit), gitHub: store.info?.gitHub) { destination = $0 }
+                                .id(commit)
+                        }
+                    } else if selection == WorkingRow.id, let working = store.working {
                         WorkingChangesView(store: store.workingChangesStore(), status: working.status, revision: store.workingRevision)
                             // After a switch the changes are on another branch, which the header names.
                             .id(String(describing: store.info?.head))
@@ -91,6 +99,20 @@ struct RepositoryView: View {
                 selection = store.rows.first { $0.commit.refs.contains(where: \.isHead) }?.id ?? store.rows.first?.id
             }
         }
+        // A search's newest match is selected as it comes in, unless one that's still listed already is (M8). The
+        // search outlives this view, so its results can be there when the view is made again.
+        .onChange(of: store.search.results.first?.id, initial: true) { _, first in
+            if !store.search.results.contains(where: { $0.id == searchSelection }) {
+                searchSelection = first
+            }
+        }
+        .focusedSceneValue(\.searchHistory, searchHistoryAction)
+    }
+
+    /// Edit ▸ Search History… (⌘F), while the graph is shown.
+    private var searchHistoryAction: SearchHistoryAction? {
+        guard destination == nil, store.info != nil, !store.rows.isEmpty else { return nil }
+        return SearchHistoryAction(repository: store.repository.path) { isSearchFocused = true }
     }
 
     @ViewBuilder private var history: some View {
@@ -107,78 +129,111 @@ struct RepositoryView: View {
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // Rows of one fixed height, with no gaps between them, so the graph's lines join up from row to row.
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        let columns = max(store.graphColumns, store.working?.graph.width ?? 1)
-                        ForEach(store.rows) { row in
-                            let working = store.working?.headID == row.id ? store.working : nil
-                            if let working {
-                                WorkingChangesRowView(working: working, columns: columns, isSelected: selection == WorkingRow.id)
-                                    .id(WorkingRow.id)
-                                    .contentShape(.rect)
-                                    .onTapGesture {
-                                        selection = WorkingRow.id
-                                        isHistoryFocused = true
-                                    }
-                            }
-                            HistoryRowView(row: row, columns: columns, isSelected: row.id == selection, tracking: store.tracking,
-                                           mark: store.mark(of: row.id), size: store.changeSizes[row.id], workingLine: working?.graph.lane)
-                                .id(row.id)
-                                .contentShape(.rect)
-                                .onTapGesture {
-                                    selection = row.id
-                                    isHistoryFocused = true
-                                }
-                                .onAppear {
-                                    store.rowAppeared(row.id)
-                                    if row.id == store.rows.last?.id {
-                                        Task { await store.loadMore() }
-                                    }
-                                }
-                                .onDisappear {
-                                    store.rowDisappeared(row.id)
-                                }
-                        }
-                    }
-                    .padding(.vertical, 8)
+            VStack(spacing: 0) {
+                HistorySearchField(store: store.search, isFocused: $isSearchFocused)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                if store.search.query != nil {
+                    HistorySearchResults(search: store.search, selection: $searchSelection, showInGraph: showInGraph)
+                } else {
+                    graph
                 }
-                .focusable()
-                .focused($isHistoryFocused)
-                .focusEffectDisabled()
-                .onKeyPress(.downArrow) { move(1, proxy) }
-                .onKeyPress(.upArrow) { move(-1, proxy) }
-                .modifier(ReopensDetail())
-                // Back from being put away (CR-10) or from a history, the graph opens at the selected commit.
-                .onAppear {
-                    if let selection {
-                        proxy.scrollTo(selection)
-                    }
-                }
-                // HEAD at the first load, then each jump (M7); one already shown doesn't move the selection again.
-                .onChange(of: store.jump, initial: true) { _, jump in
-                    guard let jump, jump.serial > handledJump, store.rows.contains(where: { $0.id == jump.commitID }) else { return }
-                    handledJump = jump.serial
-                    selection = jump.commitID
-                    proxy.scrollTo(jump.commitID, anchor: .center)
-                    if jump.byUser {
-                        isHistoryFocused = true
-                    }
-                }
-                .environment(\.branchPullRequestMenu, BranchPullRequestMenu(statuses: store.refPullRequests, open: open))
-                .environment(\.graphFocusMenu, GraphFocusMenu(scope: store.scope, focus: focus))
             }
         }
     }
 
-    private func focus(_ scope: GraphScope) {
-        Task { await store.focus(scope) }
+    /// Rows of one fixed height, with no gaps between them, so the graph's lines join up from row to row.
+    private var graph: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    let columns = max(store.graphColumns, store.working?.graph.width ?? 1)
+                    ForEach(store.rows) { row in
+                        let working = store.working?.headID == row.id ? store.working : nil
+                        if let working {
+                            WorkingChangesRowView(working: working, columns: columns, isSelected: selection == WorkingRow.id)
+                                .id(WorkingRow.id)
+                                .contentShape(.rect)
+                                .onTapGesture {
+                                    selection = WorkingRow.id
+                                    isHistoryFocused = true
+                                }
+                        }
+                        HistoryRowView(row: row, columns: columns, isSelected: row.id == selection, tracking: store.tracking,
+                                       mark: store.mark(of: row.id), size: store.changeSizes[row.id], workingLine: working?.graph.lane)
+                            .id(row.id)
+                            .contentShape(.rect)
+                            .onTapGesture {
+                                selection = row.id
+                                isHistoryFocused = true
+                            }
+                            .onAppear {
+                                store.rowAppeared(row.id)
+                                if row.id == store.rows.last?.id {
+                                    Task { await store.loadMore() }
+                                }
+                            }
+                            .onDisappear {
+                                store.rowDisappeared(row.id)
+                            }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .focusable()
+            .focused($isHistoryFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.downArrow) { move(1, proxy) }
+            .onKeyPress(.upArrow) { move(-1, proxy) }
+            .modifier(ReopensDetail())
+            // Back from being put away (CR-10) or from a history, the graph opens at the selected commit.
+            .onAppear {
+                if let selection {
+                    proxy.scrollTo(selection)
+                }
+            }
+            // HEAD at the first load, then each jump (M7); one already shown doesn't move the selection again.
+            .onChange(of: store.jump, initial: true) { _, jump in
+                guard let jump, jump.serial > handledJump, store.rows.contains(where: { $0.id == jump.commitID }) else { return }
+                handledJump = jump.serial
+                selection = jump.commitID
+                proxy.scrollTo(jump.commitID, anchor: .center)
+                if jump.byUser {
+                    isHistoryFocused = true
+                }
+            }
+            .environment(\.branchPullRequestMenu, BranchPullRequestMenu(statuses: store.refPullRequests, open: open))
+            .environment(\.graphFocusMenu, GraphFocusMenu(scope: store.scope, focus: focus))
+        }
     }
 
-    /// A commit ID in a message (M7): back to the graph, with the commit selected.
+    /// A search shown meanwhile runs again over what the graph now shows (M8).
+    private func focus(_ scope: GraphScope) {
+        Task {
+            await store.focus(scope)
+            store.search.rerun()
+        }
+    }
+
+    /// A commit ID in a message (M7): back to the graph, with the commit selected. Only the graph shows a jump, so a
+    /// search shown instead closes (M8).
     private func openCommit(_ id: String) {
         destination = nil
+        closeSearch()
+        Task { await store.jump(to: .revision(id)) }
+    }
+
+    /// Closes a shown search, keeping what's typed but not run while the graph shows.
+    private func closeSearch() {
+        if store.search.query != nil {
+            store.search.clear()
+        }
+    }
+
+    /// A search result in its place in the graph (M8): the search closes, and the graph loads down to the commit.
+    private func showInGraph(_ id: Commit.ID) {
+        store.search.clear()
         Task { await store.jump(to: .revision(id)) }
     }
 
@@ -203,6 +258,7 @@ struct RepositoryView: View {
 
     private var jumpControl: JumpControl {
         JumpControl(defaultBranch: store.defaultBranchName, problem: store.jumpProblem, serial: store.jump?.serial ?? 0) { target in
+            closeSearch()
             Task { await store.jump(to: target) }
         }
     }
@@ -343,7 +399,7 @@ struct RowMenuItem {
     let action: @MainActor () -> Void
 }
 
-private struct RowMenu: ViewModifier {
+struct RowMenu: ViewModifier {
     let items: [RowMenuItem]
 
     func body(content: Content) -> some View {

@@ -30,12 +30,14 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Services are `actor`s or `Sendable` structs. Models are `Sendable` value types, and `Codable` when they cross the API or cache boundary.
 - Load view data with `.task(id:)`, which cancels automatically, and pass cancellation on to requests and child processes.
 - Don't use `Task.detached`, GCD or Combine in new code unless an Apple API requires it.
+- A cancelled task's `for try await` over an `AsyncThrowingStream` ends without throwing. Code after the loop that reports the work done (M8's search windows) must check `Task.checkCancellation()` first.
 - Foundation Models (checked 2026-12-02 on macOS 27.2):
   - The on-device model has an 8,192-token context. It reads about 400 tokens/s and writes much more slowly, so cap answers with `maximumResponseTokens`.
   - Use a new `LanguageModelSession` per request.
   - A small model follows a short example of the answer's form better than rules or placeholders, which it copies as labels.
+  - For an answer with a shape, such as a search's parts (M8), use guided generation (`@Generable`), not text. Asked for text, it wrote `git log` commands and made-up qualifiers. Optional fields stay empty too often, and required ones get made-up values. So use non-optional fields that are empty when unused, then keep only values the question names. Dates need a time word in it.
   - `PrivateCloudComputeLanguageModel` reports `.available` but fails with `ModelManagerError 1046`. It needs a managed entitlement Apple grants to eligible teams, so a build from source can't use it.
-  - Live checks: `AGUI_LIVE=1 swift test --filter "SummarizerLiveTests|SummaryLiveTests"`.
+  - Live checks: `AGUI_LIVE=1 swift test --filter "SummarizerLiveTests|SummaryLiveTests|SearchQuestionLiveTests"`.
 - C callbacks (Carbon hot keys, as in `GlobalHotKey.swift`):
   - Use a file-scope function, which is nonisolated, and pass `Unmanaged.passUnretained(self).toOpaque()` as its user data.
   - Inside it, call `MainActor.assumeIsolated`. Carbon delivers on the main thread.

@@ -6,6 +6,7 @@ import GitEngine
 import GitHubAPI
 import Highlight
 import Shell
+import Summaries
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -662,5 +663,55 @@ import Testing
         #expect(CompareSummary.sentence(comparison, base: base, head: head) == "main is \(3609.formatted()) commits ahead of and 0 behind v2.0.0.")
         #expect(CompareSummary.sentence(nil, base: base, head: head) == "Comparing…")
         #expect(CompareSummary.filesLabel(nil) == "Files")
+    }
+
+    /// M8 step 1: the search field above the history, and what a content search found, as rows like the graph's.
+    @Test func historySearchRendersInLightAndDark() async throws {
+        let now = Int(Date.now.timeIntervalSince1970)
+        let found = [
+            ("c3", "Ada", now - 3_600, "HEAD -> refs/heads/main", "refactor: drop merge_commit_sha from the pull request summary (#41)"),
+            ("b2", "Grace", now - 86_400 * 3, "tag: refs/tags/v0.2.0", "feat: show merge_commit_sha in the merge box (#22)"),
+            ("a1", "Ada", now - 86_400 * 40, "", "feat: read merge_commit_sha from the REST API"),
+        ].map { "\($0.0)\0\0\($0.1)\0\($0.1.lowercased())@example.com\0\($0.2)\0\($0.3)\0\($0.4)" }.joined(separator: "\0")
+        let search = HistorySearchStore(git: Git(runner: FakeCommandRunner { _ in .exited(0, stdout: found) }), makeSearchAsker: { SnapshotAsker() }, parts: 1)
+        search.source = { (Self.info.repository, ["--branches", "--remotes", "--"]) }
+        search.text = "change:merge_commit_sha author:ada"
+        search.submit()
+        for _ in 0..<200 where search.isSearching {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(HistorySearchResults.status(search) == "3 commits")
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = SearchSnapshotHost(search: search, selection: search.results.first?.id)
+                .frame(height: 300)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 520, appearance: appearance, name: "history-search-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+}
+
+/// A Mac with Apple Intelligence, for the field's button.
+private struct SnapshotAsker: SearchAsker {
+    func parts(for question: String, today: Date) async throws -> SearchParts {
+        SearchParts()
+    }
+}
+
+/// The field owns its focus, which only a view can hold.
+private struct SearchSnapshotHost: View {
+    let search: HistorySearchStore
+    @State var selection: Commit.ID?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HistorySearchField(store: search, isFocused: $isFocused)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+            HistorySearchResults(search: search, selection: $selection, showInGraph: { _ in })
+        }
     }
 }

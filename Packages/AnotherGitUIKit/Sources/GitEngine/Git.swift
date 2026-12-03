@@ -84,13 +84,31 @@ public struct Git: Sendable {
 
     /// Streams the output of `git <arguments>` line by line; ending the iteration stops git.
     func stream(_ arguments: [String], in repository: Repository?, timeout: Duration? = .seconds(30)) -> AsyncThrowingStream<String, any Error> {
-        let records = runner.records(command(arguments, in: repository, timeout: timeout), separator: 0x0A)
+        let lines = records(arguments, in: repository, separator: 0x0A, timeout: timeout)
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await line in lines {
+                        continuation.yield(String(decoding: line, as: UTF8.self))
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Streams the output of `git <arguments>` split at `separator`; ending the iteration stops git.
+    func records(_ arguments: [String], in repository: Repository?, separator: UInt8, timeout: Duration? = .seconds(30)) -> AsyncThrowingStream<Data, any Error> {
+        let records = runner.records(command(arguments, in: repository, timeout: timeout), separator: separator)
         let gitPath = path
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     for try await record in records {
-                        continuation.yield(String(decoding: record, as: UTF8.self))
+                        continuation.yield(record)
                     }
                     continuation.finish()
                 } catch ShellError.launchFailed {
