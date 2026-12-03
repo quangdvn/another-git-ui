@@ -15,7 +15,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["AGUI_GIT_PERF_REPO"] != nil))
 struct ScrollPerformanceTests {
-    @Test func theCommitGraphScrollsWithinAFrame() async throws {
+    /// With links: the subjects' numbers, commit IDs and URLs linked, as in the app since M7 step 5.
+    @Test(arguments: [false, true])
+    func theCommitGraphScrollsWithinAFrame(withLinks: Bool) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["AGUI_GIT_PERF_REPO"])
         let git = Git(runner: SubprocessRunner())
         let store = RepositoryStore(repository: try await git.inspect(URL(fileURLWithPath: path)).repository, git: git)
@@ -25,11 +27,12 @@ struct ScrollPerformanceTests {
         }
         // A fast scroll moves about two rows a frame (88 pt, ~5,300 pt/s at 60 fps); a jump a whole window.
         var frames: [Double] = []
+        let links = withLinks ? AutolinkContext(store: store, linker: store.autolinker, openCommit: { _ in }, openReference: { _ in }) : nil
         for (name, step) in [("two rows", 2 * GraphCell.rowHeight), ("a window", 700.0)] {
-            let (steps, offset) = try Self.scroll(store.rows, columns: store.graphColumns, by: step)
+            let (steps, offset) = try Self.scroll(store.rows, columns: store.graphColumns, by: step, links: links)
             let sorted = steps.sorted()
             let median = sorted[sorted.count / 2], p95 = sorted[sorted.count * 95 / 100], worst = sorted.last ?? 0
-            print("SCROLL by \(name): rows=\(store.rows.count) columns=\(store.graphColumns) steps=\(steps.count) median=\(String(format: "%.1f", median)) ms p95=\(String(format: "%.1f", p95)) ms max=\(String(format: "%.1f", worst)) ms offset=\(Int(offset))")
+            print("SCROLL by \(name)\(withLinks ? " with links" : ""): rows=\(store.rows.count) columns=\(store.graphColumns) steps=\(steps.count) median=\(String(format: "%.1f", median)) ms p95=\(String(format: "%.1f", p95)) ms max=\(String(format: "%.1f", worst)) ms offset=\(Int(offset))")
             #expect(offset > 0)
             if frames.isEmpty {
                 frames = sorted
@@ -69,10 +72,11 @@ struct ScrollPerformanceTests {
         }
     }
 
-    static func scroll(_ rows: [HistoryRow], columns: Int, by step: Double) throws -> (steps: [Double], offset: Double) {
+    static func scroll(_ rows: [HistoryRow], columns: Int, by step: Double, links: AutolinkContext? = nil) throws -> (steps: [Double], offset: Double) {
         let list = LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { HistoryRowView(row: $0, columns: columns) }
         }
+        .environment(\.autolinks, links)
         return try scroll(list, by: step, height: Double(rows.count) * GraphCell.rowHeight)
     }
 

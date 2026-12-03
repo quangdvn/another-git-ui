@@ -63,6 +63,7 @@ public struct SettingsView: View {
                     .foregroundStyle(notificationsDenied ? Theme.warning : Theme.textSecondary)
             }
             UpdatesSection(updates: model.updates)
+            AutolinksSection(autolinks: model.customAutolinks, save: model.setCustomAutolinks)
             Section {
                 TextField("Path", text: $ghPathOverride, prompt: Text("Find automatically"))
                     .font(Theme.code)
@@ -148,3 +149,70 @@ struct UpdatesSection: View {
         return "\(status) The check reads this app's latest release on GitHub, without your token. Nothing is downloaded or installed."
     }
 }
+
+/// The user's own autolink patterns (M7): a prefix, such as `ABC-`, and the page its keys go to.
+struct AutolinksSection: View {
+    let autolinks: [CustomAutolink]
+    let save: ([CustomAutolink]) -> Void
+    @State private var prefix = ""
+    @State private var template = ""
+    @State private var isAlphanumeric = false
+
+    var body: some View {
+        Section {
+            ForEach(autolinks, id: \.self) { autolink in
+                LabeledContent {
+                    Button("Remove \(autolink.prefix)", systemImage: "minus.circle") {
+                        save(autolinks.filter { $0 != autolink })
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Remove \(autolink.prefix)")
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(autolink.prefix + (autolink.isAlphanumeric ? "<key>" : "<num>"))
+                            .font(Theme.code)
+                        Text(autolink.urlTemplate)
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
+            TextField("Prefix", text: $prefix, prompt: Text("ABC-"))
+                .font(Theme.code)
+            TextField("Link", text: $template, prompt: Text("https://tracker.example.com/browse/ABC-<num>"))
+                .font(Theme.code)
+            Toggle("Keys can have letters, not only digits", isOn: $isAlphanumeric)
+            Button("Add Autolink", action: add)
+                .disabled(Self.autolink(prefix: prefix, template: template, isAlphanumeric: isAlphanumeric) == nil)
+        } header: {
+            Text("Autolinks")
+        } footer: {
+            Text("Commit messages link #123, GH-123, owner/name#123, commit IDs and URLs by themselves. Add a tracker's keys here, such as ABC-123: <num> in the link takes what follows the prefix. A repository's own autolinks on GitHub are added where its account can read them.")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    /// A prefix without spaces, and an http or https link with `<num>` in it; nil otherwise.
+    static func autolink(prefix: String, template: String, isAlphanumeric: Bool) -> CustomAutolink? {
+        let prefix = prefix.trimmingCharacters(in: .whitespaces)
+        let template = template.trimmingCharacters(in: .whitespaces)
+        guard !prefix.isEmpty, !prefix.contains(where: \.isWhitespace), template.contains("<num>"),
+              let url = URL(string: template.replacingOccurrences(of: "<num>", with: "1")), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil
+        else { return nil }
+        return CustomAutolink(prefix: prefix, urlTemplate: template, isAlphanumeric: isAlphanumeric)
+    }
+
+    /// A pattern with the same prefix is replaced.
+    private func add() {
+        guard let autolink = Self.autolink(prefix: prefix, template: template, isAlphanumeric: isAlphanumeric) else { return }
+        save(autolinks.filter { $0.prefix != autolink.prefix } + [autolink])
+        prefix = ""
+        template = ""
+        isAlphanumeric = false
+    }
+}
+

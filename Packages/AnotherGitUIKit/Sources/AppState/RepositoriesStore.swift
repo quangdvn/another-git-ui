@@ -120,6 +120,18 @@ public struct HistoryRow: Identifiable, Sendable, Equatable {
     public var id: String { commit.id }
 }
 
+/// How an issue or pull request named in a commit message was looked up (M7).
+public enum ReferenceLookup: Sendable, Equatable {
+    case loading
+    case found(ReferenceSummary)
+    /// Nothing by that number that the repository's account can see.
+    case missing
+    case failed(String)
+}
+
+/// Issues and pull requests of `repository` by number (M7).
+public typealias ReferencesLookup = @Sendable (GitHubRepository, [Int]) async throws -> [Int: ReferenceSummary]
+
 /// The graph's "Working changes" row (M7), drawn right above HEAD's row while the working tree has uncommitted changes.
 public struct WorkingRow: Sendable, Equatable {
     /// Its ID in the graph's list and selection; no commit has it.
@@ -212,11 +224,29 @@ public final class RepositoryStore {
     public private(set) var working: WorkingRow?
     /// Counts up whenever the uncommitted changes may have changed, so their detail reads them again.
     public private(set) var workingRevision = 0
+    /// What finds the links in this repository's commit messages: its GitHub repository and the autolink patterns (M7).
+    public private(set) var autolinker = Autolinker(repository: nil)
+    /// The issues and pull requests looked up so far (M7).
+    public private(set) var references: [IssueReference: ReferenceLookup] = [:]
+    /// The user's autolink patterns (Settings ▸ Autolinks), set by the app.
+    public var userAutolinks: [CustomAutolink] = [] {
+        didSet {
+            rebuildAutolinker()
+        }
+    }
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
     @ObservationIgnored let lookUpBranchPullRequests: BranchPullRequestLookup?
     @ObservationIgnored let lookUpCommitAuthor: CommitAuthorLookup?
+    @ObservationIgnored let lookUpReferences: ReferencesLookup?
+    /// The repository's own autolinks on GitHub, which only its admins can read (M7).
+    @ObservationIgnored let lookUpAutolinks: (@Sendable (GitHubRepository) async throws -> [RepositoryAutolink])?
+    @ObservationIgnored private var repositoryAutolinks: [CustomAutolink] = []
+    @ObservationIgnored private var hasReadAutolinks = false
+    /// References asked for and not yet looked up, and the task that looks them up together.
+    @ObservationIgnored private var referencesWanted: Set<IssueReference> = []
+    @ObservationIgnored private var referencing: Task<Void, Never>?
     /// Each commit author email's picture while the app runs, nil when no GitHub user has the email (CR-17).
     @ObservationIgnored private var authorAvatars: [String: URL?] = [:]
     /// Where the app puts pull request worktrees; nil in tests that don't make any.
@@ -242,13 +272,81 @@ public final class RepositoryStore {
     static let jumpMargin = 200
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
-                lookUpCommitAuthor: CommitAuthorLookup? = nil, worktreeRoot: URL? = nil) {
+                lookUpCommitAuthor: CommitAuthorLookup? = nil, lookUpReferences: ReferencesLookup? = nil,
+                lookUpAutolinks: (@Sendable (GitHubRepository) async throws -> [RepositoryAutolink])? = nil, worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
         self.lookUpPullRequests = lookUpPullRequests
         self.lookUpBranchPullRequests = lookUpBranchPullRequests
         self.lookUpCommitAuthor = lookUpCommitAuthor
+        self.lookUpReferences = lookUpReferences
+        self.lookUpAutolinks = lookUpAutolinks
         self.worktreeRoot = worktreeRoot
+    }
+
+    /// For the repository's GitHub remote and the patterns, once either changes.
+    private func rebuildAutolinker() {
+        let linker = Autolinker(repository: info?.gitHub, custom: userAutolinks + repositoryAutolinks)
+        if linker != autolinker {
+            autolinker = linker
+        }
+    }
+
+    /// Looks up issues and pull requests named in commit messages, with the others asked for about then (30 ms), one
+    /// query per repository (M7). Each is looked up once while the app runs; one that failed, again when asked.
+    public func lookUp(_ wanted: [IssueReference]) {
+        guard lookUpReferences != nil, info?.gitHub != nil else { return }
+        let new = wanted.filter { reference in
+            switch references[reference] {
+            case nil, .failed: true
+            case .loading, .found, .missing: false
+            }
+        }
+        guard !new.isEmpty else { return }
+        for reference in new {
+            references[reference] = .loading
+        }
+        referencesWanted.formUnion(new)
+        guard referencing == nil else { return }
+        referencing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(30))
+            await self?.readReferences()
+        }
+    }
+
+    private func readReferences() async {
+        defer { referencing = nil }
+        while !referencesWanted.isEmpty, let host = info?.gitHub?.host, let lookUpReferences {
+            let wanted = referencesWanted
+            referencesWanted = []
+            for (_, group) in Dictionary(grouping: wanted, by: { "\($0.owner)/\($0.name)".lowercased() }) {
+                let repository = GitHubRepository(host: host, owner: group[0].owner, name: group[0].name)
+                let started = ContinuousClock.now
+                do {
+                    let found = try await lookUpReferences(repository, group.map(\.number))
+                    for reference in group {
+                        references[reference] = found[reference.number].map(ReferenceLookup.found) ?? .missing
+                    }
+                    log.notice("repository: looked up \(group.count, privacy: .public) references, \(found.count, privacy: .public) found, in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+                } catch {
+                    for reference in group {
+                        references[reference] = .failed(error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The repository's own autolinks on GitHub, read once: only its admins can, so most get none.
+    private func readRepositoryAutolinks() async {
+        guard !hasReadAutolinks, let gitHub = info?.gitHub, let lookUpAutolinks else { return }
+        hasReadAutolinks = true
+        let autolinks = (try? await lookUpAutolinks(gitHub)) ?? []
+        repositoryAutolinks = autolinks.map { CustomAutolink(prefix: $0.keyPrefix, urlTemplate: $0.urlTemplate, isAlphanumeric: $0.isAlphanumeric ?? true) }
+        if !autolinks.isEmpty {
+            log.notice("repository: read \(autolinks.count, privacy: .public) autolinks of its own")
+        }
+        rebuildAutolinker()
     }
 
     /// The picture of the GitHub user behind `commit`'s author email (CR-17), asked once per email. A commit GitHub
@@ -326,6 +424,7 @@ public final class RepositoryStore {
             let headID = opensAtHead ? try? await git.commit(for: .head, in: info) : nil
             let laidOut = await GraphLayout.add(page, to: GraphLayout())
             self.info = info
+            rebuildAutolinker()
             layout = laidOut.layout
             rows = zip(page, laidOut.rows).map(HistoryRow.init)
             graphColumns = laidOut.rows.map(\.width).max() ?? 1
@@ -355,6 +454,7 @@ public final class RepositoryStore {
             await refreshWorktrees()
             await refreshBranches()
             await refreshBranchPullRequests()
+            await readRepositoryAutolinks()
         } catch {
             self.error = error.localizedDescription
         }

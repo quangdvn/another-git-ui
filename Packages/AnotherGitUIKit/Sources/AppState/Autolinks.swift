@@ -2,7 +2,7 @@ import Foundation
 import GitEngine
 
 /// An issue or pull request a text names: `#12`, `GH-12`, `owner/name#12`, or its page on GitHub (M7).
-public struct IssueReference: Sendable, Hashable {
+public struct IssueReference: Sendable, Hashable, Identifiable {
     public var owner: String
     public var name: String
     public var number: Int
@@ -11,6 +11,13 @@ public struct IssueReference: Sendable, Hashable {
         self.owner = owner
         self.name = name
         self.number = number
+    }
+
+    public var id: Self { self }
+
+    /// Whether it's one of `repository`'s; GitHub's names don't depend on case.
+    public func isIn(_ repository: GitHubRepository?) -> Bool {
+        repository.map { owner.lowercased() == $0.owner.lowercased() && name.lowercased() == $0.name.lowercased() } ?? false
     }
 }
 
@@ -45,9 +52,10 @@ public struct AutolinkMatch: Sendable, Equatable {
 
 /// Finds the links in commit messages, as GitHub does: URLs, `#12`, `GH-12` and `owner/name#12`, commit IDs, and custom
 /// patterns. Nothing in a code span links, and nothing in an email address.
-public struct Autolinker: Sendable {
+public struct Autolinker: Sendable, Equatable {
     /// The repository `#12`, `GH-12` and its own URLs belong to; without one, only URLs, commits and custom patterns link.
     public let repository: GitHubRepository?
+    public let customAutolinks: [CustomAutolink]
     private let custom: [(autolink: CustomAutolink, pattern: NSRegularExpression)]
 
     private static let url = try! NSRegularExpression(pattern: #"(?<![\w@])https?://[^\s<>"'`]+"#)
@@ -65,6 +73,7 @@ public struct Autolinker: Sendable {
 
     public init(repository: GitHubRepository?, custom: [CustomAutolink] = []) {
         self.repository = repository
+        customAutolinks = custom
         self.custom = custom.compactMap { autolink in
             guard !autolink.prefix.isEmpty, autolink.urlTemplate.contains("<num>") else { return nil }
             let key = autolink.isAlphanumeric ? "[A-Za-z0-9]+" : "[0-9]+"
@@ -72,6 +81,10 @@ public struct Autolinker: Sendable {
             else { return nil }
             return (autolink, pattern)
         }
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.repository == rhs.repository && lhs.customAutolinks == rhs.customAutolinks
     }
 
     /// The links in `text`, in order and never overlapping.

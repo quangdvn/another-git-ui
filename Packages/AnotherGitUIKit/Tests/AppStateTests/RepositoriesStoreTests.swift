@@ -548,6 +548,51 @@ import Testing
         #expect(store.neighbour(of: id(1), by: 1) == id(2))
     }
 
+    /// M7 step 5: numbers named in messages are looked up together, one query per repository, each once; one that failed
+    /// is asked again. The parser has the repository's remote, the user's patterns and the repository's own.
+    @Test func referencesAreLookedUpTogetherOncePerRepository() async throws {
+        let merged = ReferenceSummary(kind: .pullRequest, number: 12, title: "feat: graph", url: URL(string: "https://github.com/octo/hello/pull/12")!, state: .merged)
+        let asked = Mutex<[String]>([])
+        let isFailing = Mutex(true)
+        let runner = Self.gitHubRepository(head: "main", branches: "refs/heads/main\0*\0\n", refs: ["HEAD -> refs/heads/main", "", ""])
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpReferences: { gitHub, numbers in
+            asked.withLock { $0.append("\(gitHub.owner)/\(gitHub.name) \(numbers.sorted())") }
+            if gitHub.name == "other", isFailing.withLock({ $0 }) {
+                throw URLError(.timedOut)
+            }
+            return numbers.contains(12) ? [12: merged] : [:]
+        }, lookUpAutolinks: { _ in [RepositoryAutolink(keyPrefix: "T-", urlTemplate: "https://t.example/<num>", isAlphanumeric: nil)] })
+        store.userAutolinks = [CustomAutolink(prefix: "ABC-", urlTemplate: "https://tracker.example.com/ABC-<num>")]
+        await store.load()
+        let settled = {
+            for _ in 0..<100 where store.references.values.contains(.loading) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
+        #expect(store.autolinker.repository == GitHubRepository(host: "github.com", owner: "octo", name: "hello"))
+        #expect(store.autolinker.customAutolinks.map(\.prefix) == ["ABC-", "T-"])
+
+        let own12 = IssueReference(owner: "octo", name: "hello", number: 12)
+        let own13 = IssueReference(owner: "octo", name: "hello", number: 13)
+        let other = IssueReference(owner: "octo", name: "other", number: 3)
+        store.lookUp([own12, other])
+        store.lookUp([own13, own12])
+        try await settled()
+
+        #expect(store.references[own12] == .found(merged))
+        #expect(store.references[own13] == .missing)
+        #expect(store.references[other] == .failed(URLError(.timedOut).localizedDescription))
+        #expect(asked.withLock { $0 }.sorted() == ["octo/hello [12, 13]", "octo/other [3]"])
+
+        isFailing.withLock { $0 = false }
+        store.lookUp([own12, own13, other])
+        try await settled()
+
+        #expect(store.references[other] == .missing)
+        #expect(asked.withLock { $0 }.count == 3)
+    }
+
     /// CR-17: a commit author's picture is asked once per email. A commit GitHub doesn't have isn't remembered, and
     /// nothing is asked before the repository's GitHub remote is known.
     @Test func authorPicturesAreLookedUpOncePerEmail() async throws {

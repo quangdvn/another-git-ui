@@ -65,6 +65,7 @@ struct RepositoryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
+        .environment(\.autolinks, AutolinkContext(store: store, linker: store.autolinker, openCommit: openCommit, openReference: open))
         .navigationTitle(store.repository.name)
         .alert(Self.title(store.switchProblem), isPresented: Binding(get: { store.switchProblem != nil }, set: { if !$0 { store.switchProblem = nil } }),
                presenting: store.switchProblem) { _ in
@@ -175,6 +176,31 @@ struct RepositoryView: View {
         Task { await store.focus(scope) }
     }
 
+    /// A commit ID in a message (M7): back to the graph, with the commit selected.
+    private func openCommit(_ id: String) {
+        destination = nil
+        Task { await store.jump(to: .revision(id)) }
+    }
+
+    /// A number in a message (M7): one of the repository's pull requests opens in the app; an issue, or anything the app
+    /// can't open, opens on GitHub.
+    private func open(_ reference: IssueReference) {
+        guard let gitHub = store.info?.gitHub else { return }
+        let lookup = store.references[reference]
+        let page = if case .found(let summary)? = lookup { summary.url } else {
+            URL(string: "https://\(gitHub.host)/\(reference.owner)/\(reference.name)/issues/\(reference.number)")
+        }
+        let isIssue = if case .found(let summary)? = lookup { summary.kind == .issue } else { false }
+        Task {
+            if reference.isIn(gitHub), !isIssue, await openPullRequest?(reference.number) == .opened {
+                return
+            }
+            if let page {
+                openURL(page)
+            }
+        }
+    }
+
     private var jumpControl: JumpControl {
         JumpControl(defaultBranch: store.defaultBranchName, problem: store.jumpProblem, serial: store.jump?.serial ?? 0) { target in
             Task { await store.jump(to: target) }
@@ -243,6 +269,7 @@ struct HistoryRowView: View {
     var workingLine: Int?
     @Environment(\.branchPullRequestMenu) private var menu
     @Environment(\.graphFocusMenu) private var focusMenu
+    @Environment(\.autolinks) private var autolinks
 
     var body: some View {
         HStack(spacing: 10) {
@@ -267,6 +294,9 @@ struct HistoryRowView: View {
         }
         if let focusMenu {
             items += focusMenu.items(for: row.commit.refs)
+        }
+        if let autolinks {
+            items += autolinks.menuItems(for: row.commit.subject)
         }
         return items
     }
@@ -775,7 +805,7 @@ struct CommitRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 ForEach(commit.refs, id: \.self) { RefPill(ref: $0, tracking: $0.kind == .branch ? tracking[$0.name] : nil) }
-                Text(commit.subject)
+                AutolinkedText(text: commit.subject)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }

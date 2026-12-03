@@ -5,6 +5,7 @@ import GHAuth
 import GitEngine
 import GitHubAPI
 import Highlight
+import Shell
 import SwiftUI
 import Testing
 @testable import AppUI
@@ -340,6 +341,42 @@ import Testing
             .background(Theme.canvas)
             .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
             let url = try Snapshot.writeHosted(view, width: 760, appearance: appearance, name: "working-changes-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    /// M7 step 5: the links in a row's subject, and a number's popover: a merged pull request of the repository, an open
+    /// issue, a number nothing has, and one still being looked up.
+    @Test func autolinksRenderInLightAndDark() throws {
+        let gitHub = GitHubRepository(host: "github.com", owner: "octo", name: "another-git-ui")
+        let store = RepositoryStore(repository: Self.info.repository, git: Git(runner: FakeCommandRunner { _ in .exited(0) }))
+        let context = AutolinkContext(store: store, linker: Autolinker(repository: gitHub), openCommit: { _ in }, openReference: { _ in })
+        let commit = Self.commit("b5", ["a4"], "feat: link #106, GH-7 and 1a2b3c4d in messages (#112)", "Ada", hoursAgo: 1,
+                                 refs: [Ref(kind: .branch, name: "feat/autolinks", isHead: true)])
+        let row = HistoryRow(commit: commit, graph: GraphRow(lane: 0, outgoing: [0]))
+        let reference = { (owner: String, name: String, number: Int) in IssueReference(owner: owner, name: name, number: number) }
+        let popovers: [(IssueReference, ReferenceLookup?)] = [
+            (reference("octo", "another-git-ui", 106), .found(ReferenceSummary(kind: .pullRequest, number: 106, title: "feat: the graph opens at HEAD, and jumps anywhere (M7 step 1)",
+                                                                               url: URL(string: "https://github.com/octo/another-git-ui/pull/106")!, state: .merged))),
+            (reference("octo", "another-git-ui", 7), .found(ReferenceSummary(kind: .issue, number: 7, title: "Show the uncommitted changes in the graph",
+                                                                             url: URL(string: "https://github.com/octo/another-git-ui/issues/7")!, state: .open))),
+            (reference("apple", "swift", 999_999), .missing),
+            (reference("octo", "another-git-ui", 112), .loading),
+        ]
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 12) {
+                HistoryRowView(row: row, columns: 1)
+                ForEach(popovers, id: \.0) { reference, lookup in
+                    ReferencePopover(reference: reference, repository: gitHub, lookup: lookup, open: {})
+                        .background(Theme.surface, in: .rect(cornerRadius: 12))
+                }
+            }
+            .padding(16)
+            .background(Theme.canvas)
+            .environment(\.autolinks, context)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            // Hosted, so the spinner and the button are drawn.
+            let url = try Snapshot.writeHosted(view, width: 520, appearance: appearance, name: "autolinks-\(suffix)")
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }

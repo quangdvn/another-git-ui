@@ -176,7 +176,7 @@ struct BlameLineRow: View {
     @ViewBuilder private var gutter: some View {
         if startsBlock, let owner {
             HStack(spacing: 6) {
-                Text(owner.commit.summary)
+                AutolinkedText(text: owner.commit.summary)
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 4)

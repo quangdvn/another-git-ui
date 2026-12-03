@@ -158,7 +158,7 @@ struct CommitHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(commit.subject)
+                AutolinkedText(text: commit.subject, showsReferences: true)
                     .font(Theme.heading(20))
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
@@ -167,7 +167,7 @@ struct CommitHeader: View {
                 PaneButtons()
             }
             if let body = detail?.body, !body.isEmpty {
-                Text(body)
+                AutolinkedText(text: body, showsReferences: true)
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
                     .textSelection(.enabled)
