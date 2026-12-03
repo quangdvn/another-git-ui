@@ -67,9 +67,11 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
      - Amended while implementing: eager paging would delay a big PR's detail (each page of 100 files took about 0.6 s, 1 point; about 3 s for 571 files, 15 s for 3,000). So the detail keeps its first 100 files and a cursor (`nextFilesCursor`), and `PullRequestStore` reads the rest with `remainingFiles` once the detail shows. A reload keeps the marks it already had until the new pages arrive.
      - Tests: a 150-file pull request in `PullRequestDetailTests` and in `PullRequestStoreTests`, where marking file 150 as viewed now works (it was refused past the first page).
      - Live: rust-lang/rust#166833 shows marks for all 571 files, 100 with the detail and 471 more in 2.4 s.
-5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com: a token read again after a short lifetime, the host features of github.com, and an async merge. It's read-only, except on a throwaway PR in this repo.
    → verify: a green run, logged with counts and costs only
 6. [x] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
+5. [x] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com: a token read again after a short lifetime, the host features of github.com, and an async merge. It's read-only, except on a throwaway PR in this repo.
+   - Done 2026-12-03 (`test/live-suite`): `aTokenIsReadAgainAfterItsLifetime` counts `gh auth token` runs: with a 1 s lifetime, two requests 1.5 s apart read the token twice, and both work. `hostFeaturesOfGitHubCom` (step 2) and `MergeLiveTests` (step 3, run on #91) were added with their steps. `AGUI_LIVE=1 swift test --filter LiveTests`: 15 tests in 4 suites passed, printing counts, costs and timings (notifications 304 with no quota spent, inbox cost 4, three accounts' host features, the 571-file PR, a job log).
+6. [ ] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
    - Java comes from `tree-sitter-java` 0.23.5, pinned exact. It's `parser.c` with no external scanner, so the scanner problem that pinned older JavaScript, Python and YAML releases doesn't apply.
    → verify: a Java snapshot with colors; the first detail's time logged before and after
    - Done 2026-12-03 (`feat/java-grammar`):
