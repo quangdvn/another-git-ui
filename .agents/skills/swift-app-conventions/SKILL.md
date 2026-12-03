@@ -70,6 +70,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Measured 2026-12-02 (`ScrollPerformanceTests`):
   - A graph row costs about 1.2 ms to make, and a diff row about twice that. On a diff row, `.textSelection` is ~20% and attributed syntax text ~10%; most of the rest is SwiftUI text layout.
   - Every 1,000 items in a `LazyVStack` add ~1.2 ms a step.
+  - Matching text against thousands of items (M8's ⌘K, 26,096 on git/git): `Character` comparisons and properties cost about 400 ns a character. Fold each character once to a number, with ASCII read directly; score every item, but find match positions only for the rows shown; and keep the best few hundred. Above about 2,000 items, rank off the main actor in a cancellable task.
   - With 20,201 graph rows after a jump (2026-12-03, Release build, two rows a step): median 8.1 ms and p95 13.3 ms near the top, median 9.4 ms and p95 23.4 ms 20,000 rows down. So a very long list drops some frames deep down.
   - Keep per-row modifiers few, and rerun the benchmark after changing a row.
   - Linked subjects (M7, 2026-12-03): on a repository where every subject has a link, a two-row step went from a median of 5.8 ms to 8.6 ms (p95 7.3 to 9.8); git/git 6.6 to 7.2. Parsing takes 46 µs a subject; the rest is laying out an `AttributedString`, and colored runs cost as much as links. So rows keep links but no popover or task.

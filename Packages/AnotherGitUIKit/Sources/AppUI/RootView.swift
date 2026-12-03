@@ -330,6 +330,9 @@ public struct RootView: View {
             openSettings()
         case .command(.switchAccount(let account)):
             Task { await model.select(account) }
+        case .git(let repository, let target):
+            navigation.sidebar = .repository(repository)
+            model.repository(repository).request(target)
         }
     }
 

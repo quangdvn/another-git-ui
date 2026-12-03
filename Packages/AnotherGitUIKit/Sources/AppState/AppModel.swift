@@ -32,6 +32,8 @@ public final class AppModel {
     /// Pull requests opened from a linked repository, read with that repository's account (CR-13).
     @ObservationIgnored private var pullRequestAccounts: [PullRequestSummary.ID: AccountID] = [:]
     @ObservationIgnored var histories: [Repository: RepositoryStore] = [:]
+    /// Reads the shown repository's tags and files for the palette that just opened (M8).
+    @ObservationIgnored private var paletteReading: Task<Void, Never>?
     @ObservationIgnored let git: Git
     /// Where pull request worktrees go: the app's own folder, so it can list and remove exactly the ones it made.
     public let worktreeRoot: URL
@@ -115,13 +117,20 @@ public final class AppModel {
         session(for: account)?.inbox
     }
 
-    /// What the command palette can find: the inbox's pull requests (each once, in its first section),
-    /// the linked repositories, then the commands.
+    /// What the command palette can find at once: the inbox's pull requests (each once, in its first section), the
+    /// linked repositories, the shown repository's views and branches (M8), then the commands.
     public var paletteItems: [PaletteItem] {
         var items = inboxPullRequests.map { PaletteItem.pullRequest($0.pullRequest, in: $0.section) }
         items += repositories.repositories.map(PaletteItem.repository)
+        items += shownRepository?.paletteItems ?? []
         items += PaletteCommand.all(accounts: accounts.accounts.map(\.id), selected: accounts.selection).map(PaletteItem.command)
         return items
+    }
+
+    /// The repository on screen, if one is.
+    var shownRepository: RepositoryStore? {
+        guard case .repository(let repository) = navigation.sidebar else { return nil }
+        return histories[repository]
     }
 
     /// The selected account's inbox pull requests, each once, in the first section that has it.
@@ -133,10 +142,24 @@ public final class AppModel {
         }
     }
 
-    /// Opens the command palette with what it can find now, or closes it.
+    /// Opens the command palette with what it can find now, or closes it. In a repository, its loaded commits, tags
+    /// and files join once git has read them (M8).
     public func togglePalette() {
         if !navigation.isPaletteShown {
-            palette.open(paletteItems)
+            let shown = shownRepository
+            var lookUp: (@MainActor (String) async -> PaletteItem?)?
+            if let shown {
+                lookUp = { text in await shown.paletteCommit(text) }
+            }
+            palette.open(paletteItems, repositoryName: shown?.repository.name, lookUp: lookUp)
+            paletteReading?.cancel()
+            if let shown {
+                paletteReading = Task { [palette] in
+                    let items = await shown.readPaletteItems()
+                    guard !Task.isCancelled else { return }
+                    await palette.add(items)
+                }
+            }
         }
         navigation.isPaletteShown.toggle()
     }

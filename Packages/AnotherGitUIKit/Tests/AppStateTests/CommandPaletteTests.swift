@@ -66,6 +66,24 @@ import Testing
         #expect(store.results.map(\.id) == ["pr:A"])
     }
 
+    /// QA F24: a query's letters can't be picked out of the middles of several words.
+    @Test(arguments: [
+        ("ice", "Link a local clone", false),
+        ("ice", "github.com · gh's active account doesn't change", false),
+        ("ice", "Notice the change", true),
+        ("ice", "Iceland", true),
+        ("setings", "Settings…", true),
+        ("addrep", "Add Repository…", true),
+        ("prs", "pull requests", true),
+        ("wte", "workingTreeEdits", true),
+        ("lacl", "Link a local clone", true),
+        ("inkoca", "Link a local clone", false),
+    ])
+    func aMatchStartsWordsOrIsOneRun(query: String, text: String, matches: Bool) {
+        #expect((FuzzyText(text).match(FuzzyText.fold(query)) != nil) == matches)
+        #expect((FuzzyText(text).score(FuzzyText.fold(query)) != nil) == matches)
+    }
+
     @Test func caseAndAccentsAreIgnored() throws {
         let store = try makeStore([.pullRequest(Self.pullRequest("A", "Résumé parsing"), in: .mentioned)])
         store.query = "RESUME"
