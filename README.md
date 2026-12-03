@@ -17,7 +17,8 @@ The screenshots come from the app's snapshot tests and use made-up data.
 
 - **Inbox:** review requests, your pull requests, assignments and mentions for the gh account you choose, with a count in the menu bar and optional notifications.
 - **Pull requests:**
-  - the description, reviewers, checks and Actions logs;
+  - the description, reviewers and checks;
+  - each GitHub Actions run as a live job graph, with every job's steps and its log cut by step;
   - the diff, unified or split, with syntax highlighting;
   - review threads (reply, resolve, mark files viewed), and a pending review with comments and suggestions;
   - merge and auto-merge, and checking a pull request out into a worktree.
@@ -153,7 +154,7 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 
 - `project.yml`: the XcodeGen spec for the app target. `Config/` holds its signing settings.
 - `App/`: the thin app target (scenes, composition root, App Intents, assets, `Info.plist`).
-- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `Summaries`, `AppState` and `AppUI`, plus their tests.
+- `Packages/AnotherGitUIKit/`: the logic and UI, as the modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `Summaries`, `Workflows`, `AppState` and `AppUI`, plus their tests.
 - `.github/workflows/ci.yml`: generates the project, runs the tests and builds the app on GitHub's Xcode 27 runner.
 - `.agents/`: plans, change requests and skills for AI-assisted development. Start with [AGENTS.md](AGENTS.md).
 
