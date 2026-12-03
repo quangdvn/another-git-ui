@@ -18,13 +18,15 @@ struct AnotherGitUIApp: App {
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 500])
         // Composition root: the only place real implementations are built.
         let runner = SubprocessRunner()
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let model = AppModel(
             runner: runner,
             setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner),
             files: DiskFileStore(),
             notifier: UserNotificationNotifier(),
             isAppActive: { NSApplication.shared.isActive },
-            userAgent: "AnotherGitUI/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")",
+            userAgent: "AnotherGitUI/\(version)",
+            appVersion: version,
             makeTransport: { URLSessionTransport() }
         )
         _model = State(initialValue: model)

@@ -62,6 +62,7 @@ public struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(notificationsDenied ? Theme.warning : Theme.textSecondary)
             }
+            UpdatesSection(updates: model.updates)
             Section {
                 TextField("Path", text: $ghPathOverride, prompt: Text("Find automatically"))
                     .font(Theme.code)
@@ -107,5 +108,43 @@ public struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             ghPathOverride = url.path
         }
+    }
+}
+
+/// The daily check for a newer public release (M6 step 8).
+struct UpdatesSection: View {
+    @Bindable var updates: UpdateCheck
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            Toggle("Check for new releases once a day", isOn: $updates.isEnabled)
+            if updates.isEnabled, let newer = updates.newer {
+                LabeledContent("Another Git UI \(newer.version) is available.") {
+                    Button("Open the Release Page") { openURL(newer.url) }
+                }
+            }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text(Self.footer(updates))
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .onChange(of: updates.isEnabled) {
+            guard updates.isEnabled else { return }
+            Task { await updates.checkIfDue() }
+        }
+    }
+
+    static func footer(_ updates: UpdateCheck) -> String {
+        let status = if !updates.isEnabled {
+            "Off."
+        } else if updates.newer == nil, updates.checkedAt != nil {
+            "You have the newest release, \(updates.currentVersion)."
+        } else {
+            "You have \(updates.currentVersion)."
+        }
+        return "\(status) The check reads this app's latest release on GitHub, without your token. Nothing is downloaded or installed."
     }
 }
