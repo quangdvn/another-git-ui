@@ -72,7 +72,8 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
    - it zips it with `ditto` and attaches it, with its SHA-256, to a **draft** release.
    - Publishing stays manual, after a real run of that exact zip, downloaded from the draft.
    - Docs-only changes still skip CI (CR-19); tags aren't affected.
-   → verify: a throwaway `v0.2.1-rc.1` tag gives a draft release whose zip passes the skill's checks (signature, both architectures, version); then the draft and the tag are deleted
+   → verify: a throwaway `v0.2.0-rc.1` tag gives a draft release whose zip passes the skill's checks (signature, both architectures, version); then the draft and the tag are deleted
+   - Amended while implementing: the workflow refuses a tag that doesn't match the app's version (`v0.3.0` or `v0.3.0-rc.1` for 0.3.0), so the throwaway tag is `v0.2.0-rc.1`, not `v0.2.1-rc.1`. A tag with a `-` makes a prerelease. The draft's notes start with the download steps and the zip's SHA-256, then GitHub's generated list of changes.
 8. [ ] Update notice. Once a day, the app reads this repository's latest release (`GET /repos/quangdvn/another-git-ui/releases/latest`).
    - The request is unauthenticated, since the repository is public, and cached with its ETag.
    - When the release is newer than the running app, the app menu and Settings say "Another Git UI X.Y.Z is available", linking to the release page.

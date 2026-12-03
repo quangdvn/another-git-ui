@@ -1,0 +1,82 @@
+name: Release
+
+# Pushing a `v*` tag builds the universal app from that tag and attaches it, zipped, to a draft release (M6 step 7).
+# Publishing stays manual: download the zip from the draft, run it, then publish (skill `macos-release`).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    # GitHub's macOS 27 image with Xcode 27. Xcode 27.2 sits beside the default 27.1, as in CI.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      # v7 checks out SHA-256 repositories such as this one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: Build the universal Release app
+        run: >-
+          xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release
+          -destination 'generic/platform=macOS' -derivedDataPath .build/xcode
+          -skipMacroValidation -skipPackagePluginValidation
+          DSTROOT="$RUNNER_TEMP/dst" install
+      - name: Check the app
+        id: check
+        run: |
+          app="$RUNNER_TEMP/dst/Applications/AnotherGitUI.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
+          grep -q 'flags=0x10002(adhoc,runtime)' "$RUNNER_TEMP/codesign.txt"
+          archs=$(lipo -archs "$app/Contents/MacOS/AnotherGitUI")
+          echo "architectures: $archs"
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+          # A tag such as v0.3.0 or v0.3.0-rc.1 must match the version in project.yml.
+          tag="${GITHUB_REF_NAME#v}"
+          if [[ "${tag%%-*}" != "$version" ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME doesn't match the app's version $version (MARKETING_VERSION in project.yml)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+      - name: Zip the app
+        id: zip
+        run: |
+          zip="AnotherGitUI-${{ steps.check.outputs.version }}.zip"
+          ditto -c -k --keepParent "${{ steps.check.outputs.app }}" "$zip"
+          sha=$(shasum -a 256 "$zip" | cut -d' ' -f1)
+          echo "$sha  $zip"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+          ZIP: ${{ steps.zip.outputs.zip }}
+          SHA: ${{ steps.zip.outputs.sha }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          ## Download
+
+          \`$ZIP\` below runs on Apple silicon and Intel Macs with macOS 26 or later. It needs the [GitHub CLI](https://cli.github.com), signed in.
+
+          - Open the zip, and move **AnotherGitUI** to the Applications folder.
+          - The first time, macOS blocks it, because Apple hasn't notarized it: click **Done**, then **Open Anyway** in **System Settings ▸ Privacy & Security**. The [README](https://github.com/quangdvn/another-git-ui#download) has the details.
+          - SHA-256 of the zip: \`$SHA\`
+
+          NOTES
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$ZIP" --draft --verify-tag "${prerelease[@]}" \
+            --title "Another Git UI $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
