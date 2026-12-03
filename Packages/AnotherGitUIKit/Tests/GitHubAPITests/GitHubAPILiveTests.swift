@@ -40,6 +40,26 @@ struct GitHubAPILiveTests {
         }
     }
 
+    /// github.com has every feature `HostFeatures` reads by schema (checked 2026-12-03). Agent tasks depend on the
+    /// account's Copilot plan, so they're printed, not expected.
+    @Test func hostFeaturesOfGitHubCom() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let accounts = try await cli.accounts().filter { $0.status == .ok && $0.host == "github.com" }
+        #expect(!accounts.isEmpty)
+        for (index, account) in accounts.enumerated() {
+            let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+                try await tokens.token(for: account.id)
+            }
+            let started = ContinuousClock.now
+            let features = try await github.hostFeatures()
+            print("live: account \(index + 1) host features stacks=\(features.stacks) mergeQueue=\(features.mergeQueue) agentMerge=\(features.agentMerge) agentTasks=\(features.agentTasks) in \(ContinuousClock.now - started)")
+            #expect(features.stacks && features.mergeQueue && features.agentMerge)
+        }
+    }
+
     @Test func detailOfAPublicPullRequest() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())

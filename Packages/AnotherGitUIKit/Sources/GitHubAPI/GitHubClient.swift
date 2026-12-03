@@ -66,12 +66,31 @@ public actor GitHubClient {
     private let userAgent: String
     private var etags: [URL: (etag: String, body: Data)] = [:]
     public private(set) var rateLimits: [String: RateLimit] = [:]
+    private var hostFeaturesTask: Task<HostFeatures, any Error>?
 
     public init(host: GitHubHost, transport: any HTTPTransport, userAgent: String = "AnotherGitUI", token: @escaping TokenSource) {
         self.host = host
         self.transport = transport
         self.userAgent = userAgent
         self.token = token
+    }
+
+    /// The server's features, read once per client (so once per launch) and shared by concurrent callers.
+    /// A failed read isn't kept, so the next call tries again.
+    public func hostFeatures() async throws -> HostFeatures {
+        if let task = hostFeaturesTask {
+            return try await task.value
+        }
+        let task = Task { try await self.readHostFeatures() }
+        hostFeaturesTask = task
+        do {
+            return try await task.value
+        } catch {
+            if hostFeaturesTask == task {
+                hostFeaturesTask = nil
+            }
+            throw error
+        }
     }
 
     /// `GET` a REST path such as `/notifications`, sending `If-None-Match` when an ETag is cached.
