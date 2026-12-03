@@ -126,6 +126,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     /// The viewer's own unsubmitted review, which collects new comments until it's submitted.
     public var pendingReviewID: String?
     public var pendingCommentCount: Int
+    /// Set when the pull request has more files than the first page of 100; `remainingFiles` reads the rest.
+    public var nextFilesCursor: String? = nil
 }
 
 extension PullRequestDetail {
@@ -158,6 +160,26 @@ extension GitHubClient {
         }
         return pullRequest.detail(repository: repository)
     }
+
+    /// The files after `cursor` (`PullRequestDetail.nextFilesCursor`), with their viewed marks: 100 a page, up to
+    /// GitHub's 3,000. Each page costs 1 point and took about 0.6 s on a 571-file pull request, so the detail shows
+    /// first and these follow.
+    public func remainingFiles(repository: String, number: Int, after cursor: String) async throws -> [PullRequestDetail.File] {
+        let parts = repository.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else {
+            throw GitHubError.decoding("expected owner/name, got \(repository)")
+        }
+        var files: [PullRequestDetail.File] = []
+        var next: String? = cursor
+        while let after = next, files.count + 100 < PullRequestQuery.fileLimit {
+            let variables: [String: GraphQLValue] = ["owner": .string(parts[0]), "name": .string(parts[1]), "number": .int(number), "after": .string(after)]
+            let page = try await graphQL(PullRequestQuery.filesPage, variables: variables, as: PullRequestQuery.FilesPageData.self)
+            guard let nodes = page.data.repository?.pullRequest?.files, !nodes.items.isEmpty else { break }
+            files += nodes.items.map(PullRequestQuery.PullRequest.file)
+            next = nodes.pageInfo.flatMap { $0.hasNextPage ? $0.endCursor : nil }
+        }
+        return files
+    }
 }
 
 enum PullRequestQuery {
@@ -175,7 +197,7 @@ enum PullRequestQuery {
           bodyHTML bodyText
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
           latestReviews(first: 20) { nodes { author { login } state submittedAt } }
-          files(first: 100) { totalCount nodes { path additions deletions changeType viewerViewedState } }
+          files(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { path additions deletions changeType viewerViewedState } }
           reviewThreads(first: 100) {
             totalCount
             nodes {
@@ -200,13 +222,40 @@ enum PullRequestQuery {
     }
     """
 
+    /// The files after the first 100, a page at a time, for their viewed marks.
+    static let filesPage = """
+    query PullRequestFilesPage($owner: String!, $name: String!, $number: Int!, $after: String!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          files(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { path additions deletions changeType viewerViewedState } }
+        }
+      }
+      rateLimit { cost remaining }
+    }
+    """
+
+    /// GitHub lists at most 3,000 files of a pull request.
+    static let fileLimit = 3_000
+
     struct Data: Decodable, Sendable {
         struct Repository: Decodable, Sendable { var pullRequest: PullRequest? }
         var repository: Repository?
     }
 
+    struct FilesPageData: Decodable, Sendable {
+        struct PullRequest: Decodable, Sendable { var files: Nodes<PullRequestQuery.PullRequest.File>? }
+        struct Repository: Decodable, Sendable { var pullRequest: PullRequest? }
+        var repository: Repository?
+    }
+
+    struct PageInfo: Decodable, Sendable {
+        var hasNextPage: Bool
+        var endCursor: String?
+    }
+
     struct Nodes<Node: Decodable & Sendable>: Decodable, Sendable {
         var totalCount: Int?
+        var pageInfo: PageInfo?
         var nodes: [Node?]
         var items: [Node] { nodes.compactMap { $0 } }
     }
@@ -325,9 +374,7 @@ enum PullRequestQuery {
                 additions: additions, deletions: deletions, changedFiles: changedFiles, bodyHTML: bodyHTML, bodyText: bodyText ?? "",
                 requestedReviewers: reviewRequests.items.compactMap { $0.requestedReviewer.flatMap { $0.login ?? $0.name } },
                 latestReviews: latestReviews.items.map { .init(author: $0.author?.login, state: $0.state, submittedAt: $0.submittedAt) },
-                files: files.map {
-                    .init(path: $0.path, additions: $0.additions, deletions: $0.deletions, changeType: $0.changeType, isViewed: $0.viewerViewedState == "VIEWED")
-                },
+                files: files.map(Self.file),
                 fileCount: self.files?.totalCount ?? files.count,
                 threads: reviewThreads.items.map { thread in
                     .init(
@@ -345,8 +392,13 @@ enum PullRequestQuery {
                     Self.check(context, index: index)
                 },
                 pendingReviewID: reviews?.items.first?.id,
-                pendingCommentCount: reviews?.items.first?.comments.totalCount ?? 0
+                pendingCommentCount: reviews?.items.first?.comments.totalCount ?? 0,
+                nextFilesCursor: self.files?.pageInfo.flatMap { $0.hasNextPage ? $0.endCursor : nil }
             )
+        }
+
+        static func file(_ file: File) -> PullRequestDetail.File {
+            .init(path: file.path, additions: file.additions, deletions: file.deletions, changeType: file.changeType, isViewed: file.viewerViewedState == "VIEWED")
         }
 
         static func check(_ context: Context, index: Int) -> PullRequestDetail.Check {

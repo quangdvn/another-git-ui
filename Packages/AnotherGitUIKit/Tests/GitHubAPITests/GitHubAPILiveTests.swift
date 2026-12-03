@@ -108,9 +108,13 @@ struct GitHubAPILiveTests {
         let started = ContinuousClock.now
         let detail = try await github.pullRequest(repository: "rust-lang/rust", number: 166833)
         let files = try await github.pullRequestFiles(repository: "rust-lang/rust", number: 166833)
-        print("live: rust-lang/rust#166833 files=\(files.count) of \(detail.fileCount) withPatch=\(files.filter { $0.hunks != nil }.count) in \(ContinuousClock.now - started)")
+        let marksStarted = ContinuousClock.now
+        let more = try await github.remainingFiles(repository: "rust-lang/rust", number: 166833, after: try #require(detail.nextFilesCursor))
+        print("live: rust-lang/rust#166833 files=\(files.count) of \(detail.fileCount) withPatch=\(files.filter { $0.hunks != nil }.count) in \(marksStarted - started); viewed marks \(detail.files.count)+\(more.count) in \(ContinuousClock.now - marksStarted)")
         #expect(files.count > 300)
         #expect(files.count == detail.fileCount)
+        // Viewed marks come from GraphQL, 100 files a page.
+        #expect(detail.files.count + more.count == detail.fileCount)
     }
 
     /// Two of this repository's merged commits (SHA-256 IDs, which `object(oid:)` takes as they are).
