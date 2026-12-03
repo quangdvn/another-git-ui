@@ -41,6 +41,8 @@ public final class AppModel {
     @ObservationIgnored private let files: any FileStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let makeTransport: @Sendable () -> any HTTPTransport
+    /// Sent with every GitHub request: "AnotherGitUI/<version>" from the app's bundle.
+    @ObservationIgnored private let userAgent: String
     /// Whether the app is in front; the inbox refreshes by itself only then.
     @ObservationIgnored private let isAppActive: @MainActor () -> Bool
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
@@ -70,6 +72,7 @@ public final class AppModel {
         worktreeRoot: URL = URL.applicationSupportDirectory.appending(path: "AnotherGitUI/Worktrees", directoryHint: .isDirectory),
         isAppActive: @escaping @MainActor () -> Bool = { true },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        userAgent: String = "AnotherGitUI",
         makeTransport: @escaping @Sendable () -> any HTTPTransport
     ) {
         self.worktreeRoot = worktreeRoot
@@ -89,6 +92,7 @@ public final class AppModel {
         self.files = files
         self.defaults = defaults
         self.makeTransport = makeTransport
+        self.userAgent = userAgent
         // Before any window exists: the app reopens where it was (CR-16), and the saved account's cached inbox is in
         // the first frame.
         navigation.restore(from: defaults, repositories: repositories.repositories)
@@ -317,7 +321,7 @@ public final class AppModel {
             return nil
         }
         let tokens = tokens
-        let client = GitHubClient(host: host, transport: makeTransport()) { refresh in
+        let client = GitHubClient(host: host, transport: makeTransport(), userAgent: userAgent) { refresh in
             if refresh {
                 await tokens.invalidate(account)
             }

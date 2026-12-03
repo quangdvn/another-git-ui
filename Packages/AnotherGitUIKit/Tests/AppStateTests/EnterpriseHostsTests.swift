@@ -38,7 +38,7 @@ import Testing
             HTTPURLResponse.reply(200, Self.summaryReply(host: request.url?.host() == "api.acme.ghe.com" ? "acme.ghe.com" : "git.example.com"), to: request)
         }
         let model = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: MemoryFiles(),
-                             notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { transport }
+                             notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults, userAgent: "AnotherGitUI/9.9.9") { transport }
         model.accounts.update(from: SetupReport(accounts: [Self.account(Self.dotCom, active: true), Self.account(Self.ghes), Self.account(Self.gheCom)]))
         return (model, transport)
     }
@@ -85,6 +85,7 @@ import Testing
             "https://git.example.com/api/graphql Bearer gho_git_example_com",
             "https://api.acme.ghe.com/graphql Bearer gho_acme_ghe_com",
         ])
+        #expect(transport.requests.allSatisfy { $0.value(forHTTPHeaderField: "User-Agent") == "AnotherGitUI/9.9.9" }, "the app's version (CR-14)")
     }
 
     @Test func aLinkToAHostWithoutAnAccountSaysHowToSignIn() async throws {

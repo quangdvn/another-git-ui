@@ -24,6 +24,7 @@ struct AnotherGitUIApp: App {
             files: DiskFileStore(),
             notifier: UserNotificationNotifier(),
             isAppActive: { NSApplication.shared.isActive },
+            userAgent: "AnotherGitUI/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")",
             makeTransport: { URLSessionTransport() }
         )
         _model = State(initialValue: model)

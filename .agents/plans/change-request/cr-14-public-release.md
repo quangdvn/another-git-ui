@@ -34,8 +34,14 @@ Asked by the owner on 2026-12-03: "Since I still don't have any plan to public t
 
 ## Steps
 
-1. [ ] `project.yml`: version 0.2.0, build 2. The composition root passes "AnotherGitUI/<version>" to `AppModel`, which gives it to each `GitHubClient`.
-2. [ ] README, AGENTS.md and skill `macos-release`.
+1. [x] `project.yml`: version 0.2.0, build 2. The composition root passes "AnotherGitUI/<version>" to `AppModel`, which gives it to each `GitHubClient`.
+2. [x] README, AGENTS.md and skill `macos-release`.
+   - Evidence, steps 1 and 2:
+     - `aPullRequestOnAnotherHostGoesToItsServerWithThatAccountsToken` now checks that every request carries the User-Agent given to `AppModel`. With the hand-off undone, it fails: "Expectation failed … AnotherGitUI/9.9.9".
+     - A dry run of the recipe from `main` (`f0f5993`), 2026-12-03:
+       - the build was universal (`x86_64 arm64`), `flags=0x10002(adhoc,runtime)` and `TeamIdentifier=not set`, with no entitlements;
+       - `codesign --verify --deep --strict` passed, and the zip was 5.8 MB;
+       - `spctl` said `rejected`, and `syspolicy_check distribution` reported only "Adhoc Signed App" and "Notary Ticket Missing".
 3. [ ] After the pull request is merged: tag, build from the tag, zip, install that build, release.
 
 → verify:

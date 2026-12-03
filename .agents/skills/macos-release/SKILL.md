@@ -1,46 +1,72 @@
 ---
 name: macos-release
-description: Parked - the app ships as source only (owner decision 2026-12-01). Use only if the owner asks to publish binaries - version bumps, Developer ID signing with Hardened Runtime, notarization and stapling, Sparkle 2 updates, GitHub Release assets and the Homebrew cask.
+description: Use when publishing a release - version bump, the ad-hoc signed universal app zipped and attached to a public GitHub Release (no paid Apple account), release notes, and checking the published asset. Developer ID, notarization, Sparkle and a Homebrew cask only if the owner joins the Apple Developer Program.
 ---
 
 # macos-release
 
-> **Parked.** The owner builds and runs the app locally, and others build it from source (plan `.agents/plans/roll-out-1/06-m5-oss-readiness.md`). Don't add Sparkle, signing identities or notarization unless the owner asks to publish binaries.
+Releases are public on GitHub (CR-14, owner decision 2026-12-03): a tag, notes, and the app as a zip. Call them public releases. The owner has no Apple Developer Program membership, so:
 
-## Source-only releases (how v0.1.0 was made, 2026-12-02)
+- **No App Store.** It needs the program, and App Review requires the App Sandbox, which this app can't use: it runs gh and git, and gh reads its own settings and Keychain item.
+- **No Developer ID, no notarization.** The app is signed ad hoc with the Hardened Runtime, like a local Release build. Each downloaded copy is allowed once (README ▸ Download).
 
-1. Check that `MARKETING_VERSION` in `project.yml` matches the version, and wait for CI to be green on that `main` commit.
-2. `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z` (SSH alias `me-github`; the repository's own identity).
-3. `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z --verify-tag --title "Another Git UI X.Y.Z" --notes-file <notes>`, with no assets. Write the notes in Markdown, with what's in the release, privacy, and known limits.
+## Release without a paid account
 
-## Prerequisites (the user owns these; agents never handle the secrets)
+1. In a pull request, bump `MARKETING_VERSION` (semver) and `CURRENT_PROJECT_VERSION` (an integer that only ever increases) in `project.yml`. Merge it, and wait for CI to be green on `main`.
+2. Tag the merge commit: `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z`.
+3. Build from the tag in a clean worktree, so no local file (`Config/Local.xcconfig`, a team) gets in:
 
-- Apple Developer Program membership and a "Developer ID Application" certificate in the login keychain. Check with `security find-identity -v -p codesigning`.
-- Notary credentials, stored once by the user: `xcrun notarytool store-credentials AGUI_NOTARY --apple-id <id> --team-id <TEAMID> --password <app-specific-password>`.
-- A Sparkle EdDSA key pair, generated once by the user with Sparkle's `generate_keys`. The private key stays in the keychain; only `SUPublicEDKey` goes into Info.plist.
+   ```sh
+   git worktree add --detach "$TMPDIR/agui-vX.Y.Z" vX.Y.Z && cd "$TMPDIR/agui-vX.Y.Z"
+   xcodegen generate
+   xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release \
+     -destination 'generic/platform=macOS' -derivedDataPath .build/xcode DSTROOT="$TMPDIR/agui-vX.Y.Z.dst" install
+   ```
 
-## Release steps
+4. Check the app:
+   - `codesign --verify --deep --strict --verbose=2` passes;
+   - `codesign -dv` shows `flags=0x10002(adhoc,runtime)` and `TeamIdentifier=not set`;
+   - `lipo -archs …/Contents/MacOS/AnotherGitUI` prints `x86_64 arm64`;
+   - `codesign -d --entitlements -` is empty (no sandbox);
+   - `CFBundleShortVersionString` is X.Y.Z.
+5. Zip it, keeping the signature: `ditto -c -k --keepParent <app> AnotherGitUI-X.Y.Z.zip`, then `shasum -a 256` the zip.
+6. Install that exact app (skill `xcode-build-test`) and real-run it: the version in Finder's Get Info, the icon, the main screens.
+7. Publish: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z AnotherGitUI-X.Y.Z.zip --verify-tag --title "Another Git UI X.Y.Z" --notes-file <notes>`. The notes cover:
+   - what's new;
+   - download and first open, as in the README;
+   - the SHA-256;
+   - privacy;
+   - known limits: not notarized, no automatic updates.
+8. Check the published asset:
+   - `gh release download vX.Y.Z -p '*.zip' -D <dir>`;
+   - the SHA-256 matches;
+   - after `ditto -x -k`, `codesign --verify --deep --strict` passes, and the `CDHash` (`codesign -dvvv`) equals the tested app's.
+9. Remove the worktree and the build folders.
 
-1. Bump `MARKETING_VERSION` (semver) and `CURRENT_PROJECT_VERSION` (an integer that only ever increases) in `project.yml`, then run `xcodegen generate`.
-2. Archive: `xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release -archivePath .build/AnotherGitUI.xcarchive archive`.
-3. Export: `xcodebuild -exportArchive -archivePath .build/AnotherGitUI.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath .build/export`. In `ExportOptions.plist`, set `method` to `developer-id` and set `teamID`.
-4. Verify the signature:
-   - `codesign --verify --deep --strict --verbose=2 .build/export/AnotherGitUI.app`
-   - `codesign -d --entitlements - …` shows no app-sandbox entitlement
-   - `codesign -dv …` shows `flags=0x10000(runtime)`
-5. Notarize:
-   - `ditto -c -k --keepParent .build/export/AnotherGitUI.app .build/AnotherGitUI.zip`
-   - `xcrun notarytool submit .build/AnotherGitUI.zip --keychain-profile AGUI_NOTARY --wait`
-   - If it fails: `xcrun notarytool log <submission-id> --keychain-profile AGUI_NOTARY`
-6. Staple and check:
-   - `xcrun stapler staple .build/export/AnotherGitUI.app`, then zip it again.
-   - `spctl -a -vvv -t exec .build/export/AnotherGitUI.app` must report `source=Notarized Developer ID`.
-7. Sparkle: run `sign_update .build/AnotherGitUI.zip`, then add an `<item>` to `appcast.xml` with the version, length and EdDSA signature. The app reads the appcast from `SUFeedURL`.
-8. GitHub Release: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z .build/AnotherGitUI.zip --title vX.Y.Z --notes-file <notes>`.
-9. Homebrew: in the `quangdvn/homebrew-tap` repo, update `Casks/another-git-ui.rb`:
-   - `version`, `sha256` (from `shasum -a 256`) and a `url` pointing at the release asset
-   - `depends_on macos: ">= :tahoe"` and `depends_on formula: "gh"`
-   - `zap trash:` for `~/Library/Application Support/AnotherGitUI`
+## Gatekeeper, for an ad-hoc app (checked 2026-12-03, macOS 27.2)
+
+- `spctl -a -vvv -t exec` prints `rejected`.
+- `syspolicy_check distribution` reports exactly two issues: "Adhoc Signed App" (a warning) and "Notary Ticket Missing" (fatal).
+- A downloaded copy gets "Apple could not verify…", then System Settings ▸ Privacy & Security ▸ Open Anyway, which asks for the user's password.
+- Some macOS 26.5 builds say "is damaged" instead, with no Open Anyway. `xattr -dr com.apple.quarantine <app>` fixes that.
+- An agent never clicks Open Anyway or types a password: hand that to the owner.
+
+## If the owner joins the Apple Developer Program (not now)
+
+- **Prerequisites,** which the owner handles; agents never touch the secrets:
+  - a "Developer ID Application" certificate in the login keychain (`security find-identity -v -p codesigning`);
+  - notary credentials stored with `xcrun notarytool store-credentials AGUI_NOTARY --apple-id <id> --team-id <TEAMID> --password <app-specific-password>`;
+  - for Sparkle, an EdDSA key pair made with its `generate_keys`. Only `SUPublicEDKey` goes in Info.plist.
+- **Archive and export:**
+  - `xcodebuild … -configuration Release -archivePath .build/AnotherGitUI.xcarchive archive`;
+  - then `-exportArchive`, with an `ExportOptions.plist` whose `method` is `developer-id`, plus the `teamID`.
+- **Notarize:**
+  - `xcrun notarytool submit <zip> --keychain-profile AGUI_NOTARY --wait`; on failure, `xcrun notarytool log <id> --keychain-profile AGUI_NOTARY`;
+  - then `xcrun stapler staple <app>`, and zip again;
+  - `spctl -a -vvv -t exec` must then report `source=Notarized Developer ID`.
+- **Sparkle and Homebrew:**
+  - run `sign_update <zip>`, and add an `<item>` to `appcast.xml`;
+  - update the `another-git-ui.rb` cask in a tap with `version`, `sha256` and the asset `url`, plus `depends_on macos: ">= :tahoe"`, `depends_on formula: "gh"`, and `zap trash:` for `~/Library/Application Support/AnotherGitUI`.
 
 ## Never
 

@@ -67,7 +67,7 @@ public actor GitHubClient {
     private var etags: [URL: (etag: String, body: Data)] = [:]
     public private(set) var rateLimits: [String: RateLimit] = [:]
 
-    public init(host: GitHubHost, transport: any HTTPTransport, userAgent: String = "AnotherGitUI/0.1.0", token: @escaping TokenSource) {
+    public init(host: GitHubHost, transport: any HTTPTransport, userAgent: String = "AnotherGitUI", token: @escaping TokenSource) {
         self.host = host
         self.transport = transport
         self.userAgent = userAgent
