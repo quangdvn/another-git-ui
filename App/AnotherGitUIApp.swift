@@ -14,6 +14,8 @@ struct AnotherGitUIApp: App {
 
     init() {
         Appearance.applySaved()
+        // BF-08: tooltips after half a second instead of AppKit's 1.5. A delay set with `defaults write` still wins.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 500])
         // Composition root: the only place real implementations are built.
         let runner = SubprocessRunner()
         let model = AppModel(
