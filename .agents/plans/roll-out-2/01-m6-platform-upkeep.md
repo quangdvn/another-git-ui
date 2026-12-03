@@ -19,13 +19,17 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
 
 ## Steps
 
-1. [ ] Expiring tokens: `TokenProvider` keeps a token at most 9 minutes, then reads it again.
+1. [x] Expiring tokens: `TokenProvider` keeps a token at most 9 minutes, then reads it again.
    - Amended 2026-12-03 after research: gh's JSON reports no expiry, but `gh auth token` refreshes an expiring token once it's within 10 minutes of expiry (`refreshExpiryLeeway`, cli/cli `internal/config/refreshable.go`). So every token gh hands out lives at least 10 more minutes, and 9 minutes is safe for any account, expiring or not. The planned 50 minutes could have held an expired token for 40.
    - The clock is `ContinuousClock`, which keeps counting while the Mac sleeps.
    - Refresh on the first 401, then retry once (already done).
    - Concurrent refreshes share one `gh auth token` call. A 401 on a token that has already been replaced keeps the newer token.
    - The opt-in is `gh auth login --expiring` or `gh config set expiring_credentials enabled` (not `oauth_refresh_tokens`).
    → verify: tests with an injected clock (fresh, aged, concurrent 401s, a stale 401); a real run whose log shows a re-read after 9 minutes while requests keep working. The owner's accounts don't use expiring credentials, and opting in means `gh auth login`, which agents never run, so a check with an opted-in account is left to the owner.
+   - Done 2026-12-03 (`fix/expiring-tokens`):
+     - `TokenProvider` keeps a token 9 minutes at most, on `ContinuousClock`. After a 401, `GitHubClient` passes the refused token, so a token already replaced stays, and concurrent 401s share one read.
+     - `TokenProviderTests`: 9 minutes, a stale 401, and five concurrent 401s sharing one `gh auth token`. `GitHubClientTests` checks the refused token is passed.
+     - Real run (installed Release build, 2026-12-03): launch at 14:43:37 read each account's token once ("none kept", 47–192 ms). At 14:52:55 the next request read again, logged `token: read … (aged 555 s) in 225 ms`, and the notifications poll that followed answered 304. The inbox refresh and a PR load after it worked too.
 2. [x] `HostFeatures` per account host, read once per launch:
    - stacks, the merge queue and agent merge, from one GraphQL query of `__type(name:)` lookups (`PullRequestStack`, `EnqueuePullRequestInput`, `EnablePullRequestAgentMergeInput`). A missing type comes back `null`;
    - agent tasks, from `GET /agents/tasks?per_page=1`: 200 means yes; 403, 404 or 410 means no;
