@@ -103,9 +103,31 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
        - Every row in view had its size, such as "+550 −18" and "+14 −1", the same as `git show --numstat`.
        - VoiceOver read "Current branch feat/graph-state, 2 commits ahead of origin/main, 1 behind, …, Not pushed, …".
      - The full suite: 340 tests, zero warnings.
-3. [ ] Focus: show all branches (today), only HEAD's branch, or one chosen branch with its upstream (`git log <ref> <upstream>`). It's set from the graph's toolbar and a branch pill's menu. Focus replaces GitLens's foldable lanes.
+3. [x] Focus: show all branches (today), only HEAD's branch, or one chosen branch with its upstream (`git log <ref> <upstream>`). It's set from the graph's toolbar and a branch pill's menu. Focus replaces GitLens's foldable lanes.
    - Amended: HEAD's branch comes with its upstream too, so step 2's unpulled commits stay in view.
    → verify: GitEngine tests per scope; a real run on this repo
+   - Done 2026-12-03 (`feat/graph-focus`):
+     - **GitEngine:**
+       - `GraphScope` (`.all`, `.head` or `.branch(Ref)`) and `walk(_:in:)`, its revisions.
+       - The upstream is read with `for-each-ref --format=%(upstream)`, matching the branch's full name: a pattern also matches the refs below it, and `<name>@{upstream}` fails when the remote has no fetch refspec. A gone upstream is left out.
+       - `log(_:walk:)`, `position(of:in:walk:)` and dates in `commit(for:in:walk:)` take the walk.
+     - **RepositoryStore:**
+       - `focus(_:)` loads from the first page with the new walk, and the next pages and jumps keep to it.
+       - A jump to a commit outside the focus brings every branch back, then lands.
+       - A focused branch that's gone, such as one deleted in a terminal, falls back to every branch.
+     - **Views:**
+       - A Focus menu in the header offers All Branches, Current Branch (<name>), the local branches, and Remote Branches. It's neutral while every branch shows, and filled in the accent color while a focus filters the graph.
+       - A row's menu offers "Focus on <branch>" for its branches, and "Show All Branches" while focused; VoiceOver gets them as the row's actions.
+     - **Tests:**
+       - `ScopeTests` on a fixture: each scope's walk and commits; nothing to walk for a deleted branch, a tag or an unborn HEAD; a detached HEAD; `feat` not matching `feat/x`'s upstream.
+       - A store test: the focused walk, a jump outside it, and a gone branch.
+       - The row menu's items, and snapshots `repository-focus-light` and `repository-focus-dark`.
+     - **Real run** in the installed app, on this repository, with a local throwaway branch `test/m7-side` made from an older commit (deleted afterwards):
+       - Focus ▸ test/m7-side showed its commit, then the older history only.
+       - Jump… ▸ HEAD then brought All Branches back and selected HEAD.
+       - Current Branch hid the side commit; All Branches brought it back.
+       - A background right-click doesn't open SwiftUI context menus in Computer Use, so the row menu's items were checked by the test only.
+     - The full suite: 346 tests, zero warnings.
 4. [ ] Working changes, read-only (F17).
    - When the working tree is dirty, a "Working changes" row sits above HEAD's row, with the staged, unstaged and untracked counts.
    - Selecting it shows the staged and unstaged diffs, file by file, in the existing diff view (BF-02). Explain works on it, as on a commit.

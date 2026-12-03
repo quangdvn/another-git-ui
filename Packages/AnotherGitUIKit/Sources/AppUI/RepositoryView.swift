@@ -321,6 +321,15 @@ struct FocusMenuButton: View {
     let branches: BranchList?
 
     var body: some View {
+        // Neutral while every branch shows, filled in the accent color while a focus filters the graph.
+        if menu.scope == .all {
+            picker.buttonStyle(.glass)
+        } else {
+            picker.buttonStyle(.glassProminent)
+        }
+    }
+
+    private var picker: some View {
         Menu {
             choice("All Branches", .all)
             choice(head.isUnborn ? "Current Branch" : "Current Branch (\(Self.headName(head)))", .head)
@@ -342,7 +351,6 @@ struct FocusMenuButton: View {
             Label(menu.title(head: head), systemImage: menu.scope == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .menuStyle(.button)
-        .buttonStyle(.glass)
         .fixedSize()
         .help("Show every branch, or focus on one branch and its upstream")
         .accessibilityLabel("Focus: \(menu.title(head: head))")
