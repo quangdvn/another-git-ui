@@ -221,6 +221,19 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
 - Any commit, ref or date is one jump away.
 - References in commit messages open what they point to.
 
+## Release
+
+- **v0.5.0**, published 2026-12-03:
+  - Tag `v0.5.0` on `f028de9` (#113: version 0.5.0, build 5, and Local history and ⌘J in the README). `release.yml` run 47106105754 drafted it.
+  - `AnotherGitUI-0.5.0.zip`: 8,960,477 bytes, SHA-256 `6cb779bde09fbee79141ee671f81f464c79013ccd70ce06d22992d537b7e1b6f`, CDHash `fcf8d71103597578acfd752cfd31935f0a8f4c82`. Signed `adhoc,runtime`, `x86_64 arm64`, no sandbox, version 0.5.0 (5).
+  - **Real run of that exact app**, on this repository:
+    - The graph opened with HEAD selected: "Current branch main, up to date with origin/main, Tag v0.5.0", on #113's commit.
+    - A new file made "Working changes: 1 untracked" above it, and its detail listed the file and its line under Untracked. Deleting the file removed the row and selected HEAD's commit again.
+    - `#113` in the commit detail opened the popover: "Pull request #113", "Merged", and Open in Another Git UI.
+    - Settings › Updates read "You have the newest release, 0.5.0."
+    - The icon is in the bundle (`AppIcon`).
+  - The published asset's SHA-256 and CDHash equal the tested app's.
+
 ## Open questions
 
 - Is a change size per row worth its cost on big repositories? Step 2 measures it first. Answered 2026-12-03: not in the page, but yes for the visible rows once they show (see step 2).
