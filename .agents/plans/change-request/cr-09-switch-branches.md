@@ -8,7 +8,7 @@ Yes. It's the git write people most often open a GUI for.
 
 It's the first one in the repository view, so it follows the AGENTS.md rule for writes: it runs only after an explicit user action, and it never forces or discards anything.
 
-The roll-out 2 draft plans it in M12 ("Safe local writes", step 3). This CR brings only the switch forward, with M12's rule of refusing uncommitted changes. M12 keeps creating branches, stash-on-request, fetch, pull, push and the undo journal.
+The roll-out 2 draft plans it in M14 ("Safe local writes", step 6). This CR brings only the switch forward, with M14's rule of refusing uncommitted changes. M14 keeps creating branches, stash-on-request, fetch, pull, push and the undo journal.
 
 ## Change
 

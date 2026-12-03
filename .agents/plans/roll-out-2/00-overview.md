@@ -1,125 +1,204 @@
 # Roll-out 2: overview (DRAFT for owner review)
 
-Drafted on 2026-12-02 from three research passes (Git clients, PR-review tools and GitHub's direction, demand and Apple platform). **Nothing here is approved scope yet.**
+Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v0.2.0 shipped, using a comparison with GitLens's current feature list. **Nothing here is approved scope yet.**
 
-- The owner picks or cuts milestones and answers the open questions at the end.
-- Then each milestone gets one branch per feature, as in roll-out 1.
+- The owner picks or cuts milestones and answers the decisions at the end.
+- Each milestone then gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, the plan ticked, a squash merge.
 - Bug fixes and change requests found along the way go to `../bug-fix/` and `../change-request/`.
 
-## Where v0.1 stands
+## Where v0.2 stands
 
-- **What v0.1.0 does** (roll-out 1, M0–M5, released 2026-12-02):
-  - an account-wide review inbox across gh accounts and hosts;
-  - native PR review with threads, suggestions, checks, logs and merge;
-  - the local commit graph, file and line history, blame with the PR behind each line, and compare;
-  - PR check-out into worktrees;
-  - ⌘K, deep links and on-device Explain.
-- **Since then, GitHub has shipped much of v0.1's ground:**
-  - the PR-dashboard inbox (GA 2026-07-09);
-  - native stacked PRs (GA [2026-10-06](https://github.blog/changelog/2026-10-06-stacked-pull-requests-generally-available/));
-  - a web ⌘K palette (GA 2026-12-01);
-  - a new PR overview page ([preview 2026-11-05](https://github.blog/changelog/2026-11-05-new-pull-request-overview-page-in-public-preview/)).
-- **We still have something others don't.** No competitor we checked combines:
-  - a multi-account, multi-host inbox;
-  - blame with the PR behind each line, plus `-L` line history;
-  - on-device explanations;
-  - a native app, free, with no account.
+- **v0.1.0 (roll-out 1, 2026-12-02):**
+  - an inbox across gh accounts and hosts;
+  - native PR review: threads, suggestions, checks, logs, merge;
+  - the commit graph, file and line history, blame with the PR behind each line, Compare;
+  - PR worktrees, ⌘K, deep links, on-device Explain.
+- **v0.2.0 (2026-12-03, the first public release with the app attached):**
+  - sidebar: repositories grouped by account, pins, drag and drop, a loading row at launch;
+  - repositories: switch branches from the header, the branch's PR or "Create Pull Request…", close either pane;
+  - everywhere: reopen where you left off, light or dark, a walkthrough, profile pictures, quicker tooltips;
+  - the app icon, and fixes BF-01 to BF-18.
+- **Still mostly read-only.** Besides PR review and merging, the app writes only after a click: switching branches, PR worktrees, `commit-graph write`. Roll-out 1's non-goals were staging, committing and rebasing.
 
-  Our closest rivals are Nori (native, `gh`-based, $20 Pro) and Commit+ (AGPL SwiftUI, Git-first, with undo).
+## The idea
+
+GitLens promises to "understand any line of code, keep every branch, worktree, and coding agent in view, and ship cleaner history". This app does that outside the editor, for free, with the accounts gh already has. Roll-out 2 has three themes:
+
+1. **The whole repository at a glance** (M7, M8). The commit graph becomes the hub: where you are, what's unpushed, what's uncommitted. Search speaks git, and every branch, tag, stash, worktree and contributor is one tab away.
+2. **Keep pull requests moving** (M9 to M11). A ranking of what's blocking whom, review built for large and agent-made PRs, GitHub's stacks, and opening and landing PRs in the app.
+3. **Work alongside agents** (M12, M13). Every worktree in view, hand-offs to the owner's coding agents, and a read-only MCP server.
+
+M6 keeps the app working as GitHub changes underneath it, and makes releases routine. M14, local writes, waits for the owner's go-ahead.
+
+**Roll-out 2 is done when:**
+- GitLens's graph essentials work outside the editor;
+- a PR's round trip, opened, ranked, reviewed, stacked and landed, happens in the app;
+- the owner and their agents look at the same work.
+
+## Compared with GitLens (2026-12-03)
+
+GitLens's README, checked against this app's code and plans:
+
+- **Out of scope:** the editor features (inline and status-bar blame, hovers, CodeLens, file annotations). The app isn't an editor, so M8 gives editors deep links into the app instead.
+- **Ours, not copied:** GitLens's feature names. The app uses its own (Up Next rather than Launchpad).
+
+| GitLens | The app today | Roll-out 2 |
+|---|---|---|
+| Graph rows show ahead/behind, unpushed and unpulled. Jump to HEAD, upstream or merge target. Focus the graph on a branch | Ahead/behind only in Compare. The graph opens at the newest commit, not HEAD (QA F16) | M7 |
+| A working-changes row per worktree | Uncommitted changes show nowhere (QA F17) | M7, read-only; M12 per worktree |
+| Autolinks for issues and references, with hover details, and custom autolinks | None | M7 |
+| Search that speaks git (`message:`, `author:`, `file:`, `change:`, or plain words) | ⌘K finds PRs, repositories and commands only | M8 |
+| Side views: Branches, Remotes, Tags, Stashes, Contributors, Worktrees, Search & Compare | Branches in the header menu, and the app's own PR worktrees | M8 |
+| Visual History, a file's or repository's timeline | None | M8 (Could) |
+| Explain a stash, a branch or working changes. Generate Changelog | Explain on PRs and commits | M7, M8 |
+| Launchpad: every PR you're involved in, ordered by what's blocking someone | Four inbox sections, sorted by update time | M9 ranks them; M11 says what blocks a PR and offers the fix |
+| Stacked PRs: grouped, each layer's position on its ref pills, stack-aware merge | None | M10 |
+| Create a PR, with an AI-drafted description | "Create Pull Request…" opens GitHub's page (CR-13) | M11, drafted on-device |
+| Worktrees from a branch, a commit or a PR. A terminal in one | PR worktrees only | M12 |
+| Agent sessions in the graph, Start Work with Agent, Agent Kanban, terminal links | None | M12 covers worktrees, cloud tasks and hand-offs; the rest is Later |
+| GitKraken MCP server | None | M13, read-only |
+| Stage, commit, stash, push, pull, cherry-pick or revert from a row | None (a roll-out 1 non-goal) | M14, if the owner says go |
+| Interactive Rebase Editor, Automatic Rebase, Compose Commits; AI commit messages | None | Later; commit messages in M14 |
+| Files and Commits Treemaps | None | Later |
+| Cloud Patches, Cloud Workspaces | None | Won't build: they need a hosted service |
+
+**Where the app is ahead, and stays ahead:**
+- it's native and standalone, with a menu-bar inbox, notifications and a global hotkey;
+- it uses gh's own accounts, several at once and per repository, with no account of ours;
+- it shows blame with the PR behind each line;
+- it's free on every repository, with no account. In GitLens, the graph, worktrees, Visual History, Launchpad, agent sessions and every AI feature are Pro on private repositories, and the graph needs a GitKraken account even on public ones (README, 2026-12-03).
 
 ## Why now: what changed in 2026
 
 | Signal | Evidence | What it means for us |
 |---|---|---|
-| Review is the bottleneck | LeadDev 2026: 45% name review as their top bottleneck. LinearB: AI-assisted PRs are 408 vs 157 lines (P75), and agentic PRs wait 17.6 h vs 3.4 h for pickup. Octoverse 2026: more than 40% of PRs start with an agent | Make big and agent-made PRs reviewable (M7) |
-| Stacks went mainstream | GitHub stacked PRs are GA, with 264k+ preview users; an HN thread at 783 points; Cursor bought Graphite | Read stacks first, then land them (M8) |
-| Landing is fragile | The merge-queue incident of 2026-04-23; the async merge API is GA ([2026-10-01](https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/)) | A cockpit for getting PRs ready and merged (M9) |
-| Parallel agents in worktrees | Conductor, the Codex and Copilot apps; cmux and vibe-kanban at about 29k stars | A neutral view of all worktrees and agents, not another runner (M10) |
-| Agents speak MCP | Claude Code, Codex, Copilot and Cursor all support MCP; the spec of 2026-07-28 is stateless | A read-only local MCP server (M11) works in ad-hoc builds |
-| Git GUI basics | Line staging and undo are the top requests; Commit+, Nori and Ramo sell undo journals | A small set of writes, each one undoable (M12) |
-| Trust | SO 2026: only 48% trust AI "when I can easily verify"; 93% want source attribution | Keep AI as the explainer and the human as the decider; on-device first |
+| GitLens leads with the graph | Its README opens with the Commit Graph as the hub: state on every row, search, side views (2026-12-03) | The graph hub and browsing (M7, M8) |
+| Review is the bottleneck | LeadDev 2026: 45% name review their top bottleneck. LinearB: AI-assisted PRs are 408 vs 157 lines (P75), and agentic PRs wait 17.6 h vs 3.4 h for pickup. Octoverse 2026: more than 40% of PRs start with an agent | Rank and review big and agent-made PRs (M9) |
+| Stacks went mainstream | GitHub stacked PRs are GA, with 264k+ preview users. The launch thread on HN reached 783 points. Cursor bought Graphite | Read stacks, then land them (M10) |
+| Landing is fragile | The merge-queue incident of 2026-04-23. The async merge API is GA ([2026-10-01](https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/)) | A cockpit for getting PRs ready and merged (M11) |
+| Parallel agents in worktrees | Conductor, the Codex and Copilot apps; cmux and vibe-kanban at about 29k stars each; GitLens agent sessions | A neutral view of all worktrees and agents, not another runner (M12) |
+| Agents speak MCP | Claude Code, Codex, Copilot and Cursor support MCP. The spec of 2026-07-28 is stateless. GitLens ships one | A read-only local MCP server (M13) works in ad-hoc builds |
+| Git GUI basics | Line staging and undo are the top requests. Commit+, Nori and Ramo sell undo journals | Working changes read-only first (M7). Undoable writes, if the owner approves (M14) |
+| Trust | Stack Overflow 2026: only 48% trust AI "when I can easily verify", and 93% want source attribution | AI explains and the human decides; on-device first |
 
-Sources are in the research notes cited in each milestone. Vendor numbers (LinearB, Faros, Sonar) are directional.
+Vendor numbers (LinearB, Faros, Sonar) are directional. The research notes behind them are listed under References.
 
 ## Constraints carried over
 
-- **Accounts and tokens.** gh is used only to list accounts and read tokens, plus CR-04's opt-in `gh auth switch`. Tokens stay in memory. All GitHub traffic goes through our own client.
-- **Ad-hoc, source-only builds.** So no feature may *need* a team-signed build:
-  - App Intents actions, widgets, Control Center controls and App Groups need a Team ID;
-  - Private Cloud Compute needs a managed entitlement.
-  - Those stay parked (see "Later").
-- **Writes.** They run only after an explicit user action, on the user's own repositories and pull requests. The app never changes global git or gh state, except CR-04's opt-in switch.
-- **Design.** CR-01 (Claude content on Liquid Glass) applies to every new screen.
+- **Accounts and tokens.** gh is used only to list accounts and read tokens, plus CR-04's opt-in `gh auth switch`. Tokens stay in memory, and all GitHub traffic goes through the app's own client.
+- **Ad-hoc builds and public releases.** Releases attach the ad-hoc signed app (CR-14), so no feature may need a team-signed build. That rules out App Intents actions, widgets, Control Center controls, App Groups and Private Cloud Compute (see Later).
+- **Writes.** They run only after an explicit click, on the user's own repositories and PRs. The app never changes global git or gh state, except CR-04's opt-in. Roll-out 1's non-goal (staging, committing, rebasing) holds unless the owner approves M14.
+- **Reads.** Every git read runs with `GIT_OPTIONAL_LOCKS=0`, so the app never takes `index.lock`, even while showing working changes (skill `git-cli`).
+- **Design.** CR-01 (Claude content on Liquid Glass) applies to every new screen, with light and dark snapshots.
+- **Process.**
+  - A plan merges before its code.
+  - Each feature ends with a real run of the installed app.
+  - Docs-only pull requests skip CI (CR-19).
 
 ## Milestones (proposed order)
 
 | # | File | Theme | Effort | Priority |
 |---|---|---|---|---|
-| M6 | `01-m6-platform-upkeep.md` | Keep working as GitHub changes: expiring tokens, per-host features, REST version, async merge, test hygiene | S | Must |
-| M7 | `02-m7-review-at-ai-scale.md` | Agent-aware inbox, "since my last review", risk-ordered files, bot-thread triage, per-file explanations | M–L | Must |
-| M8 | `03-m8-stacked-pull-requests.md` | Stack rail in inbox and PR, layer diffs, land a stack | M | Must |
-| M9 | `04-m9-land-and-ci-cockpit.md` | Merge queue, rule explanations, re-run or cancel CI, deployment approvals, notification triage | M | Should |
-| M10 | `05-m10-worktrees-and-agents.md` | All worktrees in one place, agent tasks, hand-off to a local agent, provenance blame | M–L | Should |
-| M11 | `06-m11-mcp-server.md` | Read-only local MCP server over the same accounts and clones | M | Should |
-| M12 | `07-m12-safe-local-writes.md` | Hunk and line staging, commit or amend, stash, branch, fetch, pull, push, undo journal | L | Could (owner call) |
-| M13 | `08-m13-search-and-insight.md` | Commit search with content (pickaxe) and natural language, conflict prediction, branch hygiene | M | Could |
+| M6 | `01-m6-platform-upkeep.md` | Keep working as GitHub changes: expiring tokens, per-host features, async merge, test hygiene, a release workflow, an update notice | S–M | Must |
+| M7 | `02-m7-commit-graph-hub.md` | The graph as the hub: open at HEAD and jump, ahead/behind and unpushed marks, focus on a branch, working changes (read-only), autolinks | M–L | Must |
+| M8 | `03-m8-find-and-browse.md` | History search, ⌘K for git, repository tabs (branches, tags, stashes, worktrees, contributors), branch clean-up, release notes, editor links, Timeline | M–L | Must |
+| M9 | `04-m9-launchpad-and-review.md` | Up Next ranking, agent-aware inbox, "since my last review", risk-ordered files, bot-thread triage, better Explain | M–L | Must |
+| M10 | `05-m10-stacked-pull-requests.md` | Stacks in the inbox, the PR and the graph; layer diffs; land a stack | M | Should |
+| M11 | `06-m11-land-and-ci-cockpit.md` | Open a PR in the app, merge readiness, merge queue, CI actions, deployment approvals, conflict preview, notification triage, merge options | M | Should |
+| M12 | `07-m12-worktrees-and-agents.md` | Worktrees from any branch, commit or PR, all worktrees in view, cloud agent tasks, hand-offs to a local agent, provenance blame | M–L | Should |
+| M13 | `08-m13-mcp-server.md` | Read-only local MCP server | M | Should |
+| M14 | `09-m14-safe-local-writes.md` | Stage, commit, stash, branch and tag, cherry-pick and revert, fetch, pull, push, each undoable | L | Could, with the owner's go-ahead |
 
-**Suggested path:** M6 → M7 → M8 → M9, then M10 or M11 depending on how much the owner works with agents, then M13 and M12. Each milestone ends with a public release on GitHub (v0.3, v0.4, …), with notes and the app attached, as CR-14 set up. v0.2.0 shipped roll-out 1's change requests and fixes.
+**Suggested path:**
+1. M6 → M7 → M8 → M9.
+2. M10 to M13, in the owner's order.
+3. M14, if approved.
+
+Each milestone ends with a public release (v0.3.0, v0.4.0, …) with the app attached, unless the owner wants fewer releases (decision 6).
 
 ## From the roll-out 1 QA run
 
-A hands-on run of every roll-out 1 feature (2026-12-02) found bugs, fixed in roll-out 1 (BF-10 to BF-15), and these wishes, which belong here:
+A hands-on run of every roll-out 1 feature (2026-12-02) found bugs, which roll-out 1 fixed (BF-10 to BF-15), and these wishes:
 
-| Finding | What the run showed | Milestone |
+| Finding | What the run showed | Where |
 |---|---|---|
-| F16 | The graph opens at the newest commit of any branch, often `origin/main`, rather than at HEAD. Java files get no syntax colors. A commit's detail took 4.4 s the first time it opened | M13 step 4 (open at HEAD); M6 step 6 (Java, first detail) |
-| F17 | Uncommitted changes show nowhere | M12 step 1 |
-| F19 | A long history only pages forward: there's no jump to a SHA or a date | M13 step 4 |
-| F20 | Merging can't edit the squash commit's message, or delete the branch afterwards | M9 step 6 |
-| F22 | Explain's summaries were weak on real pull requests | M7 step 5 |
-| F24 | ⌘K's fuzzy matching is too loose | M13 step 5 |
+| F16 | The graph opens at the newest commit of any branch, often `origin/main`, not HEAD. Java files get no syntax colors. A commit's detail took 4.4 s the first time it opened | M7 step 1 (HEAD); M6 step 6 (Java, the first detail) |
+| F17 | Uncommitted changes show nowhere | M7 step 4 (read-only); M14 step 3 (staging) |
+| F19 | A long history only pages forward: there's no jump to a SHA or a date | M7 step 1 |
+| F20 | Merging can't edit the squash commit's message, or delete the branch afterwards | M11 step 8 |
+| F22 | Explain's summaries were weak on real PRs | M9 step 6 |
+| F24 | ⌘K's fuzzy matching is too loose | M8 step 2 |
 
-Roll-out 1 has since shipped two things these drafts list: switching branches from the header (CR-09, part of M12 step 3) and named test defaults suites (#59, part of M6 step 4).
+Already shipped from the 2026-12-02 drafts:
+- switching branches from the header (CR-09);
+- named test defaults suites (#59);
+- a REST version per host: GHES gets 2022-11-28, the others 2026-03-10 (`GitHubHost`).
 
 ## Later / parked
 
-- **Team-signed extras:** Spotlight and Siri actions that run, widgets, Control Center controls, and an opt-in "team-signed build" profile.
-  - The first step costs little: document `DEVELOPMENT_TEAM` in `Local.xcconfig` and test with a free Personal Team. The features themselves wait until the owner wants them.
-- **Issues inbox and "start work from an issue":** the weakest evidence.
-- **Live updates via GitHub Event Streams:** preview with a waitlist, github.com only. Replace polling once it's GA.
-- **Rebase UI, conflict resolver, jj support.** The demand exists, but those tools are crowded and the work is heavy.
+- **Insight:** Files and Commits Treemaps.
+- **Agents:**
+  - Agent Kanban, and session state read from the agents' own logs;
+  - terminal links;
+  - copying working changes between worktrees.
+- **Issues:** an issues inbox, and starting work from an issue (the weakest evidence in the research).
+- **Live updates through GitHub Event Streams:** preview with a waitlist, github.com only. Replace polling once it's GA.
+- **Team-signed extras:** Spotlight and Siri actions that run, widgets, Control Center controls. The first step costs little: document `DEVELOPMENT_TEAM` in `Local.xcconfig`, and test with a free Personal Team.
+- **Rewriting history:** an interactive rebase editor, compose and recompose, a conflict resolver, jj support. The demand exists, but the tools are crowded and the work is heavy.
+- **Other forges** (GitLab through glab, and others). The app is built on gh. Custom autolinks (M7) cover tracker references such as Jira keys.
 
 ## What we won't build
 
-Accounts or sign-in of our own, telemetry, cloud sync, paid tiers, our own agent runner, vendor agent SDKs, and an Electron or web UI.
+- accounts or sign-in of our own, telemetry, cloud sync or sharing (Cloud Patches, Workspaces), paid tiers;
+- our own agent runner, or vendor agent SDKs;
+- an editor extension: M8's deep links let editors open the app instead;
+- an Electron or web UI.
 
 ## Risks
 
-- **GitHub keeps moving.** Stacks on GHES are still "upcoming", agent tasks are preview and plan-gated, and Event Streams is preview. Mitigation: per-host feature detection (M6); hide what a host lacks.
-- **Expiring gh tokens become the default.** Mitigation: re-read the token on 401 (we already do); never hold a token longer than a request needs (M6).
-- **Untrusted text reaches agents.** PR and issue text can carry prompt injection (the 2025 GitHub MCP leak). Mitigation: M11 is read-only, limited to linked repositories, and never returns tokens.
-- **Scope creep into a full Git client.** Mitigation: M12 stays small (no rebase or conflict UI), and every write is undoable.
+- **GitHub keeps moving.** Stacks on GHES are still "upcoming", agent tasks are a plan-gated preview, and Event Streams is a preview. Mitigation: per-host feature detection (M6); hide what a host lacks.
+- **Expiring gh tokens become the default.** Mitigation: re-read the token on a 401 (already done), and never hold it longer than it lives (M6).
+- **Big repositories.** Row marks, search, contributors and working changes must stay fast on git/git (86k commits). Mitigation: each step measures there before it ships, and reads never take a lock.
+- **Untrusted text reaches agents.** PR and issue text can carry prompt injection (the 2025 GitHub MCP leak). Mitigation: M13 is read-only, limited to linked repositories, and never returns tokens; hand-off prompts mark PR text as untrusted.
+- **Scope creep into a full Git client.** Mitigation: M14 is gated, small and undoable, with no rebase or compose.
+- **Rivals ship fast.** GitLens and GitKraken release monthly, and Nori is the closest native rival. Mitigation: stay where a native, free, multi-account app wins.
 
-## Open questions for the owner
+## Decisions for the owner
 
-1. **M12 local writes:** in roll-out 2, later, or never? It turns the app from read-mostly into a Git client.
-2. **M11 MCP server:** a stdio helper inside the app bundle (recommended, no network listener) or a loopback server in the running app? Use the official MCP Swift SDK (a new dependency, pinned exact) or a small hand-written JSON-RPC layer?
-3. **M10 hand-off to a local agent:** may the app start the user's own CLI agents (Claude Code, Codex, Copilot CLI) in a worktree? Or should it only open Terminal there with the command ready?
-4. **Release cadence:** a release per milestone, or one at the end of roll-out 2?
-5. **Order:** is review depth (M7) before stacks (M8) right for the owner's work?
+Each has a recommendation.
+
+1. **Order.**
+   - Recommended: the graph and browsing first (M7, M8), then review (M9). They match the app's pitch and the GitLens comparison's top gaps.
+   - The alternative is review first, the strongest market signal of 2026.
+2. **M14, local writes: go or no-go?** It overrides roll-out 1's non-goal.
+   - Recommended: go, as the last milestone, with only the listed writes, each undoable. No rebase, compose or force push.
+3. **Repository layout (M8).**
+   - Recommended: tabs on a repository's page (History, Branches, Tags, Stashes, Worktrees, Contributors).
+   - Alternatives: a second sidebar column, or rows under each repository in the sidebar.
+4. **Stacks.** Do the teams the owner works with use GitHub's stacked PRs? If so, M10 moves before M9.
+5. **Agents (M12).**
+   - May the app start a CLI agent itself? Recommended: no. It opens Terminal in the worktree and copies the command, ready to paste. Typing it into Terminal would need Automation or Accessibility permission.
+   - May it show which worktrees have an agent running, from the process list? It would read no transcripts.
+6. **Releases.**
+   - Recommended: one per milestone.
+   - Who builds it: a CI workflow from the tag, which the owner or an agent downloads, runs and publishes (recommended), or a local build as for v0.2.0?
+7. **Update notice (M6).** Recommended: check GitHub for a newer release once a day, on by default, with a switch in Settings.
+8. **MCP (M13).**
+   - Recommended: a stdio helper in the app bundle, rather than a loopback server.
+   - Recommended: hand-written JSON-RPC, with no dependency, rather than the official Swift SDK pinned exact.
 
 ## References
 
-- Research notes (2026-12-02), kept with the agent session, not committed: Git clients and IDEs; PR-review tools and GitHub's direction; demand and the Apple platform.
+- **Research notes** (2026-12-02), kept with the agent session, not committed: Git clients and IDEs; PR-review tools and GitHub's direction; demand and the Apple platform.
+- **GitLens:** [README](https://github.com/gitkraken/vscode-gitlens#readme) (checked 2026-12-03), [changelog](https://github.com/gitkraken/vscode-gitlens/blob/main/CHANGELOG.md).
 - **GitHub changelog:**
   - [stacked PRs GA](https://github.blog/changelog/2026-10-06-stacked-pull-requests-generally-available/);
   - [async merge API GA](https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/);
   - [notification reason priority](https://github.blog/changelog/2026-11-24-more-predictable-notifications-on-github-com/);
   - [expiring gh tokens](https://github.blog/changelog/2026-10-21-github-cli-opt-in-to-expiring-auto-refreshing-oauth-tokens/);
-  - [Event Streams preview](https://github.blog/changelog/2026-11-17-github-event-streams-is-now-in-preview/);
-  - [REST 2026-03-10 breaking changes](https://docs.github.com/en/rest/about-the-rest-api/breaking-changes?apiVersion=2026-03-10).
+  - [Event Streams preview](https://github.blog/changelog/2026-11-17-github-event-streams-is-now-in-preview/).
 - **Surveys:**
   - [Stack Overflow 2026 AI](https://survey.stackoverflow.co/2026/ai);
   - [Octoverse 2026](https://github.blog/news-insights/octoverse/octoverse-commits-pushes-reach-new-highs-in-2026-as-developers-build-with-agents/);
   - [LinearB benchmarks](https://linearb.io/library/engineering-benchmarks-and-research).
-- **Rivals:** [Nori](https://meetnori.app/mac), [Commit+](https://commitplus.app/), [GitLens changelog](https://github.com/gitkraken/vscode-gitlens/blob/main/CHANGELOG.md), [Tower release notes](https://www.git-tower.com/release-notes).
+- **Rivals:** [Nori](https://meetnori.app/mac), [Commit+](https://commitplus.app/), [Tower release notes](https://www.git-tower.com/release-notes).
