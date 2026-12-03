@@ -1,6 +1,6 @@
 # BF-19: a check's "Log" fails with "not found"
 
-Reported by the owner on 2026-12-03: "All the time when I pressed the `log`, it just displayed not found or some permission-related error."
+Reported by the owner on 2026-12-03: "All the time when I pressed the `log`, it just displayed not found or some permission-related error." Status: fixed 2026-12-03 (#94), released in v0.3.0.
 
 ## Cause
 
@@ -21,9 +21,15 @@ Checked on 2026-12-03 against this repository's checks:
 
 ## Steps
 
-1. [ ] GitHubAPI: `Check` gets `isActionsJob` and `workflowRunID`; `job(repository:id:)` reads a job's state and steps.
-2. [ ] AppUI: Log only for Actions jobs. The log sheet shows a running job's steps and refreshes them; the log follows once the job finishes.
+1. [x] GitHubAPI: `Check` gets `isActionsJob` and `workflowRunID`; `job(repository:id:)` reads a job's state and steps.
+2. [x] AppUI: Log only for Actions jobs. The log sheet shows a running job's steps and refreshes them; the log follows once the job finishes.
 
 → verify:
 - Tests: an Actions check and a third-party check decoded from a recorded detail; a running job never requests its log; each error's message.
 - Real run on this repository's CI: GitGuardian has no Log; a running job shows its steps, then its log; a finished job shows its log.
+
+Done 2026-12-03 (`fix/job-log`, #94):
+- Tests: `PullRequestDetailTests` (an Actions check with its run, and GitGuardian's without a job), `ChecksAndMergeTests` (a running job's steps), and `JobLogTests` (the error wording, a running step's time, `job-steps-running` snapshots).
+- Live (`aRunningJobHasStepsButNoLogYet`): this repo's running `build-and-test` read with steps 1–5 done, 6 running, and 7 and 14 pending; its log download failed until it finished.
+- Real run (v0.3.0, PR #100): `build-and-test` has Log and Details, GitGuardian only Details. Log on the finished job opened the log ("2,817 earlier lines aren't shown"). That run had finished before the sheet opened, so a running job's live steps were seen only in the live test and the snapshots.
+
