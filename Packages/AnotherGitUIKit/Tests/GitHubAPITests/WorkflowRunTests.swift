@@ -36,6 +36,27 @@ import Testing
         #expect(transport.requests.count == 2)
     }
 
+    /// Following a running workflow: each page sends its own ETag again, and a 304 gives back the jobs read before.
+    @Test func anUnchangedJobListIsA304PerPage() async throws {
+        @Sendable func jobs(_ range: Range<Int>) -> String {
+            range.map { #"{"id":\#($0),"name":"job \#($0)","status":"in_progress","steps":[]}"# }.joined(separator: ",")
+        }
+        let transport = FakeHTTPTransport { request in
+            let page = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value ?? ""
+            let etag = #"W/"page-\#(page)""#
+            if request.value(forHTTPHeaderField: "If-None-Match") == etag {
+                return HTTPURLResponse.reply(304, headers: ["ETag": etag], to: request)
+            }
+            let body = page == "1" ? #"{"total_count":109,"jobs":["# + jobs(0..<100) + "]}" : #"{"total_count":109,"jobs":["# + jobs(100..<109) + "]}"
+            return HTTPURLResponse.reply(200, body, headers: ["ETag": etag], to: request)
+        }
+        let github = client(transport)
+        let first = try await github.workflowJobs(repository: "octo-org/app", runID: 7)
+        let again = try await github.workflowJobs(repository: "octo-org/app", runID: 7)
+        #expect(first.count == 109 && again == first)
+        #expect(transport.requests.map { $0.value(forHTTPHeaderField: "If-None-Match") } == [nil, nil, #"W/"page-1""#, #"W/"page-2""#])
+    }
+
     @Test func readsTheWorkflowFileAtTheRunsCommit() async throws {
         let yaml = "name: CI\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
         let encoded = Data(yaml.utf8).base64EncodedString().enumerated().map { $0.offset % 60 == 59 ? "\($0.element)\\n" : String($0.element) }.joined()

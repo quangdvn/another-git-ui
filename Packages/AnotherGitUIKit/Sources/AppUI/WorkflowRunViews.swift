@@ -125,25 +125,36 @@ struct RunGraphView: View {
             // Behind the cards, so a line that skips a column passes under the jobs in it.
             .backgroundPreferenceValue(NodeBounds.self) { bounds in
                 if graph.hasEdges {
+                    let selected = graph.nodes.first { $0.jobs.contains { $0.id == selectedJobID } }?.id
                     GeometryReader { proxy in
-                        Path { path in
-                            for node in graph.nodes {
-                                for need in node.needs {
-                                    guard let from = bounds[need], let to = bounds[node.id] else { continue }
-                                    let start = CGPoint(x: proxy[from].maxX, y: proxy[from].minY + RunNodeView.rowHeight / 2)
-                                    let end = CGPoint(x: proxy[to].minX, y: proxy[to].minY + RunNodeView.rowHeight / 2)
-                                    let bend = max(24, (end.x - start.x) / 2)
-                                    path.move(to: start)
-                                    path.addCurve(to: end, control1: CGPoint(x: start.x + bend, y: start.y), control2: CGPoint(x: end.x - bend, y: end.y))
-                                }
-                            }
+                        // The selected job's lines stand out, so they can be followed through a big run's many lines.
+                        ZStack {
+                            edges(bounds, proxy) { $0 != selected && $1 != selected }
+                                .stroke(Theme.textTertiary.opacity(selected == nil ? 0.6 : 0.3), lineWidth: 1.5)
+                            edges(bounds, proxy) { $0 == selected || $1 == selected }
+                                .stroke(Theme.accentStrong, lineWidth: 2)
                         }
-                        .stroke(Theme.textTertiary.opacity(0.6), lineWidth: 1.5)
                     }
                 }
             }
         }
         .accessibilityLabel(graph.hasEdges ? "Jobs, in the order they run" : "Jobs")
+    }
+
+    /// A curve from each needed job to the job that needs it, for the pairs `include` accepts.
+    private func edges(_ bounds: [String: Anchor<CGRect>], _ proxy: GeometryProxy, include: (String, String) -> Bool) -> Path {
+        Path { path in
+            for node in graph.nodes {
+                for need in node.needs where include(need, node.id) {
+                    guard let from = bounds[need], let to = bounds[node.id] else { continue }
+                    let start = CGPoint(x: proxy[from].maxX, y: proxy[from].minY + RunNodeView.rowHeight / 2)
+                    let end = CGPoint(x: proxy[to].minX, y: proxy[to].minY + RunNodeView.rowHeight / 2)
+                    let bend = max(24, (end.x - start.x) / 2)
+                    path.move(to: start)
+                    path.addCurve(to: end, control1: CGPoint(x: start.x + bend, y: start.y), control2: CGPoint(x: end.x - bend, y: end.y))
+                }
+            }
+        }
     }
 }
 
@@ -234,6 +245,9 @@ struct JobRowButton: View {
 
     var body: some View {
         let state = JobState(job)
+        // GitHub gives a skipped job the same start and end, and shows it no time.
+        let duration = job.status == .completed && state != .skipped
+            ? JobDuration.text(start: job.startedAt, end: job.completedAt, now: .now) : nil
         Button { select(job.id) } label: {
             HStack(spacing: 8) {
                 JobStateIcon(state: state)
@@ -247,7 +261,7 @@ struct JobRowButton: View {
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(Theme.textTertiary)
                     }
-                } else if job.status == .completed, let duration = JobDuration.text(start: job.startedAt, end: job.completedAt, now: .now) {
+                } else if let duration {
                     Text(duration)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
@@ -260,7 +274,7 @@ struct JobRowButton: View {
         .buttonStyle(.plain)
         .background(isSelected ? Theme.accentStrong.opacity(0.12) : .clear)
         .accessibilityLabel("\(title), \(JobStateIcon.label(state))")
-        .accessibilityValue(JobDuration.text(start: job.startedAt, end: job.completedAt, now: .now) ?? "")
+        .accessibilityValue(job.status == .inProgress ? JobDuration.text(start: job.startedAt, end: nil, now: .now) ?? "" : duration ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -368,7 +382,7 @@ struct WorkflowJobPanel: View {
                     .foregroundStyle(step.status == .completed || step.status == .inProgress ? Theme.text : Theme.textTertiary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if let duration = JobDuration.text(start: step.startedAt, end: step.completedAt, now: now) {
+                if state != .skipped, let duration = JobDuration.text(start: step.startedAt, end: step.completedAt, now: now) {
                     Text(duration)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
