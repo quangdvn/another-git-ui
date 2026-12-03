@@ -13,35 +13,31 @@ Releases are public on GitHub (CR-14, owner decision 2026-12-03): a tag, notes, 
 ## Release without a paid account
 
 1. In a pull request, bump `MARKETING_VERSION` (semver) and `CURRENT_PROJECT_VERSION` (an integer that only ever increases) in `project.yml`. Merge it, and wait for CI to be green on `main`.
-2. Tag the merge commit: `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z`.
-3. Build from the tag in a clean worktree, so no local file (`Config/Local.xcconfig`, a team) gets in. The commit can also be built while `main`'s CI runs, and tagged once it's green (v0.2.0 was):
-
-   ```sh
-   git worktree add --detach "$TMPDIR/agui-vX.Y.Z" vX.Y.Z && cd "$TMPDIR/agui-vX.Y.Z"
-   xcodegen generate
-   xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release \
-     -destination 'generic/platform=macOS' -derivedDataPath .build/xcode DSTROOT="$TMPDIR/agui-vX.Y.Z.dst" install
-   ```
-
-4. Check the app:
-   - `codesign --verify --deep --strict --verbose=2` passes;
-   - `codesign -dv` shows `flags=0x10002(adhoc,runtime)` and `TeamIdentifier=not set`;
-   - `lipo -archs …/Contents/MacOS/AnotherGitUI` prints `x86_64 arm64`;
-   - `codesign -d --entitlements -` is empty (no sandbox);
-   - `CFBundleShortVersionString` is X.Y.Z.
-5. Zip it, keeping the signature: `ditto -c -k --keepParent <app> AnotherGitUI-X.Y.Z.zip`, then `shasum -a 256` the zip. v0.2.0's was 7.9 MB.
-6. Install that exact app (skill `xcode-build-test`) and real-run it: the version in Finder's Get Info, the icon, the main screens.
-7. Publish: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z AnotherGitUI-X.Y.Z.zip --verify-tag --title "Another Git UI X.Y.Z" --notes-file <notes>`. The notes cover:
-   - what's new;
-   - download and first open, as in the README;
-   - the SHA-256;
-   - privacy;
-   - known limits: not notarized, no automatic updates.
-8. Check the published asset:
+2. Tag the merge commit and push the tag: `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` (M6 step 7) runs on the tag, about 6 minutes on `xcode-27`:
+   - it builds the universal Release app from the tag, and fails if the tag doesn't match `MARKETING_VERSION` (`vX.Y.Z`, or `vX.Y.Z-rc.N` for a test, which makes a prerelease);
+   - it checks `codesign --verify --deep --strict`, `flags=0x10002(adhoc,runtime)` and both architectures;
+   - it zips with `ditto` and attaches `AnotherGitUI-X.Y.Z.zip` to a **draft** release whose notes start with the download steps and the SHA-256, then GitHub's generated list of changes.
+   - Watch it with `GH_TOKEN=… gh run list --workflow release.yml --limit 1`, then `gh run view <id>`.
+4. Check the draft's zip:
    - `gh release download vX.Y.Z -p '*.zip' -D <dir>`;
-   - the SHA-256 matches;
-   - after `ditto -x -k`, `codesign --verify --deep --strict` passes, and the `CDHash` (`codesign -dvvv`) equals the tested app's.
-9. Remove the worktree and the build folders.
+   - its SHA-256 equals the one in the notes;
+   - after `ditto -x -k`, `codesign --verify --deep --strict` passes, `codesign -dv` shows `adhoc,runtime` and `TeamIdentifier=not set`, `lipo -archs` prints `x86_64 arm64`, `codesign -d --entitlements -` has no sandbox, and `CFBundleShortVersionString` is X.Y.Z.
+5. Install that exact app (skill `xcode-build-test`) and real-run it: the version, the icon, the main screens, and what the release adds.
+6. Edit the notes if needed (`gh release edit vX.Y.Z --notes-file <notes>`): what's new first, privacy, known limits (not notarized, no automatic updates). Then publish: `gh release edit vX.Y.Z --draft=false --latest`.
+7. Check the published asset again: download it, and its SHA-256 and `CDHash` (`codesign -dvvv`) equal the tested app's.
+8. Remove the download folders.
+
+Without the workflow (it's down, or for a local check), build from the tag in a clean worktree, so no local file such as `Config/Local.xcconfig` gets in, then zip and check the same way:
+
+```sh
+git worktree add --detach "$TMPDIR/agui-vX.Y.Z" vX.Y.Z && cd "$TMPDIR/agui-vX.Y.Z"
+xcodegen generate
+xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath .build/xcode DSTROOT="$TMPDIR/agui-vX.Y.Z.dst" install
+```
+
+Verified 2026-12-03 with a throwaway `v0.2.0-rc.1`: the draft's 8.1 MB zip passed every check, then the draft and the tag were deleted (`gh release delete <tag> --yes --cleanup-tag`).
 
 ## Gatekeeper, for an ad-hoc app (checked 2026-12-03, macOS 27.2)
 
