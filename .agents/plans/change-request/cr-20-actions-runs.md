@@ -2,6 +2,8 @@
 
 Requested by the owner on 2026-12-03: "`details` redirects us to the web browser, would that be possible to build the details in-app? let say a DAG and user can observe what is the entire graph, which stage is running, completed, pending, error etc. All inside the app? Check the feasibilities and capabilities, if possible then let's roll-out."
 
+Status: done 2026-12-03 (#100), released in v0.4.0.
+
 ## Feasibility (checked 2026-12-03)
 
 Yes, with public APIs and nothing new to install:
@@ -104,3 +106,17 @@ Yes, with public APIs and nothing new to install:
 - From a pull request, an Actions check opens its run's graph in the app.
 - The graph shows which jobs are queued, running, finished or failed, and follows a running workflow until it ends.
 - Any finished job's log, cut by step, is one click away.
+
+## Release
+
+- **One sheet, start to finish.** A log line was added in #100's last commit: "actions: followed a run to its end: <n> reads" when a sheet sees its run end, and "stopped following a run while it went on" when the sheet closes first.
+  - With the local build, one sheet opened on this PR's CI run #177 at "CI, running, 17s". Without reopening, it then showed "CI, succeeded · 7m 8s" and the log. The app logged "actions: followed a run to its end: 77 reads".
+  - Earlier attempts were closed by hand before their runs ended.
+- **v0.4.0**, published 2026-12-03:
+  - Tag `v0.4.0` on `b061217` (#102: version 0.4.0, build 4, and the run graph in the README). `release.yml` run 47063937604 drafted it.
+  - `AnotherGitUI-0.4.0.zip`: 8,424,198 bytes, SHA-256 `5d5cd7052e045eb970732db3a245aa2aa050a20eae27976242aaa4a295503506`, CDHash `de1a266f35162fe14bee88fa362b81ef600620b7`. Signed `adhoc,runtime`, `x86_64 arm64`, no sandbox, version 0.4.0 (4).
+  - **Real run of that exact app.** No open pull request had an Actions check, so throwaway PR #103 (closed unmerged, branch deleted) gave one.
+    - Its CI run #181 was followed in one sheet, from "CI, running, 59s" to "CI, succeeded · 6m 28s", with the log at Complete job. The app logged "actions: followed a run to its end: 62 reads".
+    - Settings › Updates read "You have the newest release, 0.4.0."
+    - The icon is in the bundle (`AppIcon`).
+  - The published asset's SHA-256 and CDHash equal the tested app's.
