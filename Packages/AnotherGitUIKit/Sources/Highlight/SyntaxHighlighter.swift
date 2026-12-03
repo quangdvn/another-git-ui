@@ -3,6 +3,7 @@ import Foundation
 import os
 import SwiftTreeSitter
 import TreeSitterGo
+import TreeSitterJava
 import TreeSitterJavaScript
 import TreeSitterJSON
 import TreeSitterMarkdown
@@ -31,7 +32,7 @@ public struct SyntaxToken: Sendable, Equatable {
 
 /// The languages with a bundled tree-sitter grammar. Other files stay plain text.
 public enum SyntaxLanguage: String, Sendable, CaseIterable {
-    case swift, typescript, tsx, javascript, python, go, json, yaml, markdown
+    case swift, typescript, tsx, javascript, python, go, java, json, yaml, markdown
 
     public init?(path: String) {
         switch (path as NSString).pathExtension.lowercased() {
@@ -41,6 +42,7 @@ public enum SyntaxLanguage: String, Sendable, CaseIterable {
         case "js", "mjs", "cjs", "jsx": self = .javascript
         case "py", "pyi": self = .python
         case "go": self = .go
+        case "java": self = .java
         case "json": self = .json
         case "yml", "yaml": self = .yaml
         case "md", "markdown": self = .markdown
@@ -58,6 +60,7 @@ public enum SyntaxLanguage: String, Sendable, CaseIterable {
         case .javascript: (tree_sitter_javascript(), [(javaScript, "highlights.scm"), (javaScript, "highlights-jsx.scm")])
         case .python: (tree_sitter_python(), [("TreeSitterPython_TreeSitterPython", "highlights.scm")])
         case .go: (tree_sitter_go(), [("TreeSitterGo_TreeSitterGo", "highlights.scm")])
+        case .java: (tree_sitter_java(), [("TreeSitterJava_TreeSitterJava", "highlights.scm")])
         case .json: (tree_sitter_json(), [("TreeSitterJSON_TreeSitterJSON", "highlights.scm")])
         case .yaml: (tree_sitter_yaml(), [("TreeSitterYAML_TreeSitterYAML", "highlights.scm")])
         case .markdown: (tree_sitter_markdown(), [("TreeSitterMarkdown_TreeSitterMarkdown", "highlights.scm")])

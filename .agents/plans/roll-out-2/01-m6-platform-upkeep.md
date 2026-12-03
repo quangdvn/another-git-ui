@@ -69,9 +69,12 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
      - Live: rust-lang/rust#166833 shows marks for all 571 files, 100 with the detail and 471 more in 2.4 s.
 5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com: a token read again after a short lifetime, the host features of github.com, and an async merge. It's read-only, except on a throwaway PR in this repo.
    → verify: a green run, logged with counts and costs only
-6. [ ] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
+6. [x] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
    - Java comes from `tree-sitter-java` 0.23.5, pinned exact. It's `parser.c` with no external scanner, so the scanner problem that pinned older JavaScript, Python and YAML releases doesn't apply.
    → verify: a Java snapshot with colors; the first detail's time logged before and after
+   - Done 2026-12-03 (`feat/java-grammar`):
+     - Java highlights from `tree-sitter-java` 0.23.5. All its captures map to the app's token kinds. Tests: a Java sample in `SyntaxHighlighterTests`, and `diff-java-light/dark.png` (keywords, types, methods, strings, comments, numbers).
+     - The 4.4 s didn't come back. Measured with a Release build of the package on the QA run's large Java repository (about 8,100 commits, no commit-graph): the first page of 500 commits in 132 ms, each of the newest 8 commits' details in 13–40 ms of git, and highlighting, Java included, in under 8 ms. On this repo the installed app logged its first commit detail in 112 ms, plus 111 ms to load the Swift grammar. Nothing in the commit detail's path was changed. The 4.4 s was likely a cold first `git` after the Mac idled or a Debug build, but neither was recorded, so that stays UNCONFIRMED.
 7. [ ] Release workflow. Pushing a `v*` tag runs `.github/workflows/release.yml`:
    - it builds the universal app from the tag, as skill `macos-release` does by hand;
    - it zips it with `ditto` and attaches it, with its SHA-256, to a **draft** release.

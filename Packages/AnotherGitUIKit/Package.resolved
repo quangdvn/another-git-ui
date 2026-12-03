@@ -1,5 +1,5 @@
 {
-  "originHash" : "aaa18ce578ace7dd85071279648e5f699df440382ba84a30ecfe84c46f00c595",
+  "originHash" : "eb6cee12133f1d11e0a50adf3a2407b43dce2e78a30b88ec9608fbcdb74c5736",
   "pins" : [
     {
       "identity" : "swift-subprocess",
@@ -44,6 +44,15 @@
       "state" : {
         "revision" : "1547678a9da59885853f5f5cc8a99cc203fa2e2c",
         "version" : "0.25.0"
+      }
+    },
+    {
+      "identity" : "tree-sitter-java",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter/tree-sitter-java.git",
+      "state" : {
+        "revision" : "94703d5a6bed02b98e438d7cad1136c01a60ba2c",
+        "version" : "0.23.5"
       }
     },
     {
