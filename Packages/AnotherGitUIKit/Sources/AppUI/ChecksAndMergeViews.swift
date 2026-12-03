@@ -211,6 +211,13 @@ struct MergeSheet: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
+                if store.isMerging {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Merging…").foregroundStyle(Theme.textSecondary)
+                    }
+                    .font(.callout)
+                }
                 if let error = store.actionError {
                     Text(error)
                         .font(.caption)
