@@ -1,6 +1,7 @@
 import Foundation
 import GHAuth
 import Shell
+import Synchronization
 import Testing
 @testable import GitHubAPI
 
@@ -38,6 +39,49 @@ struct GitHubAPILiveTests {
             // A 304 must not spend quota. Other tools sharing the account can move the number, so allow it to rise.
             #expect((after ?? 0) >= (before ?? 0))
         }
+    }
+
+    /// Counts `gh auth token` runs, passing every command on to the real runner.
+    final class CountingRunner: CommandRunner {
+        let base: any CommandRunner
+        private let reads = Mutex(0)
+        var tokenReads: Int { reads.withLock { $0 } }
+
+        init(_ base: any CommandRunner) {
+            self.base = base
+        }
+
+        func run(_ command: Command) async throws -> CommandOutput {
+            if command.arguments.starts(with: ["auth", "token"]) {
+                reads.withLock { $0 += 1 }
+            }
+            return try await base.run(command)
+        }
+
+        func records(_ command: Command, separator: UInt8) -> AsyncThrowingStream<Data, any Error> {
+            base.records(command, separator: separator)
+        }
+    }
+
+    /// M6 step 1, live: once its lifetime is over, the token is read from gh again, and both work.
+    @Test func aTokenIsReadAgainAfterItsLifetime() async throws {
+        let runner = CountingRunner(SubprocessRunner())
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let tokens = TokenProvider(cli: GhCLI(path: gh.path, runner: runner), lifetime: .seconds(1))
+        let account = AccountID(host: "github.com", login: "quangdvn")
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { rejected in
+            if let rejected {
+                await tokens.invalidate(account, rejected: rejected)
+            }
+            return try await tokens.token(for: account)
+        }
+        struct User: Decodable { var login: String }
+        let first = try JSONDecoder().decode(User.self, from: try await github.get("/user").body)
+        try await Task.sleep(for: .milliseconds(1_500))
+        let second = try JSONDecoder().decode(User.self, from: try await github.get("/user").body)
+        print("live: token reads=\(runner.tokenReads) users=\(first.login),\(second.login)")
+        #expect(first.login == "quangdvn" && second.login == "quangdvn")
+        #expect(runner.tokenReads == 2)
     }
 
     /// github.com has every feature `HostFeatures` reads by schema (checked 2026-12-03). Agent tasks depend on the
