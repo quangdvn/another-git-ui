@@ -1,6 +1,6 @@
 # BF-20: an unpushed commit shows its author's initial
 
-Reported by the owner on 2026-12-03: "do you feel weird that in the pin repo, still initial is being displayed inside the commit". Their screenshot showed this repository's commit `24bd5c4` with "Đ" where CR-17 shows the author's picture. Status: planned.
+Reported by the owner on 2026-12-03: "do you feel weird that in the pin repo, still initial is being displayed inside the commit". Their screenshot showed this repository's commit `24bd5c4` with "Đ" where CR-17 shows the author's picture. Status: fixed 2026-12-03 (`fix/unpushed-author-picture`).
 
 ## Cause
 
@@ -18,8 +18,17 @@ Reported by the owner on 2026-12-03: "do you feel weird that in the pin repo, st
 
 ## Steps
 
-1. [ ] GitEngine: `newestCommit(byEmail:onRemote:in:)`. AppState: `RepositoryStore.authorAvatar(of:)` asks about that commit when GitHub doesn't have the one shown.
+1. [x] GitEngine: `newestCommit(byEmail:onRemote:in:)`. AppState: `RepositoryStore.authorAvatar(of:)` asks about that commit when GitHub doesn't have the one shown.
    → verify:
    - a GitEngine test on a fixture: an email with `+`, another case, a similar email, and no remote;
    - store tests: an unpushed commit gets the picture through the remote's commit, with one more lookup; an author without a commit on the remote stays without one;
    - a real run: a local, unpushed commit in this repository shows the author's picture.
+
+Done 2026-12-03 (`fix/unpushed-author-picture`):
+- `Git.newestCommit(byEmail:onRemote:in:)`, and `RepositoryStore.authorAvatar(of:)` asking about that commit when GitHub answers "unknown commit". The answer is remembered per email, so the second unpushed commit by the same author asks nothing.
+- Tests:
+  - `NewestCommitByEmailTests` on a fixture: an email with `+` in another case, a similar email (`1234+…` against `123+…`), an unknown email, and another remote.
+  - `anUnpushedCommitGetsItsAuthorsPictureFromAPushedOne`: two lookups for the first unpushed commit, none for the second.
+  - The CR-17 test, whose fake finds no commit on the remote, still keeps the initial for a commit GitHub doesn't have.
+  - The full suite: 342 tests, zero warnings.
+- Real run in the installed app: a throwaway local commit on a branch that was never pushed ("Not on GitHub" in the header) opened with the author's picture in its detail. The branch was deleted afterwards.
