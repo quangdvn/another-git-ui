@@ -60,8 +60,8 @@ public final class AppModel {
     /// The longest the sidebar waits for the repositories' sections at launch (BF-18).
     static let groupingTimeLimit: Duration = .seconds(5)
     @ObservationIgnored private let createdAt = ContinuousClock.now
-    /// Bumping it opens the walkthrough again for people who saw an older one.
-    public static let walkthroughVersion = 1
+    /// Bumping it opens the walkthrough again for people who saw an older one. 2: the pages cover 0.2.0 (CR-18).
+    public static let walkthroughVersion = 2
 
     public init(
         runner: any CommandRunner,
