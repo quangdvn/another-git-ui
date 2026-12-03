@@ -104,14 +104,55 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
          - Jump… ▸ HEAD closed the search and selected HEAD in the graph. Following `608701c` in a result's detail did the same for that commit.
          - Leaving for the inbox and coming back, the field still read `M7 step`, with the first result's detail beside the list.
      - The full suite: 390 tests, zero warnings.
-2. [ ] ⌘K speaks git, read-only. In a repository, the palette also finds branches, tags, commits (by SHA or subject), files (opening their history) and git views ("Jump to HEAD", "Search history…").
+2. [x] ⌘K speaks git, read-only. In a repository, the palette also finds branches, tags, commits (by SHA or subject), files (opening their history) and git views ("Jump to HEAD", "Search history…").
    - Tighter fuzzy matching (QA F24), so loose matches don't crowd out close ones.
    - Amended (2026-12-03):
      - **F24's example:** "ice" matched letters scattered across "Link a local clone" and "gh's active account".
      - **The rule:** a word matches as one run anywhere. Otherwise it starts a word, and each jump to a later word lands on that word's start: after a space or punctuation, a capital in camelCase, or a digit after letters. Letters can still be skipped inside a word, so "setings" finds Settings.
      - **What it reads, on git/git:** 4,876 files (`ls-files -z`, 53 ms), 1,020 tags (76 ms) and the branches, read when the palette opens in a repository. Commits are the loaded rows' subjects; a hex query of 4 or more characters also asks git for that commit.
      - Ranking that many items is measured per keystroke, and moves off the main actor if it takes more than a few milliseconds.
+   - Amended while building it (2026-12-03):
+     - **Measured on git/git**, with 26,096 items (4,876 files, 1,020 tags and 20,201 commits loaded, as after a deep jump), Release build:
+       - comparing `Character`s, the palette took 0.92 s to open and 43 ms a key at the median (605 ms at worst);
+       - each character is now folded once to a number, with ASCII read directly. Every item is scored by a two-row DP, and only the rows shown get their positions. A query keeps its best 200 results. That made it 0.17 s to open and 14 ms a key (30 ms at worst);
+       - that is still above a few milliseconds, so above 2,000 items a key's ranking runs off the main actor. It now holds the main actor 13 µs a key (41 µs at worst), and its results land 14 ms later at the median (30 ms at worst). Return finishes a ranking still running, so it never picks a stale row.
+     - **What comes when:** ⌘K opens at once with the pull requests, repositories, commands, the two views and the branches (0.2 ms on git/git). The loaded commits, tags and files join once read and indexed off the main actor (0.2 s).
+     - **The views:** Jump to HEAD and Search History…, with their shortcuts.
    → verify: `FuzzyText` tests with the QA run's examples; palette tests per kind; a real run
+   - Done 2026-12-03 (`feat/palette-git`):
+     - **AppState:**
+       - `FuzzyText`: F24's rule, numbers instead of `Character`s, and a score without positions.
+       - `CommandPaletteStore`:
+         - `add` indexes later items off the main actor and keeps the selection;
+         - ranking runs off the main actor above 2,000 items;
+         - a query of 4 to 64 hex digits is looked up as a commit;
+         - the field's prompt names branches, tags, commits and files in a repository.
+       - `RepositoryPaletteTarget` (a branch, tag, commit or file, Jump to HEAD, Search History…) and the items made from them; their IDs name the repository, so a recent item stays its own.
+       - `RepositoryStore`: `paletteItems`, `readPaletteItems`, `paletteCommit`, and `request`, which the view acts on.
+     - **GitEngine:** `tags(in:)` (newest first, with each tag's commit; tags of trees or blobs are left out) and `trackedFiles(in:)` (HEAD's tree, so bare repositories have files too).
+     - **From the code review**, each with a test that fails without its fix:
+       - Return went through the selected row's ID, so a ranking still running wasn't finished, and Return could open the previous query's row. It now finishes it, keeping a selection the arrows moved when the ranking was for added items.
+       - A SHA longer than the 7 characters a row shows never matched, even once git had found it. A hex word of 4 or more characters now matches the start of a commit's whole ID, and ranks first.
+       - Items read for a palette that closed and opened again, maybe in another repository, joined the new one. They're now dropped. A request made before the repository's view appears is taken when it does, once.
+     - **Views:**
+       - A branch, tag or commit is selected in the graph, closing a search; a file opens its history.
+       - Search History… puts the keyboard in the history's field.
+       - Each row shows its kind or its shortcut.
+     - **Tests:**
+       - F24's examples, as both a match and a score:
+         - "ice" against "Link a local clone" and QA's whole account subtitle fails with the old matcher;
+         - "setings", "addrep", "prs" and "wte" still match.
+       - The palette in a fake repository: views at once; then tags, commits and files; a file found by two words; a commit only an ID finds; the selection kept; requests told apart.
+       - Tags (lightweight, annotated, of a tree) and files with a space and an accent; a branch with no commits.
+       - `PalettePerformanceTests` on git/git, opt-in.
+     - **Real run** in the installed app, on this repository. The palette opened with 25 items, and "read 5 tags, 289 files" came 53–183 ms later.
+       - `fuzzytext` found FuzzyText.swift, which opened its history.
+       - `v0.4` found the tag, which closed that history and selected the 0.4.0 release commit in the graph.
+       - `search hist` found Search History… (⌘F), which put the keyboard in the history's field.
+       - `ice` listed nine results, each with "ice" in one run or as the starts of words: a linked repository whose name begins with it, LICENSE, commits such as one that "**i**s **c**h**e**cked", and an inbox pull request. No command was among them: F24's "Add Repository…" and the account switch are gone.
+       - `608701c` found #85's commit, and Return selected it.
+       - After the review's fixes, a whole SHA-256 ID pasted in found #96's commit, and Return selected it.
+     - The full suite: 400 tests, zero warnings. The git/git benchmark didn't change.
 3. [ ] Repository tabs (overview decision 3). A repository's page gets tabs: History (today's graph), Branches, Tags, Stashes, Worktrees, Contributors.
    - **Branches:** local and remote, each with its upstream, ahead/behind (M7), last commit and PR state. The PR states come from CR-13's batched lookup (one query covers 50 branches for 1 point). Selecting one focuses the graph on it (M7 step 3), and Explain works on its changes against its base.
    - **Tags:** name, date, message for annotated tags, and the GitHub release when there is one.
