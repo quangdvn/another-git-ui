@@ -203,4 +203,97 @@ import Testing
         await model.move(mine, to: .group(.account(Self.personal)), at: 0)
         #expect(model.repositories.pinned == [notes])
     }
+
+    /// BF-18: the repositories are worked out at the same time, and share each account's keys request.
+    @Test func repositoriesAreWorkedOutTogetherSharingLookups() async {
+        let keyRequests = Mutex(0)
+        let inspecting = Mutex((now: 0, peak: 0))
+        let remote = Remote(name: "origin", gitHub: Self.repo, identityFiles: ["~/.ssh/id_work"])
+        let lookup = RepositoryAccounts.Lookup(
+            inspect: { _ in
+                inspecting.withLock { $0.now += 1; $0.peak = max($0.peak, $0.now) }
+                try? await Task.sleep(for: .milliseconds(20))
+                inspecting.withLock { $0.now -= 1 }
+                return Self.info([remote])
+            },
+            keys: { account in
+                keyRequests.withLock { $0 += 1 }
+                try? await Task.sleep(for: .milliseconds(20))
+                return account == Self.work ? ["AAAAwork"] : []
+            },
+            access: { _, _ in .read },
+            publicKey: { _ in "AAAAwork" }
+        )
+        let store = RepositoryAccounts(defaults: Self.defaults(#function))
+        let repositories = (1...6).map { Repository(path: "/repos/tool-\($0)") }
+        await store.refresh(repositories, accounts: Self.accounts, lookup: lookup)
+        #expect(repositories.allSatisfy { store.states[$0] == .account(Self.work, .sshKey("id_work")) })
+        #expect(inspecting.withLock { $0.peak } > 1)
+        #expect(keyRequests.withLock { $0 } == Self.accounts.count)
+    }
+
+    /// A model with one linked repository that isn't on disk, so it's worked out at once as local only. `accounts` are
+    /// signed in; `inbox` answers GitHub.
+    func launchingModel(_ test: String, accounts: [AccountID] = RepositoryAccountsTests.accounts, sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
+                        inbox: @escaping FakeHTTPTransport.Handler = { HTTPURLResponse.reply(500, "{}", to: $0) }) -> AppModel {
+        let defaults = Self.defaults(test)
+        defaults.set(try? JSONEncoder().encode([Repository(path: "/repos/gone")]), forKey: SettingsKey.repositories)
+        let runner = FakeCommandRunner { command in
+            switch command.arguments {
+            case ["--version"]:
+                .exited(0, stdout: "gh version 2.106.0 (2026-11-25)\n")
+            case ["auth", "status", "--json", "hosts"]:
+                .exited(0, stdout: #"{"hosts":{"github.com":["# + accounts.map { #"{"state":"success","active":false,"host":"github.com","login":"\#($0.login)","tokenSource":"keyring","scopes":"repo, read:org","gitProtocol":"ssh"}"# }.joined(separator: ",") + "]}}")
+            case let arguments where arguments.starts(with: ["auth", "token"]):
+                .exited(0, stdout: "gho_test\n")
+            default:
+                .exited(1)
+            }
+        }
+        let locator = GhLocator(runner: runner, loginShell: "/bin/zsh", isExecutable: { $0 == "/opt/homebrew/bin/gh" })
+        let transport = FakeHTTPTransport(inbox)
+        return AppModel(runner: runner, setupCheck: SetupCheck(locator: locator, runner: runner), files: MemoryFiles(),
+                        notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults, sleep: sleep) { transport }
+    }
+
+    /// BF-18: at launch the sidebar waits for the first full pass, which doesn't wait for the inbox to refresh.
+    @Test func theSidebarWaitsForTheFirstPassAndNotForTheInbox() async throws {
+        let isOpen = Mutex(false)
+        let model = launchingModel(#function, inbox: { request in
+            while !isOpen.withLock({ $0 }) {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return HTTPURLResponse.reply(500, "{}", to: request)
+        })
+        #expect(model.isGroupingRepositories)
+        await model.refreshRepositoryAccounts([Repository(path: "/repos/gone")])
+        #expect(model.isGroupingRepositories, "only a full pass ends the wait")
+
+        let checked = Mutex(false)
+        let checking = Task {
+            await model.check()
+            checked.withLock { $0 = true }
+        }
+        for _ in 0..<300 where model.isGroupingRepositories {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!model.isGroupingRepositories)
+        #expect(model.repositoryGroups.map(\.kind) == [.localOnly])
+        #expect(!checked.withLock { $0 }, "the inbox is still refreshing")
+        isOpen.withLock { $0 = true }
+        await checking.value
+    }
+
+    /// BF-18: the wait also ends when gh has no account, and after the time limit while the pass hangs.
+    @Test func theSidebarNeverWaitsForever() async {
+        let noAccount = launchingModel(#function, accounts: [])
+        await noAccount.check()
+        #expect(!noAccount.isGroupingRepositories)
+
+        let hanging = launchingModel(#function)
+        #expect(hanging.isGroupingRepositories)
+        await hanging.stopGroupingAfterTimeLimit()
+        #expect(!hanging.isGroupingRepositories)
+        #expect(hanging.repositoryGroups.map(\.kind) == [.pending])
+    }
 }

@@ -188,9 +188,17 @@ public struct RootView: View {
     }
 
     /// Pinned repositories first (CR-06), then the others grouped by the account they belong to (CR-03). Each group folds
-    /// away, the groups keep a fixed order, and the shown account's stands out (CR-05). Before detection has run, the
-    /// repositories are listed without groups.
+    /// away, the groups keep a fixed order, and the shown account's stands out (CR-05). At launch, one row stands in for
+    /// them until every repository's account is worked out (BF-18); one added later is listed without a group until then.
     @ViewBuilder private var repositoryRows: some View {
+        if model.isGroupingRepositories && !model.repositories.repositories.isEmpty {
+            RepositoriesLoadingRow()
+        } else {
+            groupedRepositoryRows
+        }
+    }
+
+    @ViewBuilder private var groupedRepositoryRows: some View {
         ForEach(model.repositories.pinned, id: \.self) { repositoryRow($0) }
             .dropDestination(for: RepositoryDrag.self) { drop($0, on: .pinned, at: $1) }
         ForEach(model.repositoryGroups) { group in
