@@ -266,10 +266,16 @@ public final class RepositoryStore {
     /// Rows in view whose change size isn't read yet, in the order they came in.
     @ObservationIgnored private var sizesWanted: [String] = []
     @ObservationIgnored private var sizing: Task<Void, Never>?
-    /// The revisions the loaded rows came from, for the next pages and for jumps.
-    @ObservationIgnored private var walk: [String]?
+    /// The revisions the loaded rows came from, for the next pages, jumps and searches.
+    @ObservationIgnored private(set) var walk: [String]?
     /// Commits loaded past a jump's target, so it doesn't land on the list's last row.
     static let jumpMargin = 200
+    /// The history search above the graph (M8), over what the graph shows.
+    @ObservationIgnored public private(set) lazy var search: HistorySearchStore = {
+        let search = HistorySearchStore(git: git)
+        search.source = { [weak self] in self?.searchSource }
+        return search
+    }()
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
                 lookUpCommitAuthor: CommitAuthorLookup? = nil, lookUpReferences: ReferencesLookup? = nil,

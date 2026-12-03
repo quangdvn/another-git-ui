@@ -20,6 +20,8 @@ public struct AppCommands: Commands {
     @Environment(\.openURL) private var openURL
     /// The list-and-detail screen in front, if any (CR-10).
     @FocusedBinding(\.paneFocus) private var paneFocus
+    /// The shown repository's history search (M8).
+    @FocusedValue(\.searchHistory) private var searchHistory
 
     public init(model: AppModel) {
         self.model = model
@@ -37,6 +39,12 @@ public struct AppCommands: Commands {
                 model.togglePalette()
             }
             .keyboardShortcut("k")
+        }
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Search History…") { searchHistory?.focus() }
+                .keyboardShortcut("f")
+                .disabled(searchHistory == nil)
         }
         CommandGroup(after: .appInfo) {
             // A newer public release, from the daily check (M6 step 8); it opens the release page.
