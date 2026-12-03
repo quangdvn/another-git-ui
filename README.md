@@ -23,7 +23,11 @@ The screenshots come from the app's snapshot tests and use made-up data.
   - review threads (reply, resolve, mark files viewed), and a pending review with comments and suggestions;
   - merge and auto-merge, and checking a pull request out into a worktree.
 - **Local history:**
-  - a commit graph for any clone, and each commit's changes;
+  - a commit graph for any clone, opening at HEAD, and each commit's changes;
+  - Jump to HEAD, its upstream, the merge base, or any commit, ref or date, and focus on one branch and its upstream;
+  - each branch's ahead/behind, HEAD's unpushed and unpulled commits, and each commit's size;
+  - the uncommitted changes above HEAD, staged, not staged and untracked, read-only and with Explain;
+  - links in commit messages: `#123`, `owner/repo#123`, commit IDs, URLs, and your own patterns (Settings ▸ Autolinks);
   - file and line history, and blame with the pull request behind each line;
   - comparing branches;
   - history and blame of a file on GitHub without a clone.
@@ -107,6 +111,7 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 ## Keyboard
 
 - **⌘K** (View ▸ Go to…) opens a palette that finds inbox pull requests, linked repositories and commands as you type. ↑ and ↓ move, Return opens, Esc closes. With nothing typed, your recent picks come first.
+- **⌘J** (Jump…) in a repository goes to HEAD, its upstream, the merge base with the default branch, or a commit, ref or date you type.
 - **Show or hide the app from any app:** record a shortcut in **Settings ▸ Keyboard**.
   - It's off until you choose one, so it never takes over a shortcut you already use.
   - It's a Carbon hot key, so macOS doesn't ask for Accessibility permission.
