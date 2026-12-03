@@ -353,9 +353,14 @@ import Testing
     }
 
     /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.
-    static func gitHubRepository(head: String, branches: String, refs: [String]) -> FakeCommandRunner {
+    /// `pushedByAuthor`: what `newestCommit(byEmail:onRemote:in:)` finds on origin (BF-20).
+    static func gitHubRepository(head: String, branches: String, refs: [String], pushedByAuthor: String? = nil) -> FakeCommandRunner {
         FakeCommandRunner { command in
             let arguments = command.arguments
+            if arguments.contains(where: { $0.hasPrefix("--author=") }) {
+                #expect(arguments.contains("--author=<ada@example.com>") && arguments.contains("--remotes=origin"))
+                return .exited(0, stdout: pushedByAuthor.map { $0 + "\n" } ?? "")
+            }
             if arguments.contains("--show-toplevel") {
                 return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
             }
@@ -448,6 +453,24 @@ import Testing
         #expect(commitStore.authorAvatarURL == picture)
         #expect(await store.authorAvatar(of: commits[2]) == picture)
         #expect(asked.withLock { $0 } == [commits[0].id, commits[1].id])
+    }
+
+    /// BF-20: GitHub doesn't have an unpushed commit, so the author's newest commit on origin answers, once per email.
+    @Test func anUnpushedCommitGetsItsAuthorsPictureFromAPushedOne() async throws {
+        let pushed = String(repeating: "b", count: 40)
+        let runner = Self.gitHubRepository(head: "main", branches: "refs/heads/main\0*\0\n", refs: ["HEAD -> refs/heads/main", ""], pushedByAuthor: pushed)
+        let picture = try #require(URL(string: "https://avatars.githubusercontent.com/u/1?s=64"))
+        let asked = Mutex<[String]>([])
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpCommitAuthor: { _, id in
+            asked.withLock { $0.append(id) }
+            return id == pushed ? .user(avatarURL: picture) : .unknownCommit
+        })
+        await store.load()
+        let commits = store.rows.map(\.commit)
+
+        #expect(await store.authorAvatar(of: commits[0]) == picture)
+        #expect(await store.authorAvatar(of: commits[1]) == picture)
+        #expect(asked.withLock { $0 } == [commits[0].id, pushed])
     }
 }
 

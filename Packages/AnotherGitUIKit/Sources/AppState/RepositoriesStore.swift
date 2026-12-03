@@ -227,7 +227,14 @@ public final class RepositoryStore {
             return known
         }
         guard let gitHub = info?.gitHub, let lookUpCommitAuthor else { return nil }
-        switch try? await lookUpCommitAuthor(gitHub, commit.id) {
+        var answer = try? await lookUpCommitAuthor(gitHub, commit.id)
+        // Not on GitHub yet, such as an unpushed commit (BF-20): the author's newest commit on the GitHub remote is.
+        if answer == .unknownCommit, let remote = info?.gitHubRemote,
+           let pushed = try? await git.newestCommit(byEmail: commit.authorEmail, onRemote: remote, in: info?.repository ?? repository),
+           pushed != commit.id {
+            answer = try? await lookUpCommitAuthor(gitHub, pushed)
+        }
+        switch answer {
         case .user(let url):
             authorAvatars[email] = url
             return url

@@ -117,6 +117,15 @@ extension Git {
         return Self.parseLog(try await run(arguments, in: repository).stdout)
     }
 
+    /// The newest commit by `email` on `remote`'s branches, such as a pushed one GitHub has (BF-20); nil when there's
+    /// none. The email is matched whole, ignoring case: `--fixed-strings` keeps `+` and `.` literal, and the angle
+    /// brackets keep `123+octo@…` from matching `1234+octo@…`.
+    public func newestCommit(byEmail email: String, onRemote remote: String, in repository: Repository) async throws -> String? {
+        let output = try await run(["log", "-1", "--format=%H", "--fixed-strings", "--regexp-ignore-case", "--author=<\(email)>", "--remotes=\(remote)", "--"],
+                                   in: repository)
+        return Self.firstLine(output.stdoutText)
+    }
+
     public static func isDetached(_ head: RepositoryInfo.Head) -> Bool {
         guard case .detached = head else { return false }
         return true
