@@ -67,6 +67,30 @@ import Testing
         }
     }
 
+    /// M7 step 3: a row's menu offers its branches as a focus, and every branch back while focused.
+    @Test func aRowOffersItsBranchesAsAFocus() {
+        let refs = [Ref(kind: .branch, name: "main", isHead: true), Ref(kind: .remoteBranch, name: "origin/main"), Ref(kind: .tag, name: "v1")]
+        let all = GraphFocusMenu(scope: .all) { _ in }
+        #expect(all.items(for: refs).map(\.title) == ["Focus on main", "Focus on origin/main"])
+        let onMain = GraphFocusMenu(scope: .branch(Ref(kind: .branch, name: "main"))) { _ in }
+        #expect(onMain.items(for: refs).map(\.title) == ["Focus on origin/main", "Show All Branches"])
+        #expect(onMain.title(head: .branch("main")) == "main")
+        #expect(GraphFocusMenu(scope: .head) { _ in }.title(head: .detached(String(repeating: "ab", count: 20))) == "HEAD at abababa")
+    }
+
+    /// M7 step 3: the header's Focus menu while focused on one branch.
+    @Test func focusMenuRendersInLightAndDark() throws {
+        let menu = GraphFocusMenu(scope: .branch(Ref(kind: .branch, name: "feat/graph-focus"))) { _ in }
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = RepositoryHeader(repository: Self.info.repository, info: Self.info, isLoading: false, focus: menu) {}
+                .padding(20)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "repository-focus-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     /// CR-05, CR-06 and BF-09: the sidebar's repositories with a pinned one, the toolbar's account group open, and the
     /// Other GitHub and Local only groups folded, light and dark. A sidebar `List` draws only through a window.
     @Test func sidebarGroupsRenderInLightAndDark() throws {

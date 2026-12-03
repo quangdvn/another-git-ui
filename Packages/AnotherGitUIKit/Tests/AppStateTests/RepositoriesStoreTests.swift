@@ -352,6 +352,61 @@ import Testing
         #expect(reads.first?.arguments.contains(id(3)) == false)
     }
 
+    /// M7 step 3: a focus walks its branch only; a jump to a commit outside it brings every branch back; a focused
+    /// branch that's gone falls back to every branch.
+    @Test func aFocusWalksItsBranchAndAJumpOutsideWidensIt() async throws {
+        let id: @Sendable (String) -> String = { name in String(repeating: name, count: 20) }
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            let onTopic = arguments.contains("refs/heads/topic")
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "main\n") : .exited(1)
+            }
+            if arguments.contains("--verify"), let revision = arguments.last {
+                switch revision {
+                case "HEAD": return .exited(0, stdout: id("a1") + "\n")
+                case "refs/heads/topic": return .exited(0, stdout: id("b2") + "\n")
+                case "\(id("a1"))^{commit}": return .exited(0, stdout: id("a1") + "\n")
+                default: return .exited(1)
+                }
+            }
+            if arguments.contains("for-each-ref") {
+                return .exited(0, stdout: "refs/heads/topic\0\0\n")
+            }
+            if arguments.contains("--topo-order"), arguments.contains("rev-list") {
+                return .exited(0, stdout: (onTopic ? ["b2", "c3"] : ["a1", "b2", "c3"]).map { id($0) + "\n" }.joined())
+            }
+            if arguments.contains("log") {
+                let all = [("a1", "c3", "refs/heads/main"), ("b2", "c3", "refs/heads/topic"), ("c3", "", "")]
+                let commits = all.filter { !onTopic || $0.0 != "a1" }.map { name, parent, ref in
+                    [id(name), parent.isEmpty ? "" : id(parent), "Ada", "ada@example.com", "1700000000", ref, name].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+        let topic = Ref(kind: .branch, name: "topic")
+
+        await store.focus(.branch(topic))
+        #expect(store.scope == .branch(topic))
+        #expect(store.rows.map(\.commit.subject) == ["b2", "c3"])
+        #expect(runner.commands.last { $0.arguments.contains("log") }?.arguments.suffix(2) == ["refs/heads/topic", "--"])
+
+        await store.jump(to: .revision(id("a1")))
+        #expect(store.scope == .all)
+        #expect(store.jump?.commitID == id("a1"))
+        #expect(store.rows.map(\.commit.subject) == ["a1", "b2", "c3"])
+
+        await store.focus(.branch(Ref(kind: .branch, name: "gone")))
+        #expect(store.scope == .all)
+        #expect(store.rows.count == 3)
+    }
+
     /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.
     static func gitHubRepository(head: String, branches: String, refs: [String]) -> FakeCommandRunner {
         FakeCommandRunner { command in
