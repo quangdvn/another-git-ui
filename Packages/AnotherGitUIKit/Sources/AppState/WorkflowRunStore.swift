@@ -45,13 +45,20 @@ public final class WorkflowRunStore: Identifiable {
     /// Loads the run, then refreshes it every 5 s until it finishes. Ends when the view's task is cancelled.
     /// Unchanged answers are 304s, which cost no rate limit.
     public func follow() async {
+        var reads = 0
         while !Task.isCancelled {
             await refresh()
-            if run?.isFinished == true || (errorMessage != nil && run == nil) {
+            reads += 1
+            if run?.isFinished == true {
+                AppState.log.notice("actions: followed a run to its end: \(reads, privacy: .public) reads")
                 return
             }
-            do { try await sleep(.seconds(5)) } catch { return }
+            if errorMessage != nil && run == nil {
+                return
+            }
+            do { try await sleep(.seconds(5)) } catch { break }
         }
+        AppState.log.notice("actions: stopped following a run while it went on: \(reads, privacy: .public) reads")
     }
 
     func refresh() async {
@@ -73,6 +80,7 @@ public final class WorkflowRunStore: Identifiable {
             await loadLogIfNeeded()
         } catch is CancellationError {
         } catch {
+            AppState.log.error("actions: reading a run failed: \(String(describing: error), privacy: .private)")
             errorMessage = error.localizedDescription
         }
     }
@@ -95,6 +103,7 @@ public final class WorkflowRunStore: Identifiable {
             logError = nil
         } catch is CancellationError {
         } catch {
+            AppState.log.error("actions: reading a job's log failed: \(String(describing: error), privacy: .private)")
             logError = error.localizedDescription
         }
     }
