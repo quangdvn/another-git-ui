@@ -241,7 +241,7 @@ import Testing
         #expect(store.rows.count == 800 + 1 + RepositoryStore.jumpMargin)
         #expect(store.rows[800].id == String(format: "%040x", 801))
         #expect(store.hasMore)
-        #expect(runner.commands.count { $0.arguments.contains("rev-list") } == 1)
+        #expect(runner.commands.count { $0.arguments.contains("rev-list") && $0.arguments.contains("--topo-order") } == 1)
         #expect(runner.commands.count { $0.arguments.contains("log") } == 2)
         #expect(store.jumpLoading == nil && store.jumpProblem == nil)
         #expect(store.defaultBranchName == "main")
@@ -256,7 +256,7 @@ import Testing
 
         await store.jump(to: .revision(String(format: "%040x", 11)))
         #expect(store.jump == GraphJump(commitID: String(format: "%040x", 11), serial: 2, byUser: true))
-        #expect(!runner.commands.contains { $0.arguments.contains("rev-list") })
+        #expect(!runner.commands.contains { $0.arguments.contains("rev-list") && $0.arguments.contains("--topo-order") })
 
         await store.jump(to: .revision("nope"))
         #expect(store.jump?.serial == 2)
@@ -294,6 +294,62 @@ import Testing
 
         #expect(store.jumpProblem?.command == (remoteHasBranch ? "git branch '--set-upstream-to=origin/feat/$x'" : "git push -u origin 'feat/$x'"))
         #expect(store.jump?.serial == 1)
+    }
+
+    /// M7 step 2: after the first page, every branch's tracking and HEAD's unpushed and unpulled commits; change sizes
+    /// for the rows that came into view and stayed, read together.
+    @Test func rowsKnowTheirStateAndSize() async throws {
+        let id: @Sendable (Int) -> String = { String(format: "%040x", $0) }
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "main\n") : .exited(1)
+            }
+            if arguments.contains("--verify") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: id(2) + "\n") : .exited(1)
+            }
+            if arguments.contains("for-each-ref") {
+                return .exited(0, stdout: "refs/heads/main\0origin/main\0ahead 1, behind 1\nrefs/heads/topic\0\0\n")
+            }
+            if arguments.contains("--left-right") {
+                return .exited(0, stdout: "<\(id(2))\n>\(id(1))\n")
+            }
+            if arguments.contains("--numstat") {
+                let ids = arguments.filter { $0.count == 40 }
+                return .exited(0, stdout: ids.map { "\u{1E}\($0)\0\n3\t1\ta.txt\0" }.joined())
+            }
+            if arguments.contains("log") {
+                let commits = [(1, 3, "origin/main"), (2, 3, "main"), (3, 0, "")].map { index, parent, ref in
+                    [id(index), parent > 0 ? id(parent) : "", "Ada", "ada@example.com", "1700000000", ref.isEmpty ? "" : "refs/heads/\(ref)", "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+
+        #expect(store.tracking == ["main": .tracking(upstream: "origin/main", ahead: 1, behind: 1), "topic": .noUpstream])
+        #expect(store.headTracking == .tracking(upstream: "origin/main", ahead: 1, behind: 1))
+        #expect(store.mark(of: id(2)) == .unpushed(upstream: "origin/main"))
+        #expect(store.mark(of: id(1)) == .unpulled(upstream: "origin/main"))
+        #expect(store.mark(of: id(3)) == nil)
+
+        store.rowAppeared(id(1))
+        store.rowAppeared(id(3))
+        store.rowAppeared(id(1))
+        store.rowDisappeared(id(3))
+        for _ in 0..<100 where store.changeSizes.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(store.changeSizes == [id(1): ChangeSize(added: 3, deleted: 1, files: 1)])
+        let reads = runner.commands.filter { $0.arguments.contains("--numstat") }
+        #expect(reads.count == 1)
+        #expect(reads.first?.arguments.contains(id(3)) == false)
     }
 
     /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.

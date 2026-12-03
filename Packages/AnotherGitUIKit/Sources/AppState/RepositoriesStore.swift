@@ -140,6 +140,12 @@ public struct JumpProblem: Sendable, Equatable {
     }
 }
 
+/// A commit on HEAD's branch that its upstream doesn't have yet, or one on the upstream that HEAD doesn't (M7).
+public enum RowMark: Sendable, Equatable {
+    case unpushed(upstream: String)
+    case unpulled(upstream: String)
+}
+
 /// One repository's description and the pages of history loaded so far, laid out as a graph.
 @MainActor
 @Observable
@@ -174,6 +180,13 @@ public final class RepositoryStore {
     public var jumpProblem: JumpProblem?
     /// The default branch's name for the jump menu, such as `origin/main`.
     public private(set) var defaultBranchName: String?
+    /// Each local branch's upstream and ahead/behind, by name (M7).
+    public private(set) var tracking: [String: BranchTracking] = [:]
+    /// HEAD's commits its upstream doesn't have, and the upstream's that HEAD doesn't (M7).
+    public private(set) var unpushed: Set<String> = []
+    public private(set) var unpulled: Set<String> = []
+    /// The change sizes read so far, for rows that came into view (M7).
+    public private(set) var changeSizes: [String: ChangeSize] = [:]
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
@@ -190,6 +203,9 @@ public final class RepositoryStore {
     @ObservationIgnored private(set) var isStale = false
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var jumps = 0
+    /// Rows in view whose change size isn't read yet, in the order they came in.
+    @ObservationIgnored private var sizesWanted: [String] = []
+    @ObservationIgnored private var sizing: Task<Void, Never>?
     /// Commits loaded past a jump's target, so it doesn't land on the list's last row.
     static let jumpMargin = 200
 
@@ -271,6 +287,7 @@ public final class RepositoryStore {
                 }
             }
             defaultBranchName = await git.defaultBranchName(in: info.repository)
+            await refreshTracking()
             // After the first page shows: whether a commit-graph would help, and the pull request worktrees.
             isTreeless = (try? await git.isTreelessClone(info.repository)) ?? false
             let hasGraph = (try? await git.hasCommitGraph(info.repository)) ?? true
@@ -324,6 +341,58 @@ public final class RepositoryStore {
 
     isolated deinit {
         watching?.cancel()
+    }
+
+    /// The checked-out branch's upstream and ahead/behind, if it has one.
+    public var headTracking: BranchTracking? {
+        guard case .branch(let name) = info?.head else { return nil }
+        return tracking[name]
+    }
+
+    /// Whether `commitID` is one of HEAD's unpushed or unpulled commits.
+    public func mark(of commitID: String) -> RowMark? {
+        guard let upstream = headTracking?.upstream else { return nil }
+        if unpushed.contains(commitID) {
+            return .unpushed(upstream: upstream)
+        }
+        return unpulled.contains(commitID) ? .unpulled(upstream: upstream) : nil
+    }
+
+    /// Every branch's ahead/behind from one `for-each-ref`, and HEAD's unpushed and unpulled commits (M7).
+    func refreshTracking() async {
+        guard let repository = info?.repository else { return }
+        async let branches = git.branchTracking(in: repository)
+        async let divergence = git.headDivergence(in: repository)
+        tracking = (try? await branches) ?? [:]
+        let sides = (try? await divergence) ?? nil
+        unpushed = sides?.unpushed ?? []
+        unpulled = sides?.unpulled ?? []
+    }
+
+    /// A row came into view: its change size is read with the others that came in about then, up to 100 at once (M7).
+    public func rowAppeared(_ commitID: String) {
+        guard changeSizes[commitID] == nil, !sizesWanted.contains(commitID) else { return }
+        sizesWanted.append(commitID)
+        guard sizing == nil else { return }
+        sizing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(30))
+            await self?.readChangeSizes()
+        }
+    }
+
+    /// A row left the view before its size was read: it isn't read now.
+    public func rowDisappeared(_ commitID: String) {
+        sizesWanted.removeAll { $0 == commitID }
+    }
+
+    private func readChangeSizes() async {
+        defer { sizing = nil }
+        while !sizesWanted.isEmpty, let repository = info?.repository {
+            let batch = Array(sizesWanted.prefix(100))
+            sizesWanted.removeFirst(batch.count)
+            guard let sizes = try? await git.changeSizes(of: batch, in: repository) else { return }
+            changeSizes.merge(sizes) { $1 }
+        }
     }
 
     /// Selects what `target` names, loading the history down to it first if it's further than the pages loaded: one

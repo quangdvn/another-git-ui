@@ -27,11 +27,16 @@ public struct Pill: View {
     private let title: String
     private let systemImage: String?
     private let color: Color
+    /// After the title, never truncated: a long title gives way first, as for a branch's "↑2 ↓1" (M7).
+    private let detail: String?
+    private let detailSystemImage: String?
 
-    public init(_ title: String, systemImage: String? = nil, color: Color) {
+    public init(_ title: String, systemImage: String? = nil, color: Color, detail: String? = nil, detailSystemImage: String? = nil) {
         self.title = title
         self.systemImage = systemImage
         self.color = color
+        self.detail = detail
+        self.detailSystemImage = detailSystemImage
     }
 
     public var body: some View {
@@ -44,6 +49,16 @@ public struct Pill: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if let detail {
+                Text(detail)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+            if let detailSystemImage {
+                Image(systemName: detailSystemImage)
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
+            }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(color)
