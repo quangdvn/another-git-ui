@@ -35,6 +35,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 quangdvn. MIT License."
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # App/AppIcon.icon, an Icon Composer document (CR-15).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: App/AnotherGitUI.entitlements
         # Signing is in Config/Signing.xcconfig. No sandbox, so gh can read its own config and Keychain item.
         ENABLE_HARDENED_RUNTIME: YES

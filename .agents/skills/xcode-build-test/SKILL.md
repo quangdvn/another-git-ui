@@ -43,6 +43,10 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Then `ditto "$TMPDIR/AnotherGitUI.dst/Applications/AnotherGitUI.app" /Applications/AnotherGitUI.app` and `lsregister -f /Applications/AnotherGitUI.app`.
   - The result is universal (arm64, x86_64), ad hoc with the Hardened Runtime, about 24 MB, with no quarantine flag. LaunchServices then sends `another-git-ui://` links to it.
   - `DSTROOT=/` fails with "Cycle inside a single target", because the install root then contains the build folder.
+- **App icon (CR-15).** `App/AppIcon.icon` is an Icon Composer document: `icon.json` plus SVG layers in `Assets/`. In `groups`, the first group is the frontmost.
+  - Render any appearance without the GUI: `"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" App/AppIcon.icon --export-image --output-file x.png --platform macOS --rendition Default --width 1024 --height 1024 --scale 1`. The other renditions are `Dark`, `ClearLight`, `ClearDark`, `TintedLight` and `TintedDark`.
+  - Icon Composer's window asks for its own license agreement on first launch. Accepting it is the owner's call.
+  - Check a build with `assetutil --info …/Contents/Resources/Assets.car` and with `CFBundleIconName` in `Info.plist`.
 
 ## Verify behaviour (required before calling anything "done")
 
