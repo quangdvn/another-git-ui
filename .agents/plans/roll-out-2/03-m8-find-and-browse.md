@@ -14,7 +14,7 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
 
 ## Steps
 
-1. [ ] History search in a repository. The query takes qualifiers, and plain words search messages:
+1. [x] History search in a repository. The query takes qualifiers, and plain words search messages:
    - `message:`, `author:`, `file:` (a path or glob), `after:`, `before:`;
    - `change:` for content added or removed (`-S`, or `-G` for a regular expression).
 
@@ -35,7 +35,75 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - `-S` walks the whole history in 17.6 s, and its first match came after 1.7–1.9 s; `-G` takes 36 s. Git's pickaxe uses one core.
      - **So `change:` runs in 8 windows of commit dates at once** (`--max-age`/`--min-age`). `-S` then takes 2.9 s, with the first match in 0.65 s. Each window's results show in date order as they come.
        - The windows' bounds come from `rev-list --timestamp` (0.6 s). They're read once per repository while the app runs, when the search field first opens; stale bounds still cover every commit.
+   - Amended while building it (2026-12-03):
+     - **The windows' bounds:** `--since-as-filter` and `--min-age`, not `--max-age`. `--max-age` stops the walk at the first older commit, so one commit with a wrong clock would hide its ancestors from newer windows.
+     - **The windows' sizes:** a newer commit costs about three times as much to diff as an old one, since the tree grows. With as many commits in each, the newest window took 3 s and the oldest 1 s. So the windows split the commits weighted from 1 (the oldest) to 3 (the newest).
+     - **Everything ignores case:** `-i` reaches `-S` and `-G` too.
+     - **Turning a question into a search:**
+       - It uses guided generation (`@Generable`). Asked for text, the model wrote `git log` commands and made-up qualifiers.
+       - A value the question doesn't name is dropped, and so are dates without a time word in it.
+       - A path or code in the question fills the file or change the model left out.
+     - **The field** sits above the graph. Return runs the search and Escape clears it; Edit ▸ Search History… (⌘F) puts the keyboard in it.
    → verify: GitEngine tests per qualifier and for their combinations; on git/git, the first results within 1 s with a commit-graph; a real run
+   - Done 2026-12-03 (`feat/history-search`):
+     - **GitEngine:**
+       - `HistoryQuery` parses what's typed and writes it back.
+       - `Git.search` runs the windows at once and reports each one's commits and its end.
+       - `searchWindows` reads the commits' dates, and `windows` splits them by weight.
+       - `records` streams any separator, and `stream` now uses it.
+     - **AppState:**
+       - `HistorySearchStore` runs a search and stops the one before.
+       - It reads each walk's windows once, and fills the list every 80 ms.
+       - It stops once the newest windows that are done hold 1,000 commits.
+       - It turns a question into a search.
+       - `RepositoryStore.search` searches what the graph shows, with its focus.
+     - **Summaries:** `SearchParts` and `FoundationSearchAsker`.
+     - **From the code review**, each with a test that fails without its fix, unless it's a view's:
+       - `before:` was lost in every window with an end. `--until` and `--min-age` set one bound in git, and the last one given wins. Such a window now gets the earlier of the two, with `before:` read by git (`rev-parse --until=<text>`), and a window that starts after it is skipped.
+       - When one window failed, the others it stopped reported themselves finished, so the store could stop early, hide the failure and show cut-short windows as complete.
+       - A stop with exactly 1,000 commits across the newest windows now says that older windows may hold more.
+       - Very long histories: the windows' dates are streamed. With their IDs they'd pass the 64 MB a command's output may hold at about 1.3 million commits, Linux's size.
+       - Jump… and a commit link close a shown search, since only the graph shows a jump. Changing the focus runs the shown search again. Coming back to the repository selects a result.
+     - **Views:**
+       - The field has the ✨ button, shown when Apple Intelligence is available, and a clear button.
+       - The results look like the graph's rows. Above them, "3 commits", "Searching… 2 of 8 parts of the history searched", or that only the newest 1,000 show.
+       - The selected result's detail sits beside the list.
+       - A result's menu has Show in Graph and its links.
+     - **Tests:**
+       - The parser and its round trip, the flags, and the windows: every date in one, crowded seconds, and the weights.
+       - A fixture searched by each qualifier and combinations of them: `.mailmap`, paths with a space and an accent, a glob, a folder, dates, `-S` and `-G`, and the limit.
+       - The windows find what one walk finds.
+       - A commit with a wrong clock: the test fails with `--max-age`.
+       - A bad pattern, and stopping early.
+       - The store:
+         - windows that end out of order still list newest first, and are read once;
+         - the early stop;
+         - a message search without windows;
+         - clearing, a failure, and asking.
+       - `SearchParts`' text, and what it keeps and completes.
+       - Snapshots `history-search-light` and `history-search-dark`.
+     - **git/git** (`HistorySearchPerformanceTests`, a commit-graph with Bloom filters, a load average of 7 to 20):
+       - Message, author, file and date searches: the first commit after 35–138 ms.
+       - `change:` with `-S`: the first within 0.11 s, and all in 2.8–3.1 s.
+       - With `-G`: the first within 0.13 s, and all in 8–9.7 s, against 36 s on one core.
+       - `change:bloom_filter_settings before:2021-06-01` found 15 commits in 2.1 s, the same 15 as one sequential `git log --until`.
+       - The weighted windows each ended within 1.5–2.4 s.
+     - **Apple Intelligence** (`SearchQuestionLiveTests`), about 2 s a question:
+       - "when did we drop the merge_commit_sha field" became `change:merge_commit_sha`;
+       - "commits by Junio about bloom filters" became `bloom author:Junio`;
+       - "what changed in builtin/log.c last month" became `file:builtin/log.c after:2026-11-03`.
+     - **Real run** in the installed app, on this repository:
+       - `change:workingTreeEdits` found one commit, #111 (M7 step 4, which added it), with its detail beside it. The log read "search: change found 1 in 70 ms, first after 45 ms", and holds no query text.
+       - `links file:…/Autolinks.swift` found only #112, and `M7 step author:quang` the five M7 step commits.
+       - Escape emptied the field and brought back the graph and its selection. From the graph, ⌘F put the keyboard in the field.
+       - ✨ turned "when did we add the workingTreeEdits stream" into `change:workingTreeEdits` in 5.6 s, without running it; Return ran it.
+       - A result's right-click menu had Show in Graph and Open #111. Show in Graph closed the search and selected #111 in the graph.
+       - This repository is under 2,000 commits, so it searches in one window; the windows were checked on git/git above.
+       - After the review's fixes, with a throwaway branch `test/m8-focus` at #108 (deleted afterwards):
+         - `M7 step` listed 5 commits; Focus ▸ test/m8-focus ran it again ("search: message found 3"), and the list showed steps 1–3.
+         - Jump… ▸ HEAD closed the search and selected HEAD in the graph. Following `608701c` in a result's detail did the same for that commit.
+         - Leaving for the inbox and coming back, the field still read `M7 step`, with the first result's detail beside the list.
+     - The full suite: 390 tests, zero warnings.
 2. [ ] ⌘K speaks git, read-only. In a repository, the palette also finds branches, tags, commits (by SHA or subject), files (opening their history) and git views ("Jump to HEAD", "Search history…").
    - Tighter fuzzy matching (QA F24), so loose matches don't crowd out close ones.
    - Amended (2026-12-03):
