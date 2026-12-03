@@ -21,7 +21,9 @@ struct WorkingChangesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // Lazy, so a section below the fold isn't made until it scrolls near: its diff's own lazy stack, made while
+            // wholly out of view, gave accessibility a frame without numbers.
+            LazyVStack(alignment: .leading, spacing: 0) {
                 WorkingChangesHeader(title: store.title, status: status, explain: store.explanation.start, isExplaining: store.explanation.isWorking)
                     .padding(20)
                 if store.explanation.state != .idle {

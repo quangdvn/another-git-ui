@@ -24,8 +24,9 @@ public enum RepositoryWatcher {
     /// one: what `git status` and `git diff` read. The rest of the git directory, a linked worktree's `.git` file and
     /// paths outside the worktree don't count. Finishes at once if they can't be watched.
     public static func workingTreeEdits(in worktree: String, gitDirectory: String, debounce: DispatchTimeInterval = .milliseconds(300)) -> AsyncStream<WorkingTreeEdits> {
-        // Unbounded, so a burst that comes while the last is being read isn't lost; bursts come `debounce` apart at most.
-        AsyncStream { continuation in
+        // At most one burst waits: one that comes while another waits joins it, so a slow reader gets no backlog and no
+        // edit is lost.
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             guard let root = canonical(worktree), let gitDirectory = canonical(gitDirectory) else {
                 continuation.finish()
                 return
@@ -44,7 +45,10 @@ public enum RepositoryWatcher {
                         }
                     }
                 }
-                continuation.yield(edits)
+                if case .dropped(let waiting) = continuation.yield(edits) {
+                    // `edits` took the place of the burst that was waiting: both go back as one.
+                    continuation.yield(waiting.merged(with: edits))
+                }
             }
             guard watch.start() else {
                 continuation.finish()
@@ -89,6 +93,13 @@ public struct WorkingTreeEdits: Sendable, Equatable {
         self.paths = paths
         self.touchesIndex = touchesIndex
         self.isRescan = isRescan
+    }
+
+    /// These edits and `other`, as one burst.
+    public func merged(with other: WorkingTreeEdits) -> WorkingTreeEdits {
+        let paths = paths.union(other.paths)
+        let isRescan = isRescan || other.isRescan || paths.count > Self.maxPaths
+        return WorkingTreeEdits(paths: isRescan ? [] : paths, touchesIndex: touchesIndex || other.touchesIndex, isRescan: isRescan)
     }
 
     /// Whether the edits may change the diffs of the changes `status` lists: a path it names, a file inside a folder

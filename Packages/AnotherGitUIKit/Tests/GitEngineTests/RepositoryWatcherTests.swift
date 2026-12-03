@@ -20,10 +20,7 @@ import Testing
         func take() -> WorkingTreeEdits? {
             edits.withLock { edits in
                 defer { edits.removeAll() }
-                return edits.reduce(nil) { merged, next in
-                    WorkingTreeEdits(paths: (merged?.paths ?? []).union(next.paths), touchesIndex: merged?.touchesIndex == true || next.touchesIndex,
-                                     isRescan: merged?.isRescan == true || next.isRescan)
-                }
+                return edits.reduce(nil) { merged, next in merged?.merged(with: next) ?? next }
             }
         }
     }
@@ -116,6 +113,24 @@ import Testing
         try repo.write(Data("refs\n".utf8), to: ".git/description")
         try await Task.sleep(for: .seconds(1))
         #expect(received.isEmpty, "git's own files were reported")
+    }
+
+    /// A burst that comes while another waits to be read joins it: a slow reader gets one with every path, not a backlog.
+    @Test func burstsThatWaitAreMerged() async throws {
+        let repo = try Fixture()
+        try repo.commit("base", date: 1_700_000_000)
+        let gitDirectory = try #require(try await git.gitDirectories(of: try await git.inspect(repo.root).repository).first)
+        let stream = RepositoryWatcher.workingTreeEdits(in: repo.root.path, gitDirectory: gitDirectory, debounce: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(300))
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            try repo.write(Data("\(name)\n".utf8), to: name)
+            try await Task.sleep(for: .milliseconds(300))
+        }
+
+        var edits = stream.makeAsyncIterator()
+        let first = await edits.next()
+
+        #expect(first?.paths.isSuperset(of: ["one.txt", "two.txt", "three.txt"]) == true)
     }
 
     @Test func editsMatterWhenTheyTouchWhatTheStatusLists() {

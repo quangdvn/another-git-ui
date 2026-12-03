@@ -12,12 +12,13 @@ public struct WorkingStatus: Sendable, Equatable {
     public var paths: Set<String>
     /// In git's order; an untracked folder ends with `/` (`--untracked-files=normal`).
     public var untrackedPaths: [String]
-    /// The tracked files whose copy in the worktree differs from the staging area, and the files in conflict: what the
-    /// unstaged diff reads, in git's order.
+    /// The tracked files whose copy in the worktree differs from the staging area, in git's order.
     public var unstagedPaths: [String]
+    /// The files in conflict, in git's order.
+    public var conflictedPaths: [String]
 
     public init(staged: Int = 0, unstaged: Int = 0, untracked: Int = 0, conflicted: Int = 0, paths: Set<String> = [], untrackedPaths: [String] = [],
-                unstagedPaths: [String] = []) {
+                unstagedPaths: [String] = [], conflictedPaths: [String] = []) {
         self.staged = staged
         self.unstaged = unstaged
         self.untracked = untracked
@@ -25,6 +26,7 @@ public struct WorkingStatus: Sendable, Equatable {
         self.paths = paths
         self.untrackedPaths = untrackedPaths
         self.unstagedPaths = unstagedPaths
+        self.conflictedPaths = conflictedPaths
     }
 
     public var isClean: Bool { staged + unstaged + untracked + conflicted == 0 }
@@ -88,7 +90,7 @@ extension Git {
                 guard parts.count == 11 else { continue }
                 status.conflicted += 1
                 status.paths.insert(String(parts[10]))
-                status.unstagedPaths.append(String(parts[10]))
+                status.conflictedPaths.append(String(parts[10]))
             case "?":
                 let path = String(field.dropFirst(2))
                 status.untracked += 1
@@ -104,40 +106,42 @@ extension Git {
     /// The unstaged diff names its files when they take at most this many bytes, well inside `ARG_MAX` (1 MiB).
     static let pathspecLimit = 256 * 1024
 
-    /// What's staged and what isn't, read at once with porcelain `diff`. The prefixes are set so a user's
-    /// `diff.noprefix` can't change the patch.
+    /// What's staged and what isn't, read at once with porcelain `diff`. The options keep a user's diff settings, such as
+    /// `diff.noprefix`, `color.diff` and `diff.submodule`, from changing what's read. A file in conflict is left out
+    /// (`--diff-filter=u`): it's compared with our side instead (`--ours`), conflict markers and all.
     ///
     /// Porcelain `diff` against the worktree refreshes the index and writes it, taking `index.lock`, when it meets a
     /// file whose time changed but not its content, and `GIT_OPTIONAL_LOCKS=0` doesn't stop it (Apple Git 2.54, checked
-    /// 2026-12-03). `diff.autoRefreshIndex=false` stops it, but then such a file is listed by `--name-status` alone, so
-    /// the diff is limited to the files `status` found changed.
+    /// 2026-12-03). `diff.autoRefreshIndex=false` stops it, but then such a file is listed by name alone, so the diff is
+    /// limited to the files `status` found changed, and any other is left out by `changes`.
     public func workingChanges(_ status: WorkingStatus, in repository: Repository, patchLimit: Int = Git.patchLimit) async throws -> WorkingChanges {
-        let diff = ["diff", "--src-prefix=a/", "--dst-prefix=b/"]
+        let diff = ["diff", "--no-color", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=u"]
         async let staged = changes(diff: diff + ["--cached"], targets: [], in: repository, patchLimit: patchLimit)
-        let paths = status.unstagedPaths.reduce(0) { $0 + $1.utf8.count + 1 } <= Self.pathspecLimit ? status.unstagedPaths : []
-        // `--ours`: a file in conflict is compared with our side as a plain diff, conflict markers and all. Without it
-        // git prints a combined diff, which has one section where the file lists have two entries.
-        async let unstaged = status.unstagedPaths.isEmpty ? ([], false)
+        let named = status.unstagedPaths + status.conflictedPaths
+        let paths = named.reduce(0) { $0 + $1.utf8.count + 1 } <= Self.pathspecLimit ? named : []
+        async let unstaged = named.isEmpty ? ([], false)
             : changes(diff: ["-c", "diff.autoRefreshIndex=false", "--literal-pathspecs"] + diff + ["--ours"], targets: [], paths: paths, in: repository, patchLimit: patchLimit)
         let untracked = Self.untrackedFiles(status.untrackedPaths, root: URL(fileURLWithPath: repository.path))
         let (stagedFiles, stagedTooLarge) = try await staged
         let (unstagedFiles, unstagedTooLarge) = try await unstaged
-        return WorkingChanges(staged: stagedFiles.filter { $0.status != .unmerged }, unstaged: Self.foldingConflicts(unstagedFiles),
+        return WorkingChanges(staged: stagedFiles, unstaged: Self.markingConflicts(unstagedFiles, status.conflictedPaths),
                               untracked: untracked, isPatchTooLarge: stagedTooLarge || unstagedTooLarge)
     }
 
-    /// `git diff` lists a file in conflict twice: as `U` with no patch, then with its diff. One entry is kept, marked
-    /// as in conflict.
-    static func foldingConflicts(_ files: [ChangedFile]) -> [ChangedFile] {
-        let conflicted = Set(files.filter { $0.status == .unmerged }.map(\.path))
-        let diffed = Set(files.filter { $0.status != .unmerged }.map(\.path))
-        return files.compactMap { file in
-            guard conflicted.contains(file.path) else { return file }
-            guard file.status != .unmerged || !diffed.contains(file.path) else { return nil }
+    /// The files in conflict, marked so. One that's the same as our side, or that our side deleted, has no diff, so it's
+    /// added without one.
+    static func markingConflicts(_ files: [ChangedFile], _ conflictedPaths: [String]) -> [ChangedFile] {
+        let conflicted = Set(conflictedPaths)
+        var marked = files.map { file in
             var file = file
-            file.status = .unmerged
+            if conflicted.contains(file.path) {
+                file.status = .unmerged
+            }
             return file
         }
+        let listed = Set(files.map(\.path))
+        marked += conflictedPaths.filter { !listed.contains($0) }.map { ChangedFile(path: $0, status: .unmerged, hunks: []) }
+        return marked
     }
 
     /// Untracked files as added ones: a small text file with its lines. A binary file, a large one or one past the
