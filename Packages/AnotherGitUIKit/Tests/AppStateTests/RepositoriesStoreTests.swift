@@ -268,4 +268,28 @@ import Testing
 
         #expect(store.headPullRequest == expected)
     }
+
+    /// CR-17: a commit author's picture is asked once per email. A commit GitHub doesn't have isn't remembered, and
+    /// nothing is asked before the repository's GitHub remote is known.
+    @Test func authorPicturesAreLookedUpOncePerEmail() async throws {
+        let runner = Self.gitHubRepository(head: "main", branches: "refs/heads/main\0*\0\n", refs: ["HEAD -> refs/heads/main", "", ""])
+        let picture = try #require(URL(string: "https://avatars.githubusercontent.com/u/1?s=64"))
+        let asked = Mutex<[String]>([])
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpCommitAuthor: { gitHub, id in
+            asked.withLock { $0.append(id) }
+            #expect(gitHub == GitHubRepository(host: "github.com", owner: "octo", name: "hello"))
+            return id.hasPrefix("1") ? .unknownCommit : .user(avatarURL: picture)
+        })
+        let early = Commit(id: String(repeating: "9", count: 40), parents: [], authorName: "Ada", authorEmail: "ada@example.com", authorDate: .now, refs: [], subject: "x")
+        #expect(await store.authorAvatar(of: early) == nil)
+
+        await store.load()
+        let commits = store.rows.map(\.commit)
+        #expect(await store.authorAvatar(of: commits[0]) == nil)
+        let commitStore = store.commitStore(for: commits[1])
+        await commitStore.load()
+        #expect(commitStore.authorAvatarURL == picture)
+        #expect(await store.authorAvatar(of: commits[2]) == picture)
+        #expect(asked.withLock { $0 } == [commits[0].id, commits[1].id])
+    }
 }

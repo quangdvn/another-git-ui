@@ -150,6 +150,9 @@ public final class RepositoryStore {
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
     @ObservationIgnored let lookUpBranchPullRequests: BranchPullRequestLookup?
+    @ObservationIgnored let lookUpCommitAuthor: CommitAuthorLookup?
+    /// Each commit author email's picture while the app runs, nil when no GitHub user has the email (CR-17).
+    @ObservationIgnored private var authorAvatars: [String: URL?] = [:]
     /// Where the app puts pull request worktrees; nil in tests that don't make any.
     @ObservationIgnored let worktreeRoot: URL?
     @ObservationIgnored var isTreeless = false
@@ -160,12 +163,33 @@ public final class RepositoryStore {
     @ObservationIgnored private var watching: Task<Void, Never>?
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
-                worktreeRoot: URL? = nil) {
+                lookUpCommitAuthor: CommitAuthorLookup? = nil, worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
         self.lookUpPullRequests = lookUpPullRequests
         self.lookUpBranchPullRequests = lookUpBranchPullRequests
+        self.lookUpCommitAuthor = lookUpCommitAuthor
         self.worktreeRoot = worktreeRoot
+    }
+
+    /// The picture of the GitHub user behind `commit`'s author email (CR-17), asked once per email. A commit GitHub
+    /// doesn't have, such as an unpushed one, isn't remembered: another commit by its author can still answer.
+    func authorAvatar(of commit: Commit) async -> URL? {
+        let email = commit.authorEmail.lowercased()
+        if let known = authorAvatars[email] {
+            return known
+        }
+        guard let gitHub = info?.gitHub, let lookUpCommitAuthor else { return nil }
+        switch try? await lookUpCommitAuthor(gitHub, commit.id) {
+        case .user(let url):
+            authorAvatars[email] = url
+            return url
+        case .noUser:
+            authorAvatars[email] = .some(nil)
+            return nil
+        case .unknownCommit, nil:
+            return nil
+        }
     }
 
     /// Describes the repository and loads its history, both at once: only a detached HEAD needs another walk. A reload

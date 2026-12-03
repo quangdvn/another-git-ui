@@ -290,7 +290,7 @@ public struct RootView: View {
                 NoAccountView { model.navigation.sidebar = .setup }
             }
         case .setup, nil:
-            SetupCheckView(store: model.setup) {
+            SetupCheckView(store: model.setup, avatars: model.accounts.avatars) {
                 Task { await model.check() }
             }
         }
