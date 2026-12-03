@@ -223,3 +223,26 @@ import Testing
         }
     }
 }
+
+/// BF-20: an author's newest commit on a remote's branches, matched by the whole email in any case.
+@Suite struct NewestCommitByEmailTests {
+    @Test func findsTheAuthorsNewestCommitOnTheRemote() async throws {
+        let repo = try Fixture()
+        // origin/main has "pushed"; origin/other has "other" on top of it; "local" is only on main.
+        try repo.git("commit", "-q", "--allow-empty", "-m", "pushed", "--author=Octo <123+Octo@users.noreply.github.com>")
+        try repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        try repo.git("switch", "-q", "-c", "side")
+        try repo.git("commit", "-q", "--allow-empty", "-m", "other", "--author=Cat <1234+octo@users.noreply.github.com>", date: 1_700_000_200)
+        try repo.git("update-ref", "refs/remotes/origin/other", "HEAD")
+        try repo.git("switch", "-q", "main")
+        try repo.git("commit", "-q", "--allow-empty", "-m", "local", "--author=Octo <123+Octo@users.noreply.github.com>", date: 1_700_000_300)
+        let git = Git(runner: SubprocessRunner())
+        let repository = try await git.inspect(repo.root).repository
+        let pushed = try repo.git("rev-parse", "origin/main")
+
+        #expect(try await git.newestCommit(byEmail: "123+octo@users.noreply.github.com", onRemote: "origin", in: repository) == pushed)
+        #expect(try await git.newestCommit(byEmail: "1234+octo@users.noreply.github.com", onRemote: "origin", in: repository) == (try repo.git("rev-parse", "origin/other")))
+        #expect(try await git.newestCommit(byEmail: "nobody@example.com", onRemote: "origin", in: repository) == nil)
+        #expect(try await git.newestCommit(byEmail: "123+octo@users.noreply.github.com", onRemote: "upstream", in: repository) == nil)
+    }
+}
