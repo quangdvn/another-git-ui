@@ -14,15 +14,15 @@ struct WalkthroughView: View {
         Page(symbol: "hand.wave", badge: nil, title: "Welcome to Another Git UI",
              text: "Your GitHub work and your local git history, side by side. It signs in with the gh accounts you already have, and tokens stay with gh and in memory."),
         Page(symbol: "person.2", badge: "terminal", title: "Your gh accounts",
-             text: "Pick an account in the toolbar to see its work. Repositories are grouped by the account they belong to. gh's own active account changes only if you turn that on in Settings."),
+             text: "Pick an account in the toolbar to see its work; gh's own active account changes only if you turn that on in Settings. Repositories are grouped by the account they belong to, and dragging one to another account changes it."),
         Page(symbol: "tray.full", badge: "bell.badge", title: "An inbox for pull requests",
              text: "Review requests, your pull requests, what's assigned to you and your mentions, refreshed in the background. New review requests can notify you."),
         Page(symbol: "text.bubble", badge: "checkmark.seal", title: "Review without the browser",
-             text: "Read the overview, then the changes in Files. Comment on lines, build up a pending review, follow the checks, and merge when it's ready."),
+             text: "Read the overview, or let Explain sum it up on this Mac, then the changes in Files. Comment on lines, build up a pending review, follow the checks, and merge when it's ready."),
         Page(symbol: "point.3.connected.trianglepath.dotted", badge: "clock.arrow.circlepath", title: "Your local history",
-             text: "Add a repository to see its commit graph and each commit's changes, a file's or a line's history, blame, and Compare between branches."),
+             text: "Add a repository to see its commit graph, each commit's changes, a file's or a line's history, blame, and Compare between branches. Its header switches branches, and opens or starts their pull requests."),
         Page(symbol: "command", badge: "pin", title: "Getting around",
-             text: "⌘K goes to any pull request, repository or command. Pin the repositories you use most, fold the rest, and set a global hotkey in Settings."),
+             text: "⌘K goes to any pull request, repository or command. Pin the repositories you use most, close a pane to give the other the whole width (⌥⌘1, ⌥⌘2), and set a global hotkey in Settings."),
     ]
 
     let onFinish: () -> Void

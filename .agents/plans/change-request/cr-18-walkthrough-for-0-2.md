@@ -1,6 +1,6 @@
 # CR-18: a walkthrough that covers 0.2.0
 
-Asked by the owner on 2026-12-03, before tagging 0.2.0: "for 0.2.0 release, do you think the current walkthrough cover enough of the app features?". Status: open.
+Asked by the owner on 2026-12-03, before tagging 0.2.0: "for 0.2.0 release, do you think the current walkthrough cover enough of the app features?". Status: done 2026-12-03 (`feat/walkthrough-0-2`).
 
 ## Answer
 
@@ -27,13 +27,25 @@ Also, the walkthrough is at version 1. Anyone who has seen it won't be shown it 
 
 ## Steps
 
-1. [ ] AppUI: the four pages' text.
-2. [ ] AppState: `walkthroughVersion` is 2.
+1. [x] AppUI: the four pages' text.
+   - Amended while implementing:
+     - the accounts page had three sentences, so it now has two;
+     - the history page's second sentence is "Its header switches branches, and opens or starts their pull requests.", which keeps it to three lines without a word left alone on the last.
+2. [x] AppState: `walkthroughVersion` is 2.
 
 → verify:
 - Every page's snapshot, in light and dark: the text fits, at most two sentences each.
 - `WalkthroughTests` still pass: shown once per version, after Setup.
 - A real run of the installed build: the walkthrough opens once on launch, since its saved version is 1, and not again on the next launch.
+
+- Evidence:
+  - `walkthroughPagesRenderInLightAndDark`: all twelve snapshots fit, at most four lines of text per page.
+  - `WalkthroughTests` pass.
+  - A real run of the installed Release build (0.2.0, with this change), 2026-12-03, through Computer Use:
+    - with the saved version at 1, the walkthrough opened at launch;
+    - Next showed pages 2 to 6 with the new text;
+    - Get Started saved version 2;
+    - after ⌘Q and a relaunch, Setup passed at 0.7 s, and no walkthrough opened in the next ten seconds.
 
 ## Done when
 
