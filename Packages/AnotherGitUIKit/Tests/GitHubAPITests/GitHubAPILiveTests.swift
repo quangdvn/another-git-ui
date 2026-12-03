@@ -184,6 +184,27 @@ struct GitHubAPILiveTests {
         #expect(found[commits[0]]?.state == "MERGED")
     }
 
+    /// M7 step 5: this repository's references, in one query: a merged pull request, a closed draft, and a number
+    /// nothing has, which GitHub answers with null beside a `NOT_FOUND` error.
+    @Test func referencesOfThisRepository() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let cli = GhCLI(path: gh.path, runner: runner)
+        let tokens = TokenProvider(cli: cli)
+        let account = try #require(try await cli.accounts().first { $0.status == .ok && $0.host == "github.com" })
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in
+            try await tokens.token(for: account.id)
+        }
+
+        let found = try await github.references([106, 103, 999_999], owner: "quangdvn", name: "another-git-ui")
+
+        print("live: references \(found.keys.sorted().map { "#\($0) \(found[$0].map { "\($0.kind) \($0.state)" } ?? "")" })")
+        #expect(found[106]?.kind == .pullRequest && found[106]?.state == .merged)
+        #expect(found[106]?.title.hasPrefix("feat: the graph opens at HEAD") == true)
+        #expect(found[103]?.state == .closed)
+        #expect(found[999_999] == nil)
+    }
+
     /// This repository's README at a fixed commit on main: what a pull request without a local clone shows.
     @Test func historyAndBlameOfAFileWithoutAClone() async throws {
         let runner = SubprocessRunner()
