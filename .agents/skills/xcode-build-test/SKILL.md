@@ -29,6 +29,7 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - GitHub's `xcode-27` runner (macOS 27) with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`, because the image's default is 27.1.
   - `actions/checkout` must be v7 or later, which handles this SHA-256 repository. Pin it by SHA.
   - The window, hot-key and snapshot tests pass there, since the runner has a GUI session. A run takes about 7 minutes.
+  - A pull request or push that only changes docs (`**/*.md`, `.agents/**`, `docs/**`, `LICENSE`) starts no run (`paths-ignore`, CR-19). That's safe only while no branch protection or ruleset requires the check; if one ever does, move the skip into the job.
   - Read the results with `GH_TOKEN=… gh run watch <id> --exit-status`.
 - Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
 - `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
