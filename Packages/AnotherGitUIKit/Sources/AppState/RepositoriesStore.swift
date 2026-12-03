@@ -120,6 +120,26 @@ public struct HistoryRow: Identifiable, Sendable, Equatable {
     public var id: String { commit.id }
 }
 
+/// Where the graph's selection goes next (M7): HEAD after the first load, then wherever the user jumps.
+public struct GraphJump: Sendable, Equatable {
+    public var commitID: String
+    /// Counts up, so jumping to the same commit again still moves the view.
+    public var serial: Int
+    /// Asked for by the user, rather than HEAD at the first load.
+    public var byUser = false
+}
+
+/// Why a jump went nowhere, and the command that fixes it when there is one.
+public struct JumpProblem: Sendable, Equatable {
+    public var message: String
+    public var command: String?
+
+    public init(_ message: String, command: String? = nil) {
+        self.message = message
+        self.command = command
+    }
+}
+
 /// One repository's description and the pages of history loaded so far, laid out as a graph.
 @MainActor
 @Observable
@@ -146,6 +166,14 @@ public final class RepositoryStore {
     public internal(set) var branchPullRequests: BranchPullRequests?
     /// The pull request item of each branch pill in the loaded graph (CR-13).
     public internal(set) var refPullRequests: [Ref: BranchPullRequestStatus] = [:]
+    /// The last jump the graph should show (M7).
+    public private(set) var jump: GraphJump?
+    /// How many commits a jump is loading to reach its target, while it does.
+    public private(set) var jumpLoading: Int?
+    /// Why the last jump went nowhere.
+    public var jumpProblem: JumpProblem?
+    /// The default branch's name for the jump menu, such as `origin/main`.
+    public private(set) var defaultBranchName: String?
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
@@ -161,6 +189,9 @@ public final class RepositoryStore {
     @ObservationIgnored private(set) var isShown = false
     @ObservationIgnored private(set) var isStale = false
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var jumps = 0
+    /// Commits loaded past a jump's target, so it doesn't land on the list's last row.
+    static let jumpMargin = 200
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
                 lookUpCommitAuthor: CommitAuthorLookup? = nil, worktreeRoot: URL? = nil) {
@@ -199,14 +230,17 @@ public final class RepositoryStore {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
+        var opensAtHead = info == nil
         repeat {
             isStale = false
-            await loadOnce()
+            await loadOnce(opensAtHead: opensAtHead)
+            opensAtHead = false
         } while isStale && isShown
         startWatching()
     }
 
-    private func loadOnce() async {
+    /// `opensAtHead`: the first load jumps to HEAD as soon as the first page shows, before the slower lookups (M7).
+    private func loadOnce(opensAtHead: Bool) async {
         let started = ContinuousClock.now
         let limit = max(Git.pageSize, rows.count)
         do {
@@ -217,6 +251,8 @@ public final class RepositoryStore {
             if Git.isDetached(info.head) {
                 page = try await git.log(info, limit: limit)
             }
+            // Read before the rows show, so they show with HEAD selected rather than the newest commit first.
+            let headID = opensAtHead ? try? await git.commit(for: .head, in: info) : nil
             let laidOut = await GraphLayout.add(page, to: GraphLayout())
             self.info = info
             layout = laidOut.layout
@@ -226,6 +262,15 @@ public final class RepositoryStore {
             error = nil
             let remote = info.gitHub.map { $0.host == "github.com" ? "github.com" : "other" } ?? "none"
             log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) columns=\(self.graphColumns, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            if let headID {
+                if rows.contains(where: { $0.id == headID }) {
+                    jumps += 1
+                    jump = GraphJump(commitID: headID, serial: jumps)
+                } else {
+                    await performJump(to: .head, quietly: true)
+                }
+            }
+            defaultBranchName = await git.defaultBranchName(in: info.repository)
             // After the first page shows: whether a commit-graph would help, and the pull request worktrees.
             isTreeless = (try? await git.isTreelessClone(info.repository)) ?? false
             let hasGraph = (try? await git.hasCommitGraph(info.repository)) ?? true
@@ -279,6 +324,84 @@ public final class RepositoryStore {
 
     isolated deinit {
         watching?.cancel()
+    }
+
+    /// Selects what `target` names, loading the history down to it first if it's further than the pages loaded: one
+    /// walk finds its place, then one `log` loads up to it (M7). A load under way finishes first.
+    public func jump(to target: JumpTarget) async {
+        while isLoading {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        isLoading = true
+        defer { isLoading = false }
+        await performJump(to: target, quietly: false)
+    }
+
+    /// Runs while `isLoading` is held. `quietly`: HEAD at the first load, where finding nothing (an unborn branch)
+    /// isn't a problem to show.
+    private func performJump(to target: JumpTarget, quietly: Bool) async {
+        guard let info else { return }
+        jumpProblem = nil
+        do {
+            guard let id = try await git.commit(for: target, in: info) else {
+                if !quietly {
+                    jumpProblem = target == .upstream ? await noUpstream(info) : JumpProblem(Self.nothingAt(target))
+                }
+                return
+            }
+            if !rows.contains(where: { $0.id == id }) {
+                let started = ContinuousClock.now
+                guard let position = try await git.position(of: id, in: info) else {
+                    jumpProblem = JumpProblem("Commit \(id.prefix(7)) isn't on a branch or remote branch the graph shows.")
+                    return
+                }
+                let count = position + 1 - rows.count + Self.jumpMargin
+                jumpLoading = count
+                defer { jumpLoading = nil }
+                let page = try await git.log(info, skip: rows.count, limit: count)
+                let laidOut = await GraphLayout.add(page, to: layout)
+                layout = laidOut.layout
+                rows += zip(page, laidOut.rows).map(HistoryRow.init)
+                graphColumns = max(graphColumns, laidOut.rows.map(\.width).max() ?? 1)
+                hasMore = page.count == count
+                log.notice("repository: jumped \(position, privacy: .public) commits deep, loading \(page.count, privacy: .public), in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            }
+            jumps += 1
+            jump = GraphJump(commitID: id, serial: jumps, byUser: !quietly)
+        } catch {
+            jumpProblem = JumpProblem(error.localizedDescription)
+        }
+    }
+
+    /// Why HEAD has no upstream, and the fix: tracking the remote's branch of that name, or pushing it there first.
+    private func noUpstream(_ info: RepositoryInfo) async -> JumpProblem {
+        guard case .branch(let branch) = info.head else {
+            return JumpProblem(Self.nothingAt(.upstream))
+        }
+        guard let remote = info.gitHubRemote ?? info.remotes.first?.name else {
+            return JumpProblem("\(branch) has no upstream: this repository has no remote.")
+        }
+        if await git.hasRemoteBranch(branch, on: remote, in: info.repository) {
+            return JumpProblem("\(branch) doesn't track \(remote)/\(branch) yet. To track it, run:",
+                               command: Git.commandLine(["branch", "--set-upstream-to=\(remote)/\(branch)"]))
+        }
+        return JumpProblem("\(branch) isn't on \(remote) yet, so it has no upstream. To push it and track it, run:",
+                           command: Git.commandLine(["push", "-u", remote, branch]))
+    }
+
+    static func nothingAt(_ target: JumpTarget) -> String {
+        switch target {
+        case .head:
+            "The checked-out branch has no commits yet."
+        case .upstream:
+            "HEAD isn't on a branch, so it has no upstream."
+        case .mergeBase:
+            "There's no default branch to compare with (origin/HEAD, main or master), or it shares no history with HEAD."
+        case .revision(let text):
+            "No commit is named \u{201C}\(text)\u{201D}. Try a SHA, a branch, a tag or a date such as 2026-12-01."
+        case .date(let date):
+            "No commit on these branches was made by \(date.formatted(date: .abbreviated, time: .omitted))."
+        }
     }
 
     /// The next page, when the list scrolls to its end.

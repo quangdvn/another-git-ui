@@ -11,6 +11,8 @@ struct RepositoryView: View {
     /// Opens one of the repository's pull requests in the app (CR-13).
     var openPullRequest: ((Int) async -> LinkOutcome)?
     @State private var selection: HistoryRow.ID?
+    /// The last of the store's jumps the graph has moved to (M7).
+    @State private var handledJump = 0
     /// A history or a blame, opened from a diff's context menu, in place of the graph.
     @State private var destination: RepositoryDestination?
     @FocusState private var isHistoryFocused: Bool
@@ -20,7 +22,8 @@ struct RepositoryView: View {
         VStack(alignment: .leading, spacing: 0) {
             RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
                              branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo,
-                             pullRequest: store.headPullRequest, openPullRequest: open) {
+                             pullRequest: store.headPullRequest, openPullRequest: open,
+                             jump: destination == nil ? jumpControl : nil, jumpLoading: store.jumpLoading) {
                 destination = .compare
             }
                 .padding(.horizontal, 20)
@@ -125,8 +128,24 @@ struct RepositoryView: View {
                         proxy.scrollTo(selection)
                     }
                 }
+                // HEAD at the first load, then each jump (M7); one already shown doesn't move the selection again.
+                .onChange(of: store.jump, initial: true) { _, jump in
+                    guard let jump, jump.serial > handledJump, store.rows.contains(where: { $0.id == jump.commitID }) else { return }
+                    handledJump = jump.serial
+                    selection = jump.commitID
+                    proxy.scrollTo(jump.commitID, anchor: .center)
+                    if jump.byUser {
+                        isHistoryFocused = true
+                    }
+                }
                 .environment(\.branchPullRequestMenu, BranchPullRequestMenu(statuses: store.refPullRequests, open: open))
             }
+        }
+    }
+
+    private var jumpControl: JumpControl {
+        JumpControl(defaultBranch: store.defaultBranchName, problem: store.jumpProblem, serial: store.jump?.serial ?? 0) { target in
+            Task { await store.jump(to: target) }
         }
     }
 
@@ -307,6 +326,10 @@ struct RepositoryHeader: View {
     /// The checked-out branch's pull request, or how to open one (CR-13).
     var pullRequest: BranchPullRequestStatus?
     var openPullRequest: ((BranchPullRequestStatus) -> Void)?
+    /// Nil hides "Jump…" (M7).
+    var jump: JumpControl?
+    /// How many commits a jump is loading, while it does.
+    var jumpLoading: Int?
     /// Nil hides "Compare…".
     var onCompare: (() -> Void)?
 
@@ -317,8 +340,16 @@ struct RepositoryHeader: View {
                     .font(Theme.display(24))
                     .foregroundStyle(Theme.text)
                 Spacer()
+                if let jumpLoading {
+                    Text("Loading \(jumpLoading.formatted()) commits…")
+                        .font(.callout)
+                        .foregroundStyle(Theme.textSecondary)
+                }
                 if isLoading {
                     ProgressView().controlSize(.small)
+                }
+                if let jump, info != nil {
+                    JumpButton(control: jump)
                 }
                 if let onCompare, info != nil {
                     Button("Compare…", systemImage: "arrow.left.arrow.right", action: onCompare)
