@@ -58,6 +58,21 @@ struct RepositoryGroupHeader: View {
     }
 }
 
+/// Stands in for the repositories at launch, until each one's account is worked out, so that they then appear at once,
+/// each in its section (BF-18).
+struct RepositoriesLoadingRow: View {
+    var body: some View {
+        Label {
+            Text("Loading repositories…")
+        } icon: {
+            ProgressView().controlSize(.small)
+        }
+        .foregroundStyle(Theme.textSecondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Loading repositories")
+    }
+}
+
 /// "Account ▸" in a repository's context menu: choose one of the accounts, or go back to detecting it.
 struct RepositoryAccountMenu: View {
     let model: AppModel

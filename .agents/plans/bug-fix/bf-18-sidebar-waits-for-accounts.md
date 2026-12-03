@@ -1,6 +1,6 @@
 # BF-18: at launch, repositories jump into their sections a few seconds late
 
-Reported by the owner on 2026-12-03: "The left menu of list of repositories, it takes few seconds to load the accounts, while the repo display immediately, can we have a small loading time, so that when it displays, it displays all the repo in corresponding sections? You can re-open the app to witness that small timeframe". Status: open.
+Reported by the owner on 2026-12-03: "The left menu of list of repositories, it takes few seconds to load the accounts, while the repo display immediately, can we have a small loading time, so that when it displays, it displays all the repo in corresponding sections? You can re-open the app to witness that small timeframe". Status: fixed 2026-12-03 (`fix/sidebar-loading`).
 
 ## Cause
 
@@ -28,11 +28,12 @@ Reported by the owner on 2026-12-03: "The left menu of list of repositories, it 
 
 ## Steps
 
-1. [ ] AppState:
+1. [x] AppState:
    - the model says when the repositories' sections are ready: after the first pass, when gh has no account, or after 5 s;
    - the first pass runs alongside the inbox refresh;
    - the repositories are worked out together.
-2. [ ] AppUI: the sidebar shows the loading row until then.
+2. [x] AppUI: the sidebar shows the loading row until then.
+   - Amended while implementing: refreshing a single repository doesn't end the wait, even with no account yet. Adding one before gh has answered would otherwise end it early. Only the first full pass, run after gh's answer, does.
 
 → verify:
 - Tests:
@@ -43,6 +44,21 @@ Reported by the owner on 2026-12-03: "The left menu of list of repositories, it 
   - the existing account-detection tests still pass, with the repositories worked out together.
 - Snapshots of the loading row, in light and dark.
 - A real run: quit and reopen the app. The sidebar shows the loading row, then every repository in its section at once. The log says how long it took.
+
+- Evidence:
+  - Tests:
+    - `repositoriesAreWorkedOutTogetherSharingLookups`: six repositories are inspected at the same time, with one keys request per account;
+    - `theSidebarWaitsForTheFirstPassAndNotForTheInbox`: a single repository's refresh keeps the wait. The full pass ends it while the inbox's request is still held;
+    - `theSidebarNeverWaitsForever`: no gh account ends the wait, and so does the time limit, with nothing worked out;
+    - `sidebarLoadingRowRendersInLightAndDark`.
+  - The package and its tests build with zero warnings.
+  - A real run of the installed Release build, 2026-12-03 (Computer Use):
+    - the first look after launch showed only the "Loading repositories" row (and Add Repository…) in the Repositories section;
+    - a moment later, the pinned repository, the three accounts' sections, Other GitHub and Local only all appeared together.
+  - The log, from the window appearing:
+    - gh answered at 1.2 s;
+    - "repositories: sections shown after 3280 ms (worked out)", at 2.9 s (it was 6.25 s);
+    - that was before the inbox refresh ended, at 3.0 s.
 
 ## Done when
 

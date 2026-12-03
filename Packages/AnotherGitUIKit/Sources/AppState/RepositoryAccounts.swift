@@ -54,8 +54,9 @@ public final class RepositoryAccounts {
 
     public private(set) var states: [Repository: State] = [:]
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var keys: [AccountID: Set<String>] = [:]
-    @ObservationIgnored private var access: [String: RepositoryAccess] = [:]
+    /// Lookups in flight or done: repositories worked out at the same time share one request.
+    @ObservationIgnored private var keys: [AccountID: Task<Set<String>?, Never>] = [:]
+    @ObservationIgnored private var access: [String: Task<RepositoryAccess?, Never>] = [:]
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -88,11 +89,16 @@ public final class RepositoryAccounts {
         defaults.dictionary(forKey: SettingsKey.repositoryAccounts) as? [String: String] ?? [:]
     }
 
-    /// Works out the account of each of `repositories`. One at a time: keys and access answers are cached, so
-    /// most repositories need no request at all.
+    /// Works out the account of each of `repositories`, all at the same time (BF-18). Keys and access answers are
+    /// cached, and shared while in flight, so most repositories need no request at all.
     public func refresh(_ repositories: [Repository], accounts: [AccountID], lookup: Lookup) async {
-        for repository in repositories {
-            states[repository] = await detect(repository, accounts: accounts, lookup: lookup)
+        await withTaskGroup(of: (Repository, State).self) { group in
+            for repository in repositories {
+                group.addTask { (repository, await self.detect(repository, accounts: accounts, lookup: lookup)) }
+            }
+            for await (repository, state) in group {
+                states[repository] = state
+            }
         }
     }
 
@@ -168,21 +174,25 @@ public final class RepositoryAccounts {
     }
 
     private func keys(of account: AccountID, lookup: Lookup) async -> Set<String>? {
-        if let cached = keys[account] {
-            return cached
+        let task = keys[account] ?? Task { await lookup.keys(account) }
+        keys[account] = task
+        let fetched = await task.value
+        if fetched == nil, keys[account] == task {
+            keys[account] = nil
         }
-        let fetched = await lookup.keys(account)
-        keys[account] = fetched
         return fetched
     }
 
     private func access(of account: AccountID, to repository: GitHubRepository, lookup: Lookup) async -> RepositoryAccess {
         let key = "\(account.storageKey)|\(repository.host)/\(repository.fullName.lowercased())"
-        if let cached = access[key] {
-            return cached
+        let task = access[key] ?? Task { await lookup.access(account, repository) }
+        access[key] = task
+        guard let fetched = await task.value else {
+            if access[key] == task {
+                access[key] = nil
+            }
+            return RepositoryAccess.none
         }
-        guard let fetched = await lookup.access(account, repository) else { return RepositoryAccess.none }
-        access[key] = fetched
         return fetched
     }
 }

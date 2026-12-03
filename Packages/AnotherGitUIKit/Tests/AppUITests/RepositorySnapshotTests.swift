@@ -82,6 +82,22 @@ import Testing
         }
     }
 
+    /// BF-18: the row that stands in for the repositories at launch.
+    @Test func sidebarLoadingRowRendersInLightAndDark() throws {
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = List {
+                Section("Repositories") {
+                    RepositoriesLoadingRow()
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(height: 90)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 260, appearance: appearance, name: "sidebar-loading-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     /// CR-13: a commit row offers one item per pull request, so a branch and its upstream share one; Create names its
     /// branch; an unpushed branch or a tag offers nothing.
     @Test func aRowOffersOneItemPerPullRequest() {

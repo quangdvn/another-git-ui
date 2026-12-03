@@ -52,6 +52,12 @@ public final class AppModel {
     public private(set) var accountSwitchError: String?
     /// The walkthrough is open (CR-11).
     public private(set) var isWalkthroughShown = false
+    /// At launch, until each linked repository's account is worked out, so the sidebar can show them all at once, each
+    /// in its section (BF-18). It also ends when gh has no account, or after `groupingTimeLimit`.
+    public private(set) var isGroupingRepositories = true
+    /// The longest the sidebar waits for the repositories' sections at launch (BF-18).
+    static let groupingTimeLimit: Duration = .seconds(5)
+    @ObservationIgnored private let createdAt = ContinuousClock.now
     /// Bumping it opens the walkthrough again for people who saw an older one.
     public static let walkthroughVersion = 1
 
@@ -261,7 +267,12 @@ public final class AppModel {
     /// to be another one reload, so their commits look up their pull requests with it.
     public func refreshRepositoryAccounts(_ only: [Repository]? = nil) async {
         let ids = accounts.accounts.map(\.id)
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            if only == nil {
+                endGrouping("no gh account")
+            }
+            return
+        }
         let before = repositoryAccounts.states
         let git = git
         let lookup = RepositoryAccounts.Lookup(
@@ -270,6 +281,9 @@ public final class AppModel {
             access: { [weak self] account, repository in try? await self?.session(for: account)?.client.repositoryAccess(owner: repository.owner, name: repository.name) }
         )
         await repositoryAccounts.refresh(only ?? repositories.repositories, accounts: ids, lookup: lookup)
+        if only == nil {
+            endGrouping("worked out")
+        }
         for (repository, store) in histories where before[repository] != repositoryAccounts.states[repository] {
             Task { await store.load() }
         }
@@ -314,6 +328,7 @@ public final class AppModel {
     /// For the app's lifetime: check gh and refresh, then re-check after every login, logout or switch
     /// made in a terminal, poll notifications for new review requests, and keep the inbox fresh.
     public func run() async {
+        Task { await self.stopGroupingAfterTimeLimit() }
         await check()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.watchGhConfig() }
@@ -386,8 +401,23 @@ public final class AppModel {
         accounts.update(from: report)
         showWalkthroughIfNew()
         loadAvatars()
-        await inbox?.refresh()
-        await refreshRepositoryAccounts()
+        // The repositories' accounts are worked out while the inbox refreshes, not after it (BF-18).
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.inbox?.refresh() }
+            group.addTask { await self.refreshRepositoryAccounts() }
+        }
+    }
+
+    /// The sidebar stops waiting for the repositories' sections after `groupingTimeLimit` at the latest (BF-18).
+    func stopGroupingAfterTimeLimit() async {
+        try? await sleep(Self.groupingTimeLimit)
+        endGrouping("time limit")
+    }
+
+    private func endGrouping(_ reason: String) {
+        guard isGroupingRepositories else { return }
+        isGroupingRepositories = false
+        log.notice("repositories: sections shown after \(Int((ContinuousClock.now - self.createdAt) / .milliseconds(1)), privacy: .public) ms (\(reason, privacy: .public))")
     }
 
     /// Each account's avatar for the toolbar and its menu: `GET /user`, once per account and launch.
