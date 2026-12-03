@@ -70,6 +70,10 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - Every 1,000 items in a `LazyVStack` add ~1.2 ms a step.
   - With 20,201 graph rows after a jump (2026-12-03, Release build, two rows a step): median 8.1 ms and p95 13.3 ms near the top, median 9.4 ms and p95 23.4 ms 20,000 rows down. So a very long list drops some frames deep down.
   - Keep per-row modifiers few, and rerun the benchmark after changing a row.
+  - Linked subjects (M7, 2026-12-03): on a repository where every subject has a link, a two-row step went from a median of 5.8 ms to 8.6 ms (p95 7.3 to 9.8); git/git 6.6 to 7.2. Parsing takes 46 µs a subject; the rest is laying out an `AttributedString`, and colored runs cost as much as links. So rows keep links but no popover or task.
+- Accessibility of lazy stacks and attributed text (M7, 2026-12-03):
+  - A lazy stack inside another, wholly out of view, reports an infinite frame, and reading the window then fails. Put several diffs' rows in one lazy stack (`DiffRows.rows`).
+  - A `Text` whose links change while its words don't keeps its old links for accessibility, so give it `.id(links)`.
 - Accessibility: a row that shows one thing (a commit, a diff line, a blame line) is one VoiceOver element with a spoken label. Its context-menu items become `accessibilityActions`. Icon-only buttons get `.accessibilityLabel`; `.help` is only a hint.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 

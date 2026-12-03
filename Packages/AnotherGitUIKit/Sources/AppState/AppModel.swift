@@ -56,6 +56,8 @@ public final class AppModel {
     public private(set) var accountSwitchError: String?
     /// The walkthrough is open (CR-11).
     public private(set) var isWalkthroughShown = false
+    /// The user's own autolink patterns (Settings ▸ Autolinks), for every repository (M7).
+    public private(set) var customAutolinks: [CustomAutolink]
     /// At launch, until each linked repository's account is worked out, so the sidebar can show them all at once, each
     /// in its section (BF-18). It also ends when gh has no account, or after `groupingTimeLimit`.
     public private(set) var isGroupingRepositories = true
@@ -97,6 +99,7 @@ public final class AppModel {
         self.makeTransport = makeTransport
         self.userAgent = userAgent
         self.updates = UpdateCheck(currentVersion: appVersion, feed: ReleaseFeed(transport: makeTransport(), userAgent: userAgent), defaults: defaults)
+        customAutolinks = defaults.data(forKey: SettingsKey.autolinks).flatMap { try? JSONDecoder().decode([CustomAutolink].self, from: $0) } ?? []
         // Before any window exists: the app reopens where it was (CR-16), and the saved account's cached inbox is in
         // the first frame.
         navigation.restore(from: defaults, repositories: repositories.repositories)
@@ -170,9 +173,25 @@ public final class AppModel {
         }, lookUpCommitAuthor: { [weak self] gitHub, id in
             guard let client = await self?.client(for: repository, host: gitHub.host) else { return .unknownCommit }
             return try await client.commitAuthor(id, owner: gitHub.owner, name: gitHub.name)
+        }, lookUpReferences: { [weak self] gitHub, numbers in
+            guard let client = await self?.client(for: repository, host: gitHub.host) else { throw CancellationError() }
+            return try await client.references(numbers, owner: gitHub.owner, name: gitHub.name)
+        }, lookUpAutolinks: { [weak self] gitHub in
+            guard let client = await self?.client(for: repository, host: gitHub.host) else { return [] }
+            return try await client.repositoryAutolinks(owner: gitHub.owner, name: gitHub.name)
         }, worktreeRoot: worktreeRoot)
+        store.userAutolinks = customAutolinks
         histories[repository] = store
         return store
+    }
+
+    /// Saves the user's autolink patterns and gives them to every repository (M7).
+    public func setCustomAutolinks(_ autolinks: [CustomAutolink]) {
+        customAutolinks = autolinks
+        defaults.set(try? JSONEncoder().encode(autolinks), forKey: SettingsKey.autolinks)
+        for store in histories.values {
+            store.userAutolinks = autolinks
+        }
     }
 
     /// Opens a linked repository's pull request in the app, read with the repository's own account (CR-03), which can
