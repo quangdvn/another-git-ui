@@ -1,6 +1,6 @@
 # CR-19: pull requests that only change docs skip CI
 
-Asked by the owner on 2026-12-03: "can we modify the CI rule so that, docs-related PR does not need to pass the build, which takes lots of time?". Status: open.
+Asked by the owner on 2026-12-03: "can we modify the CI rule so that, docs-related PR does not need to pass the build, which takes lots of time?". Status: done 2026-12-03 (`chore/ci-skips-docs`).
 
 ## Answer
 
@@ -29,7 +29,7 @@ Asked by the owner on 2026-12-03: "can we modify the CI rule so that, docs-relat
   - The workflow parses (PyYAML): `push` (`branches: [main]`) and `pull_request` each carry the four `paths-ignore` patterns. In GitHub's globs, `**/` also matches the root, so `**/*.md` covers README.md and AGENTS.md.
   - Every docs path in the repository matches them: AGENTS.md, README.md, everything under `.agents/`, `docs/images/` and LICENSE.
   - This pull request runs CI, since it changes the workflow.
-  - Still to come: the first docs-only pull request after this one, whose plan tick records it.
+  - The first docs-only pull request after it, `docs/cr-14-released` (CR-14's release evidence and this note), started no CI run.
 
 → verify:
 - This change's own pull request runs CI, since it changes the workflow.
