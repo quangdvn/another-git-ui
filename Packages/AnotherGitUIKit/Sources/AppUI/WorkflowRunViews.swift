@@ -46,18 +46,23 @@ struct WorkflowRunView: View {
             if let run = store.run {
                 JobStateIcon(state: RunState.of(run))
                     .font(.title3)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(run.name)
                             .font(Theme.heading(19))
                             .foregroundStyle(Theme.text)
+                            .accessibilityLabel("\(run.name), \(JobStateIcon.label(RunState.of(run)))")
                         Text(verbatim: "#\(run.number)" + (run.attempt > 1 ? " · attempt \(run.attempt)" : ""))
                             .foregroundStyle(Theme.textTertiary)
                     }
-                    Text(Self.subtitle(run, jobs: store.jobs, now: .now))
-                        .font(.callout)
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
+                    // Ticks each second, so a running run's time counts up between refreshes.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(Self.subtitle(run, jobs: store.jobs, now: context.date))
+                            .font(.callout)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
             } else {
                 Text("Workflow run")
@@ -236,8 +241,13 @@ struct JobRowButton: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if job.status == .inProgress || job.status == .completed,
-                   let duration = JobDuration.text(start: job.startedAt, end: job.completedAt, now: .now) {
+                if job.status == .inProgress {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(JobDuration.text(start: job.startedAt, end: nil, now: context.date) ?? "")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                } else if job.status == .completed, let duration = JobDuration.text(start: job.startedAt, end: job.completedAt, now: .now) {
                     Text(duration)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
@@ -270,7 +280,8 @@ struct JobStateIcon: View {
     var body: some View {
         Group {
             if state == .running {
-                ProgressView().controlSize(.small)
+                // Hidden from VoiceOver: inside a button it would take over the row's role. The label says "running".
+                ProgressView().controlSize(.small).accessibilityHidden(true)
             } else {
                 let (symbol, color) = Self.symbol(state)
                 Image(systemName: symbol).foregroundStyle(color)
@@ -317,10 +328,12 @@ struct WorkflowJobPanel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         JobStateIcon(state: JobState(job))
+                            .accessibilityHidden(true)
                         Text(job.name)
                             .font(Theme.heading(16))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
+                            .accessibilityLabel("\(job.name), \(JobStateIcon.label(JobState(job)))")
                     }
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         ScrollView {
