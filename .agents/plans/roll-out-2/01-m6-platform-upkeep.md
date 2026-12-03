@@ -26,13 +26,17 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
    - Concurrent refreshes share one `gh auth token` call. A 401 on a token that has already been replaced keeps the newer token.
    - The opt-in is `gh auth login --expiring` or `gh config set expiring_credentials enabled` (not `oauth_refresh_tokens`).
    → verify: tests with an injected clock (fresh, aged, concurrent 401s, a stale 401); a real run whose log shows a re-read after 9 minutes while requests keep working. The owner's accounts don't use expiring credentials, and opting in means `gh auth login`, which agents never run, so a check with an opted-in account is left to the owner.
-2. [ ] `HostFeatures` per account host, read once per launch:
+2. [x] `HostFeatures` per account host, read once per launch:
    - stacks, the merge queue and agent merge, from one GraphQL query of `__type(name:)` lookups (`PullRequestStack`, `EnqueuePullRequestInput`, `EnablePullRequestAgentMergeInput`). A missing type comes back `null`;
    - agent tasks, from `GET /agents/tasks?per_page=1`: 200 means yes; 403, 404 or 410 means no;
    - async merge, learned from the first merge: a 404 means no, and the merge falls back (step 3).
    - Event Streams is dropped: nothing in roll-out 2 uses it (see Later).
    - Each feature's own step hides its UI on a host without it (M10, M11, M12).
    → verify: tests with a github.com fake and a GHES fake
+   - Done 2026-12-03 (`feat/host-features`):
+     - `GitHubClient.hostFeatures()` reads once per client, shares the read between concurrent callers, and doesn't keep a failed read. Its callers come with M10 to M12; reading at launch instead added two requests per account to every launch.
+     - `HostFeaturesTests`: github.com (all four), GHES (none, with `/api/v3/agents/tasks`), 403 without the Copilot plan, five callers sharing one read, and a retry after a 502.
+     - Live on github.com: all three accounts have every feature, 0.8–1.2 s for a read (1 GraphQL point, plus `/agents/tasks` on its own `mission_control` limit).
 3. [ ] Merge through `merge-async`.
    - Confirm sends `PUT …/pulls/{n}/merge-async` with:
      - `sha`, the head the user saw;
