@@ -41,7 +41,7 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
      - `GitHubClient.hostFeatures()` reads once per client, shares the read between concurrent callers, and doesn't keep a failed read. Its callers come with M10 to M12; reading at launch instead added two requests per account to every launch.
      - `HostFeaturesTests`: github.com (all four), GHES (none, with `/api/v3/agents/tasks`), 403 without the Copilot plan, five callers sharing one read, and a retry after a 502.
      - Live on github.com: all three accounts have every feature, 0.8–1.2 s for a read (1 GraphQL point, plus `/agents/tasks` on its own `mission_control` limit).
-3. [ ] Merge through `merge-async`.
+3. [x] Merge through `merge-async`.
    - Confirm sends `PUT …/pulls/{n}/merge-async` with:
      - `sha`, the head the user saw;
      - the method;
@@ -54,6 +54,10 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
      - 400: GitHub's message;
      - 404: falls back to the GraphQL mutation, and remembers that for the host.
    → verify: tests for 202, polling, merged, failed, 409 and the 404 fallback; live on a throwaway PR in this repo
+   - Done 2026-12-03 (`fix/merge-async`):
+     - `GitHubClient.requestMerge` and `asyncMerge(id:)`. Failures read "GitHub couldn't merge: <reason>" (`GitHubError.mergeFailed`), and two minutes of pending reads `stillMerging`.
+     - `AsyncMergeTests` (the body, both possible 409 shapes, the 404 remembered, a 400, polling, an ID that isn't a UUID) and `MergeStoreTests` (waiting, `isMerging` true while waiting, a failure, the GraphQL fallback, bypass only for an admin on a blocked PR, giving up after 50 checks).
+     - Live (`MergeLiveTests`, `AGUI_LIVE_MERGE_PR=91`): throwaway PR #91, `test/async-merge-head` into `test/async-merge-base`, merged through the real store in 5.2 s, after 3 checks; GitHub reports it MERGED. The branches were deleted afterwards. The sheet's "Merging…" follows `isMerging`; Computer Use couldn't open the sheet while the owner was using the app, so the label wasn't seen in a window.
 4. [ ] Test hygiene.
    - GitEngine's `Fixture` deletes its temporary repositories. They had piled up to 1,253 `agui-git-*` folders (189 MB) by 2026-12-02, and 62 more on 2026-12-03.
    - The PR detail asks for the first 100 files only (`files(first: 100)`), so viewed marks past 100 files are missing. Page through the rest.

@@ -1,5 +1,7 @@
 import Foundation
+import GHAuth
 import GitHubAPI
+import Shell
 import Synchronization
 import Testing
 @testable import AppState
@@ -58,6 +60,21 @@ import Testing
         ])
     }
 
+    @Test func showsMergingWhileGitHubWorks() async throws {
+        let transport = Self.transport(put: (202, Self.pending), polls: [#"{"status":"merged","details":{"message":"merged","sha":"f00d"}}"#])
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+        let seen = Mutex<[Bool]>([])
+        var store: PullRequestStore!
+        store = PullRequestStore(summary: pullRequest("PR_1"), client: client, sleep: { _ in
+            let merging = await MainActor.run { store.isMerging }
+            seen.withLock { $0.append(merging) }
+        })
+        await store.load()
+        #expect(await store.merge(.squash))
+        #expect(seen.withLock { $0 } == [true])
+        #expect(!store.isMerging)
+    }
+
     @Test func aFailedMergeShowsGitHubsReason() async throws {
         let transport = Self.transport(put: (202, Self.pending), polls: [#"{"status":"failed","details":{"message":"Head branch was modified"}}"#])
         let store = store(transport)
@@ -96,5 +113,32 @@ import Testing
         #expect(store.actionError == GitHubError.stillMerging.localizedDescription)
         #expect(waits.all.count == PullRequestStore.mergeChecks)
         #expect(waits.all.reduce(.zero, +) == .seconds(10 + 40 * 3))
+    }
+}
+
+/// Opt-in, and it writes: `AGUI_LIVE=1 AGUI_LIVE_MERGE_PR=<n> swift test --package-path Packages/AnotherGitUIKit --filter MergeLiveTests`.
+/// Merges throwaway pull request <n> of quangdvn/another-git-ui through `merge-async`, as quangdvn, with the real
+/// polling. It refuses a pull request whose base is `main`, so a test never lands there.
+@MainActor
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1" && ProcessInfo.processInfo.environment["AGUI_LIVE_MERGE_PR"] != nil))
+struct MergeLiveTests {
+    @Test func aThrowawayPullRequestMergesThroughMergeAsync() async throws {
+        let number = try #require(Int(ProcessInfo.processInfo.environment["AGUI_LIVE_MERGE_PR"] ?? ""))
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let tokens = TokenProvider(cli: GhCLI(path: gh.path, runner: runner))
+        let account = AccountID(host: "github.com", login: "quangdvn")
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in try await tokens.token(for: account) }
+        let store = PullRequestStore(summary: try await client.pullRequestSummary(repository: "quangdvn/another-git-ui", number: number), client: client)
+        await store.load()
+        let detail = try #require(store.detail)
+        try #require(detail.baseRef != "main", "a live merge test never merges into main")
+        let started = ContinuousClock.now
+
+        let merged = await store.merge(.squash)
+
+        print("live: merge-async #\(number) \(detail.headRef) → \(detail.baseRef) merged=\(merged) state=\(String(describing: store.detail?.state)) error=\(store.actionError ?? "none") in \(ContinuousClock.now - started)")
+        #expect(merged)
+        #expect(store.detail?.state == .merged)
     }
 }
