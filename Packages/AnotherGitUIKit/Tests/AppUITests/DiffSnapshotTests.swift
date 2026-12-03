@@ -53,4 +53,31 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    /// QA F16: Java files had no syntax colors.
+    @Test func aJavaDiffHasColors() async throws {
+        let file = PullRequestFile(path: "core/src/main/java/org/example/TableScan.java", previousPath: nil, status: "modified", additions: 3, deletions: 1, hunks: UnifiedDiff.parse("""
+        @@ -10,3 +10,5 @@ public class TableScan {
+           @Override
+        -  public String name() { return "scan"; }
+        +  public String name() {
+        +    return "table-scan"; // renamed
+        +  }
+           private final int limit = 100;
+        """))
+        let tokens = await SyntaxHighlighter.shared.highlight(file.hunks ?? [], as: .java)
+        #expect(tokens.count == 5)
+        let items = DiffItem.make([file], layout: .unified, toggled: [], threads: [])
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = DiffRows(items: items, layout: .unified, toggle: { _ in }, openOnGitHub: {}, viewed: { _ in false }, syntax: [file.path: tokens]) {
+                ReviewThreadView(thread: $0, store: nil)
+            } composer: { _, _ in
+                EmptyView()
+            }
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 900, appearance: appearance, name: "diff-java-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

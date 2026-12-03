@@ -19,6 +19,7 @@ import Testing
         Sample(language: .javascript, code: #"function greet() { return "hi"; }"#, expected: [("function", .keyword), ("greet", .function), ("return", .keyword), (#""hi""#, .string)]),
         Sample(language: .python, code: "def greet():  # say hi\n    return True", expected: [("def", .keyword), ("greet", .function), ("# say hi", .comment), ("True", .number)]),
         Sample(language: .go, code: #"func main() { fmt.Println("hi") }"#, expected: [("func", .keyword), ("main", .function), (#""hi""#, .string)]),
+        Sample(language: .java, code: "@Override public String name() { return \"Quang\"; } // greet", expected: [("Override", .keyword), ("public", .keyword), ("String", .type), ("name", .function), (#""Quang""#, .string), ("// greet", .comment)]),
         // A key is a string node too; the more specific `@string.special.key` capture keeps it plain.
         Sample(language: .json, code: #"{"name": "Quang", "stars": 5}"#, expected: [(#""name""#, nil), (#""Quang""#, .string), ("5", .number)]),
         Sample(language: .yaml, code: "name: Quang # owner\nstars: 5", expected: [("name", nil), ("Quang", .string), ("# owner", .comment), ("5", .number)]),
