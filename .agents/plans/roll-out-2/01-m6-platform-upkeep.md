@@ -76,18 +76,24 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
    - Done 2026-12-03 (`feat/java-grammar`):
      - Java highlights from `tree-sitter-java` 0.23.5. All its captures map to the app's token kinds. Tests: a Java sample in `SyntaxHighlighterTests`, and `diff-java-light/dark.png` (keywords, types, methods, strings, comments, numbers).
      - The 4.4 s didn't come back. Measured with a Release build of the package on the QA run's large Java repository (about 8,100 commits, no commit-graph): the first page of 500 commits in 132 ms, each of the newest 8 commits' details in 13–40 ms of git, and highlighting, Java included, in under 8 ms. On this repo the installed app logged its first commit detail in 112 ms, plus 111 ms to load the Swift grammar. Nothing in the commit detail's path was changed. The 4.4 s was likely a cold first `git` after the Mac idled or a Debug build, but neither was recorded, so that stays UNCONFIRMED.
-7. [ ] Release workflow. Pushing a `v*` tag runs `.github/workflows/release.yml`:
+7. [x] Release workflow. Pushing a `v*` tag runs `.github/workflows/release.yml`:
    - it builds the universal app from the tag, as skill `macos-release` does by hand;
    - it zips it with `ditto` and attaches it, with its SHA-256, to a **draft** release.
    - Publishing stays manual, after a real run of that exact zip, downloaded from the draft.
    - Docs-only changes still skip CI (CR-19); tags aren't affected.
    → verify: a throwaway `v0.2.0-rc.1` tag gives a draft release whose zip passes the skill's checks (signature, both architectures, version); then the draft and the tag are deleted
    - Amended while implementing: the workflow refuses a tag that doesn't match the app's version (`v0.3.0` or `v0.3.0-rc.1` for 0.3.0), so the throwaway tag is `v0.2.0-rc.1`, not `v0.2.1-rc.1`. A tag with a `-` makes a prerelease. The draft's notes start with the download steps and the zip's SHA-256, then GitHub's generated list of changes.
-8. [ ] Update notice. Once a day, the app reads this repository's latest release (`GET /repos/quangdvn/another-git-ui/releases/latest`).
+   - Done 2026-12-03 (`chore/release-workflow`, #96):
+     - Throwaway `v0.2.0-rc.1`: run 47050127544 built, checked, zipped and drafted a prerelease. Its 8.1 MB zip's SHA-256 matched the notes, `codesign --verify --deep --strict` passed with `adhoc,runtime` and no team, and it had both architectures, version 0.2.0 and no sandbox. The draft and the tag were then deleted.
+     - Then v0.3.0 came from it: run 47052332885 drafted it, its zip was checked and real-run, and the release was published (skill `macos-release` now follows this flow).
+8. [x] Update notice. Once a day, the app reads this repository's latest release (`GET /repos/quangdvn/another-git-ui/releases/latest`).
    - The request is unauthenticated, since the repository is public, and cached with its ETag.
    - When the release is newer than the running app, the app menu and Settings say "Another Git UI X.Y.Z is available", linking to the release page.
    - A switch in Settings turns the check off. Nothing is downloaded or installed.
    → verify: tests with a newer, the same and an older tag, and a 304; a real run against v0.2.0 (no notice) and a faked newer release
+   - Done 2026-12-03 (`feat/update-notice`, #97):
+     - `ReleaseFeed` (no token, ETag) and `UpdateCheck` (once a day, kept in UserDefaults). The newer release shows in the app menu and in **Settings › Updates**, with the switch. Tests: `ReleaseFeedTests`, `UpdateCheckTests` (version order, daily, ETag, newest, off, relaunch, retry), and `UpdatesSectionTests` (snapshots).
+     - Real run (v0.3.0 from the draft): at launch the log said `updates: up to date (latest 0.2.0, running 0.3.0)`, and Settings › Updates said "You have the newest release, 0.3.0." With a newer release (9.9.9) saved in the app's defaults, Settings showed "Another Git UI 9.9.9 is available." and "Open the Release Page"; the entry was then removed. Computer Use can't open the menu bar, so the menu item, which reads the same value, wasn't seen.
 
 ## Done when
 
