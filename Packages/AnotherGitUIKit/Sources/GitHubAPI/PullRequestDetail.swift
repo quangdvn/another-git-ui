@@ -72,8 +72,11 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         public var name: String
         public var outcome: Outcome
         public var url: URL?
-        /// The Actions job ID for check runs, used to fetch logs.
+        /// The Actions job ID, which has a log. Nil for statuses and for other apps' check runs (such as GitGuardian's),
+        /// whose results live on their own site (BF-19).
         public var jobID: Int?
+        /// The Actions run the job belongs to.
+        public var workflowRunID: Int? = nil
     }
 
     public var id: String
@@ -189,7 +192,7 @@ enum PullRequestQuery {
             contexts(first: 100) {
               nodes {
                 __typename
-                ... on CheckRun { name status conclusion detailsUrl databaseId }
+                ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { slug } workflowRun { databaseId } } }
                 ... on StatusContext { context state targetUrl }
               }
             }
@@ -244,9 +247,16 @@ enum PullRequestQuery {
             var conclusion: String?
             var detailsUrl: URL?
             var databaseId: Int?
+            var checkSuite: CheckSuite?
             var context: String?
             var state: String?
             var targetUrl: URL?
+        }
+        struct CheckSuite: Decodable, Sendable {
+            struct App: Decodable, Sendable { var slug: String? }
+            struct Run: Decodable, Sendable { var databaseId: Int? }
+            var app: App?
+            var workflowRun: Run?
         }
         struct Rollup: Decodable, Sendable { var state: String; var contexts: Nodes<Context> }
         struct PendingReview: Decodable, Sendable {
@@ -358,7 +368,13 @@ enum PullRequestQuery {
                 case ("COMPLETED", _): .failure
                 default: .pending
                 }
-                return .init(id: "\(index)", name: context.name ?? "Check", outcome: outcome, url: context.detailsUrl, jobID: context.databaseId)
+                // Only an Actions job's check run ID is a job ID with a log.
+                let isActionsJob = context.checkSuite?.app?.slug == "github-actions"
+                return .init(
+                    id: "\(index)", name: context.name ?? "Check", outcome: outcome, url: context.detailsUrl,
+                    jobID: isActionsJob ? context.databaseId : nil,
+                    workflowRunID: isActionsJob ? context.checkSuite?.workflowRun?.databaseId : nil
+                )
             }
             let outcome: PullRequestDetail.Check.Outcome = switch context.state {
             case "SUCCESS": .success

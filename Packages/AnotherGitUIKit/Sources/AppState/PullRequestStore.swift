@@ -148,6 +148,14 @@ public final class PullRequestStore {
         return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
     }
 
+    /// An Actions job's state and steps, to follow it while it runs: its log exists only once it's finished (BF-19).
+    public func job(for check: PullRequestDetail.Check) async throws -> WorkflowJob {
+        guard let jobID = check.jobID else {
+            throw GitHubError.http(status: 404, message: "Only GitHub Actions jobs have logs here.")
+        }
+        return try await client.job(repository: summary.repository, id: jobID)
+    }
+
     public func jobLog(for check: PullRequestDetail.Check) async throws -> String {
         guard let jobID = check.jobID else {
             throw GitHubError.http(status: 404, message: "Only GitHub Actions jobs have logs here.")

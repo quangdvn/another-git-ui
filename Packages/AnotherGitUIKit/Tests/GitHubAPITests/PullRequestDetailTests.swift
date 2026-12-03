@@ -27,10 +27,11 @@ import Testing
          "comments":{"nodes":[]}}]},
       "reviews":{"nodes":[{"id":"PRR_pending","comments":{"totalCount":2}}]},
       "statusCheckRollup":{"state":"FAILURE","contexts":{"nodes":[
-        {"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/octo-org/app/actions/runs/1/job/11","databaseId":11},
-        {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":null,"databaseId":12},
-        {"__typename":"CheckRun","name":"lint","status":"IN_PROGRESS","conclusion":null,"detailsUrl":null,"databaseId":13},
-        {"__typename":"StatusContext","context":"ci/legacy","state":"PENDING","targetUrl":"https://ci.example.com/1"}]}}
+        {"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/octo-org/app/actions/runs/1/job/11","databaseId":11,"checkSuite":{"app":{"slug":"github-actions"},"workflowRun":{"databaseId":7}}},
+        {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":null,"databaseId":12,"checkSuite":{"app":{"slug":"github-actions"},"workflowRun":{"databaseId":7}}},
+        {"__typename":"CheckRun","name":"lint","status":"IN_PROGRESS","conclusion":null,"detailsUrl":null,"databaseId":13,"checkSuite":{"app":{"slug":"github-actions"},"workflowRun":{"databaseId":7}}},
+        {"__typename":"StatusContext","context":"ci/legacy","state":"PENDING","targetUrl":"https://ci.example.com/1"},
+        {"__typename":"CheckRun","name":"GitGuardian Security Checks","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://dashboard.gitguardian.com","databaseId":21,"checkSuite":{"app":{"slug":"gitguardian"},"workflowRun":null}}]}}
     }},"rateLimit":{"cost":1,"remaining":4990}}}
     """#
 
@@ -69,9 +70,13 @@ import Testing
         #expect(detail.pendingReviewID == "PRR_pending")
         #expect(detail.pendingCommentCount == 2)
         #expect(detail.threads[0].comments.first?.body == "Use `Canvas` here?")
-        #expect(detail.checks.map(\.outcome) == [.success, .failure, .pending, .pending])
-        #expect(detail.checks.map(\.name) == ["build", "test", "lint", "ci/legacy"])
+        #expect(detail.checks.map(\.outcome) == [.success, .failure, .pending, .pending, .success])
+        #expect(detail.checks.map(\.name) == ["build", "test", "lint", "ci/legacy", "GitGuardian Security Checks"])
         #expect(detail.checks[0].jobID == 11)
+        #expect(detail.checks[0].workflowRunID == 7)
+        // Another app's check run isn't an Actions job, so it has no log here (BF-19).
+        #expect(detail.checks[4].jobID == nil)
+        #expect(detail.checks[4].workflowRunID == nil)
         #expect(detail.checkState == .failure)
 
         let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
