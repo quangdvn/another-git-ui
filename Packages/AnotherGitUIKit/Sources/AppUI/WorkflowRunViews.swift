@@ -375,6 +375,8 @@ struct WorkflowJobPanel: View {
     private func stepRow(_ step: WorkflowJob.Step, hasLog: Bool, now: Date) -> some View {
         let state = JobState(WorkflowJob(id: step.number, name: step.name, status: step.status, conclusion: step.conclusion))
         let isSelected = hasLog && step.number == (selectedStep ?? store.log?.firstToShow?.step)
+        // Only a step with lines opens, as on GitHub: a skipped step prints nothing.
+        let hasLines = hasLog && store.log?.sections.contains { $0.step == step.number && !$0.lines.isEmpty } == true
         return Button { selectedStep = step.number } label: {
             HStack(spacing: 8) {
                 JobStateIcon(state: state)
@@ -393,7 +395,7 @@ struct WorkflowJobPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!hasLog)
+        .disabled(!hasLines)
         .background(isSelected ? Theme.accentStrong.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .accessibilityLabel("\(step.name), \(JobStateIcon.label(state))")
     }
