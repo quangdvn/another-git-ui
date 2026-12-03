@@ -19,26 +19,41 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
 
 ## Steps
 
-1. [ ] Expiring tokens: `TokenProvider` keeps a token only for its lifetime.
-   - Read the expiry when gh exposes it; otherwise re-read after 50 minutes.
+1. [ ] Expiring tokens: `TokenProvider` keeps a token at most 9 minutes, then reads it again.
+   - Amended 2026-12-03 after research: gh's JSON reports no expiry, but `gh auth token` refreshes an expiring token once it's within 10 minutes of expiry (`refreshExpiryLeeway`, cli/cli `internal/config/refreshable.go`). So every token gh hands out lives at least 10 more minutes, and 9 minutes is safe for any account, expiring or not. The planned 50 minutes could have held an expired token for 40.
+   - The clock is `ContinuousClock`, which keeps counting while the Mac sleeps.
    - Refresh on the first 401, then retry once (already done).
-   - Two refreshes at once share one `gh auth token` call.
-   → verify: tests for expiry and concurrent refresh; a live check with an opted-in account (`gh config set oauth_refresh_tokens true`, the setting the changelog names; confirm the key when implementing)
-2. [ ] `HostFeatures` per account host: stacks, merge queue, async merge, agent tasks, Event Streams.
-   - Each is probed lazily with one cheap request and cached per launch. A 404 or 410 means "not here".
-   - Views hide what's missing instead of failing.
-   → verify: tests with a github.com fake and a GHES fake; GHES shows no stack UI
-3. [ ] Merge through `merge-async`: Confirm enqueues the merge, shows "Merging…", polls the job until it's done, then reloads.
-   - Fall back to the GraphQL mutation on hosts without async merge.
-   - Keep BF-04's permission gate.
-   → verify: tests for 202, poll, done and failed; live on a throwaway PR in this repo
+   - Concurrent refreshes share one `gh auth token` call. A 401 on a token that has already been replaced keeps the newer token.
+   - The opt-in is `gh auth login --expiring` or `gh config set expiring_credentials enabled` (not `oauth_refresh_tokens`).
+   → verify: tests with an injected clock (fresh, aged, concurrent 401s, a stale 401); a real run whose log shows a re-read after 9 minutes while requests keep working. The owner's accounts don't use expiring credentials, and opting in means `gh auth login`, which agents never run, so a check with an opted-in account is left to the owner.
+2. [ ] `HostFeatures` per account host, read once per launch:
+   - stacks, the merge queue and agent merge, from one GraphQL query of `__type(name:)` lookups (`PullRequestStack`, `EnqueuePullRequestInput`, `EnablePullRequestAgentMergeInput`). A missing type comes back `null`;
+   - agent tasks, from `GET /agents/tasks?per_page=1`: 200 means yes; 403, 404 or 410 means no;
+   - async merge, learned from the first merge: a 404 means no, and the merge falls back (step 3).
+   - Event Streams is dropped: nothing in roll-out 2 uses it (see Later).
+   - Each feature's own step hides its UI on a host without it (M10, M11, M12).
+   → verify: tests with a github.com fake and a GHES fake
+3. [ ] Merge through `merge-async`.
+   - Confirm sends `PUT …/pulls/{n}/merge-async` with:
+     - `sha`, the head the user saw;
+     - the method;
+     - `merge_action: direct_merge`, as today; M11 adds the queue;
+     - `bypass_rules`, only when an admin merges a blocked PR (BF-04's gate).
+   - Handling the answer:
+     - 202: the sheet shows "Merging…" and polls `GET …/merge-async/{uuid}` until it's `merged` or `failed`, then reloads;
+     - 200: already merged or queued;
+     - 409: polls the UUID of the merge already pending;
+     - 400: GitHub's message;
+     - 404: falls back to the GraphQL mutation, and remembers that for the host.
+   → verify: tests for 202, polling, merged, failed, 409 and the 404 fallback; live on a throwaway PR in this repo
 4. [ ] Test hygiene.
    - GitEngine's `Fixture` deletes its temporary repositories. They had piled up to 1,253 `agui-git-*` folders (189 MB) by 2026-12-02, and 62 more on 2026-12-03.
    - The PR detail asks for the first 100 files only (`files(first: 100)`), so viewed marks past 100 files are missing. Page through the rest.
    → verify: `$TMPDIR` holds no new `agui-git-*` folders after a full `swift test`; a 150-file fixture shows every file's viewed state
-5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com. It's read-only, except on a throwaway PR in this repo.
+5. [ ] Live smoke suite (`AGUI_LIVE=1`) covers steps 1 to 3 against github.com: a token read again after a short lifetime, the host features of github.com, and an async merge. It's read-only, except on a throwaway PR in this repo.
    → verify: a green run, logged with counts and costs only
 6. [ ] From the QA run (F16): a Java grammar, and a quicker first commit detail (4.4 s cold in the run). Measure where the time goes before changing anything.
+   - Java comes from `tree-sitter-java` 0.23.5, pinned exact. It's `parser.c` with no external scanner, so the scanner problem that pinned older JavaScript, Python and YAML releases doesn't apply.
    → verify: a Java snapshot with colors; the first detail's time logged before and after
 7. [ ] Release workflow. Pushing a `v*` tag runs `.github/workflows/release.yml`:
    - it builds the universal app from the tag, as skill `macos-release` does by hand;
@@ -54,7 +69,8 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
 
 ## Done when
 
-- A token that expires mid-session, a GHES account, and a PR that needs async merging all work without errors, and the live suite proves it.
+- A token that expires mid-session and a PR merged through `merge-async` work without errors, and the live suite proves it on github.com.
+- A GHES account sees no feature its server lacks. No GHES server is available, so fakes cover it.
 - A tag becomes a draft release with the app attached, without a local build.
 - The app tells its users when a newer release exists.
 
