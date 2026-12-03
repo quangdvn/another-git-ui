@@ -122,7 +122,7 @@ struct JobStepsList: View {
             ForEach(job.steps) { step in
                 HStack(spacing: 10) {
                     if step.status == .inProgress {
-                        ProgressView().controlSize(.small).frame(width: 16)
+                        ProgressView().controlSize(.small).frame(width: 16).accessibilityLabel("Running")
                     } else {
                         CheckOutcomeIcon(outcome: step.outcome).frame(width: 16)
                     }

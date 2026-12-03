@@ -73,6 +73,8 @@ struct PullRequestDetailContent: View {
     /// Nil hides "Check Out…".
     var model: AppModel?
     @State private var logCheck: PullRequestDetail.Check?
+    /// An Actions run opened from its check (CR-20).
+    @State private var runStore: WorkflowRunStore?
     @State private var showsMerge = false
     @State private var checksOut = false
     @Environment(\.openURL) private var openURL
@@ -109,6 +111,9 @@ struct PullRequestDetailContent: View {
             } else if isLoading {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }
+        }
+        .sheet(item: $runStore) { run in
+            WorkflowRunView(store: run) { runStore = nil }
         }
         .sheet(item: $logCheck) { check in
             if let store {
@@ -329,11 +334,19 @@ struct PullRequestDetailContent: View {
                                 .foregroundStyle(Theme.accentStrong)
                                 .font(.caption)
                         }
-                        if let url = check.url {
+                        if let run = store?.workflowRun(for: check) {
+                            // An Actions job: its run, in the app (CR-20).
+                            Button("Details") { runStore = run }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.accentStrong)
+                                .font(.caption)
+                                .help("Show this job's workflow run: its jobs, steps and logs")
+                        } else if let url = check.url {
                             Button("Details") { openURL(url) }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Theme.accentStrong)
                                 .font(.caption)
+                                .help("Open this check on its own site")
                         }
                     }
                 }

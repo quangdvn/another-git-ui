@@ -60,6 +60,9 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **A 404 often means no access** (private repo or missing scope). Compare `X-OAuth-Scopes` with `X-Accepted-OAuth-Scopes`.
 - **Actions job logs:** `GET /repos/{o}/{r}/actions/jobs/{job_id}/logs` redirects (302) to a short-lived URL. Drop the `Authorization` header when following that redirect.
   - The first hop goes through `send(…, followRedirects: false)`. Its task delegate refuses the redirect, so the token never reaches the blob host.
+  - Only check runs whose `checkSuite.app.slug` is `github-actions` are jobs. A running job's log blob doesn't exist until it finishes (404 `BlobNotFound`), so follow its steps (`GET …/actions/jobs/{id}`) instead (BF-19).
+  - Step times are whole seconds, so a step's last lines, often its `##[error]`, share a second with the next step's start. A step's first line is `##[group]Run …`, `Post job cleanup.` or `Cleaning up orphan processes` (all 22 such boundaries in a macOS and a Linux job, 2026-12-03). Skipped steps get a start but print nothing.
+  - A run's jobs page at 100 (vercel/next.js ran 109), and an unchanged page answers 304. `needs:` isn't in the API: read the workflow file at the run's `head_sha` (CR-20).
 - **Commit → pull request** (introspected 2026-12-02):
   - Use `Commit.associatedPullRequests(first:after:before:last:orderBy:)`. The first node is usually the PR that merged the commit.
   - Batch the lookups as aliases: `c0: object(oid: "<id>") { ... on Commit { associatedPullRequests(first: 1) { nodes { number title url state } } } }`. 16, or 100, aliases cost 1 point.

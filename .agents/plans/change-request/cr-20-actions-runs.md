@@ -45,15 +45,59 @@ Yes, with public APIs and nothing new to install:
 
 ## Steps
 
-1. [ ] GitHubAPI: a run, its jobs (paged, ETag), a job, and the workflow file at the run's commit; the detail query's checks gain their app and run.
+1. [x] GitHubAPI: a run, its jobs (paged, ETag), a job, and the workflow file at the run's commit; the detail query's checks gain their app and run.
    → verify: decoding tests from recorded responses (this repo's run, and a page of next.js's 109 jobs); the 304 path
-2. [ ] Workflow graph: parse a workflow's `jobs` (id, `name`, `needs`, `strategy.matrix`, `uses`) with the bundled YAML grammar, match the API's jobs to them, and lay out the columns.
+   - Done 2026-12-03 (`feat/actions-runs`):
+     - `GitHubClient.workflowRun`, `workflowJobs` (100 a page, at most 10 pages) and `workflowFile` (the file at the run's `head_sha`; nil for a dynamic workflow, a path with `..`, or a ref that isn't hex). `job(repository:id:)`, and the checks' app and run, came with BF-19.
+     - `WorkflowRunTests`: a run's shape (checked live, with fake values), 109 jobs over two pages, a 304 per page that gives back the same jobs, and the workflow file with the paths it refuses.
+2. [x] Workflow graph: parse a workflow's `jobs` (id, `name`, `needs`, `strategy.matrix`, `uses`) with the bundled YAML grammar, match the API's jobs to them, and lay out the columns.
    - A new module, `Workflows` (SwiftTreeSitter and its YAML grammar, both already in the package); skill `swift-app-conventions` gets its row.
    → verify: tests with this repo's `ci.yml`, a chain with fan-out and fan-in, a matrix, a called workflow, a `name:` with an expression, a job missing from the file, and an unparsable file
-3. [ ] AppState: `WorkflowRunStore` loads the run, refreshes every 5 s while it runs, stops when it ends or closes, and reads the selected job's log once it's finished, cut by step.
+   - Done 2026-12-03 (`feat/actions-runs`):
+     - `WorkflowFile.parse`, then `RunGraph.make`: columns by the longest `needs` chain, a matrix or a called workflow as one box, jobs missing from the file in the first column, and a plain list without the file.
+     - A job's name matches its job by:
+       - its exact title;
+       - else the title with each `${{ }}` as a wildcard, where an expression can come out empty and ` / <called job>` can follow;
+       - else the longest title followed by ` (` or ` / `.
+     - `WorkflowFileTests` and `RunGraphTests` cover:
+       - this repository's `ci.yml`;
+       - `needs` in every form, a matrix and a call;
+       - four files that don't parse;
+       - fan-out and fan-in, and a group's state;
+       - names with expressions, including next.js's empty one;
+       - a job missing from the file, and no file at all.
+3. [x] AppState: `WorkflowRunStore` loads the run, refreshes every 5 s while it runs, stops when it ends or closes, and reads the selected job's log once it's finished, cut by step.
    → verify: tests for the refresh's start and stop and for cutting a log by step; a live test on a finished public run
-4. [ ] AppUI: the run sheet (header, graph, job, steps, log), opened from Checks; snapshots in light and dark.
+   - Done 2026-12-03 (`feat/actions-runs`):
+     - `follow()` refreshes every 5 s until the run finishes, or until the sheet closes and cancels it. It reads the workflow file once. A job's log is read once the job has finished: the failed job's first, else the job picked.
+     - Amended while implementing: step times are whole seconds, so a failed step's error came in the same second as the next steps' starts and went to them.
+       - In vercel/next.js's run, the error landed in a skipped step.
+       - A step now keeps its lines until the next step's first line (`##[group]Run …`, `Post job cleanup.` or `Cleaning up orphan processes`), and skipped steps get none.
+       - All 22 such boundaries in a macOS job and a Linux job start with one of those lines.
+     - Tests:
+       - `WorkflowRunStoreTests`: a finished run's graph and its failed job's log; a running run followed through two waits to its end, with the file read once; a run without its file.
+       - `JobLogTests`: lines by step, a log without step times, and a step keeping its last lines in a shared second.
+     - Live (`WorkflowRunLiveTests`): next.js's run 47041554025 has 109 jobs, which make 42 nodes in 5 columns (36 groups, none unmatched). The failed job's log came in 50 sections, all in 7.1 s.
+4. [x] AppUI: the run sheet (header, graph, job, steps, log), opened from Checks; snapshots in light and dark.
    → verify: snapshots of a running and a failed run; a real run on this repo's CI while a pull request builds, and on next.js's 109-job run
+   - Done 2026-12-03 (`feat/actions-runs`):
+     - `WorkflowRunView`, a sheet opened by Details on an Actions check. Other apps' checks still open their site. It shows:
+       - **Header:** the state, the run number and attempt, the title, event and branch, and the time, counting every second.
+       - **Graph:** lines run behind the cards; the selected job's lines are in the accent color and the rest fade, so they can be followed in a big run.
+       - **Job panel:** the steps with their times; only steps with lines open, as on GitHub. The log opens at the failed step, else the last one, and at its end.
+     - Accessibility:
+       - Each job is one button ("build-and-test, running", with its time as the value).
+       - A running row's spinner is hidden, since it made the row read as a busy indicator.
+       - Titles say the state.
+     - Snapshots:
+       - `workflow-run-light` and `workflow-run-dark`: a running run with a failed job and its log;
+       - `workflow-run-failed`: a finished failed run, which selects its failed job by itself;
+       - `workflow-run-next-js` (live, `WorkflowRunViewLiveTests`): next.js's 42 nodes, with the failed step "Use Node.js 20.9.0" ending with its error.
+     - Real run in the installed app, on this pull request's CI run #175:
+       - **While it built:** "CI, running"; build-and-test and every step were buttons; the times counted each second (54 s, then 1 min 2 s eight seconds later); "The log is ready when the job finishes."
+       - **Once finished:** "CI, succeeded", 6 min 39 s, nine steps. The log opened at Complete job. Build the app ended with "** BUILD SUCCEEDED **", and Post Run ran from "Post job cleanup." to its credentials clean-up.
+     - next.js's run can't be opened from the app's own interface: it isn't in the inbox, and ⌘K doesn't take links. So it was rendered through the same view instead.
+     - The full suite: 323 tests, zero warnings.
 
 ## Done when
 
