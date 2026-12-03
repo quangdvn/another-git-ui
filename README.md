@@ -4,7 +4,7 @@ A lightweight, native macOS app that reuses your [GitHub CLI](https://cli.github
 
 [![CI](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml)
 
-> **Status:** version 0.1, built from source. No binaries are published.
+> **Status:** version 0.2. [Download the app](https://github.com/quangdvn/another-git-ui/releases/latest), or build it from source.
 
 | | |
 |---|---|
@@ -32,7 +32,28 @@ The screenshots come from the app's snapshot tests and use made-up data.
   - summaries written on your Mac;
   - GitHub Enterprise Server and GHE.com accounts.
 
-## Requirements
+## Download
+
+Each [release](https://github.com/quangdvn/another-git-ui/releases/latest) has the app as `AnotherGitUI-<version>.zip`, which runs on both Apple silicon and Intel Macs.
+
+- **What it needs:**
+  - macOS 26 or later;
+  - git: if it's missing, `xcode-select --install` installs the Command Line Tools;
+  - the [GitHub CLI](https://cli.github.com), signed in: `brew install gh && gh auth login`.
+  - Xcode isn't needed.
+- **Install:** open the zip, then move **AnotherGitUI** to the Applications folder.
+- **The first time you open it,** macOS blocks it, because Apple hasn't notarized it (see below). Allow it once:
+  1. Open the app, and click **Done** when macOS says it couldn't verify it.
+  2. In **System Settings ▸ Privacy & Security**, click **Open Anyway** next to the message about AnotherGitUI, then enter your password.
+  - Some macOS 26 versions say the app "is damaged and can't be opened" instead, without Open Anyway. Then run `xattr -dr com.apple.quarantine /Applications/AnotherGitUI.app` in Terminal, and open it again.
+- **Check the download (optional):** `shasum -a 256 AnotherGitUI-<version>.zip` prints the checksum in the release notes.
+- **Updates:** the app doesn't update itself. Download each new release the same way.
+- **Why not the App Store, or no warning?**
+  - The App Store requires the App Sandbox. This app runs gh and git, and gh reads its own settings, which the sandbox forbids.
+  - Outside the store, an app opens without a warning only when it's signed with a Developer ID and notarized by Apple, which needs a paid Apple Developer account.
+  - So releases are signed ad hoc, with the Hardened Runtime, like a build you make yourself.
+
+## Requirements for building
 
 - macOS 26 or later
 - Xcode 27.2 or later, with `xcode-select` pointing at it
