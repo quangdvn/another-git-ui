@@ -70,11 +70,12 @@ public struct Git: Sendable {
         "GIT_INDEX_FILE": nil,
     ]
 
-    func command(_ arguments: [String], in repository: Repository?, outputLimit: Int? = nil, timeout: Duration? = .seconds(30)) -> Command {
+    /// `environment` adds to or overrides `Git.environment` for this command only.
+    func command(_ arguments: [String], in repository: Repository?, outputLimit: Int? = nil, timeout: Duration? = .seconds(30), environment: [String: String?] = [:]) -> Command {
         let location = repository?.locationArguments ?? []
         // A repository's own config can name commands git runs for fsmonitor, and signature checks run gpg per commit.
         let settings = ["-c", "color.ui=never", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
-        var command = Command(path, location + settings + arguments, environment: Self.environment, timeout: timeout)
+        var command = Command(path, location + settings + arguments, environment: Self.environment.merging(environment) { $1 }, timeout: timeout)
         if let outputLimit {
             command.outputLimit = outputLimit
         }
@@ -105,10 +106,11 @@ public struct Git: Sendable {
     }
 
     /// Runs `git <arguments>`; a non-zero exit throws with git's message unless it's in `allowedExits`.
-    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = [], outputLimit: Int? = nil, timeout: Duration? = .seconds(30)) async throws -> CommandOutput {
+    func run(_ arguments: [String], in repository: Repository?, allowedExits: Set<Int32> = [], outputLimit: Int? = nil, timeout: Duration? = .seconds(30),
+             environment: [String: String?] = [:]) async throws -> CommandOutput {
         let output: CommandOutput
         do {
-            output = try await runner.run(command(arguments, in: repository, outputLimit: outputLimit, timeout: timeout))
+            output = try await runner.run(command(arguments, in: repository, outputLimit: outputLimit, timeout: timeout, environment: environment))
         } catch ShellError.launchFailed {
             throw GitError.notInstalled(path: path)
         } catch ShellError.outputTooLarge {

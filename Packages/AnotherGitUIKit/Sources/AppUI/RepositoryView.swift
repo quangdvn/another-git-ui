@@ -22,7 +22,7 @@ struct RepositoryView: View {
         VStack(alignment: .leading, spacing: 0) {
             RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
                              branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo,
-                             pullRequest: store.headPullRequest, openPullRequest: open,
+                             pullRequest: store.headPullRequest, openPullRequest: open, headTracking: store.headTracking,
                              jump: destination == nil ? jumpControl : nil, jumpLoading: store.jumpLoading) {
                 destination = .compare
             }
@@ -100,7 +100,8 @@ struct RepositoryView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(store.rows) { row in
-                            HistoryRowView(row: row, columns: store.graphColumns, isSelected: row.id == selection)
+                            HistoryRowView(row: row, columns: store.graphColumns, isSelected: row.id == selection, tracking: store.tracking,
+                                           mark: store.mark(of: row.id), size: store.changeSizes[row.id])
                                 .id(row.id)
                                 .contentShape(.rect)
                                 .onTapGesture {
@@ -108,9 +109,13 @@ struct RepositoryView: View {
                                     isHistoryFocused = true
                                 }
                                 .onAppear {
+                                    store.rowAppeared(row.id)
                                     if row.id == store.rows.last?.id {
                                         Task { await store.loadMore() }
                                     }
+                                }
+                                .onDisappear {
+                                    store.rowDisappeared(row.id)
                                 }
                         }
                     }
@@ -204,12 +209,16 @@ struct HistoryRowView: View {
     let row: HistoryRow
     let columns: Int
     var isSelected = false
+    /// Each local branch's upstream and ahead/behind, for the row's branch pills (M7).
+    var tracking: [String: BranchTracking] = [:]
+    var mark: RowMark?
+    var size: ChangeSize?
     @Environment(\.branchPullRequestMenu) private var menu
 
     var body: some View {
         HStack(spacing: 10) {
             GraphCell(row: row.graph, columns: columns, isMerge: row.commit.parents.count > 1, isHead: row.commit.refs.contains(where: \.isHead))
-            CommitRow(commit: row.commit)
+            CommitRow(commit: row.commit, tracking: tracking, mark: mark, size: size)
         }
         .padding(.horizontal, 16)
         .frame(height: GraphCell.rowHeight, alignment: .leading)
@@ -326,6 +335,8 @@ struct RepositoryHeader: View {
     /// The checked-out branch's pull request, or how to open one (CR-13).
     var pullRequest: BranchPullRequestStatus?
     var openPullRequest: ((BranchPullRequestStatus) -> Void)?
+    /// The checked-out branch's upstream and ahead/behind (M7).
+    var headTracking: BranchTracking?
     /// Nil hides "Jump…" (M7).
     var jump: JumpControl?
     /// How many commits a jump is loading, while it does.
@@ -366,7 +377,7 @@ struct RepositoryHeader: View {
                 .textSelection(.enabled)
             if let info {
                 HStack(spacing: 6) {
-                    BranchMenu(head: info.head, branches: branches, isBusy: isLoading || isSwitching, switchTo: switchTo)
+                    BranchMenu(head: info.head, tracking: headTracking, branches: branches, isBusy: isLoading || isSwitching, switchTo: switchTo)
                     if let pullRequest {
                         BranchPullRequestChip(status: pullRequest, open: openPullRequest)
                     }
@@ -390,10 +401,16 @@ struct RepositoryHeader: View {
 
 struct HeadPill: View {
     let head: RepositoryInfo.Head
+    var tracking: BranchTracking?
 
     var body: some View {
         switch head {
-        case .branch(let name): Pill(name, systemImage: "arrow.triangle.branch", color: Theme.accentStrong)
+        case .branch(let name):
+            Pill(name, systemImage: "arrow.triangle.branch", color: Theme.accentStrong,
+                 detail: TrackingLabel.detail(tracking), detailSystemImage: TrackingLabel.systemImage(tracking))
+                .help(TrackingLabel.help(name, tracking))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(TrackingLabel.spoken("Branch \(name)", tracking))
         case .unborn(let name): Pill("\(name), no commits yet", systemImage: "arrow.triangle.branch", color: Theme.textTertiary)
         case .detached(let id): Pill("Detached at \(id.prefix(7))", systemImage: "scope", color: Theme.warning)
         }
@@ -405,6 +422,7 @@ struct HeadPill: View {
 /// most recently committed ones and says how many more there are.
 struct BranchMenu: View {
     let head: RepositoryInfo.Head
+    var tracking: BranchTracking?
     let branches: BranchList?
     var isBusy = false
     let switchTo: ((Ref) -> Void)?
@@ -432,7 +450,7 @@ struct BranchMenu: View {
                     }
                 }
             } label: {
-                HeadPill(head: head)
+                HeadPill(head: head, tracking: tracking)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -441,7 +459,7 @@ struct BranchMenu: View {
             .disabled(isBusy)
             .help("Switch to another branch")
         } else {
-            HeadPill(head: head)
+            HeadPill(head: head, tracking: tracking)
         }
     }
 
@@ -551,21 +569,31 @@ extension EnvironmentValues {
 /// One commit: its refs and subject, then the short ID, author and age.
 struct CommitRow: View {
     let commit: Commit
+    var tracking: [String: BranchTracking] = [:]
+    var mark: RowMark?
+    var size: ChangeSize?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                ForEach(commit.refs, id: \.self) { RefPill(ref: $0) }
+                ForEach(commit.refs, id: \.self) { RefPill(ref: $0, tracking: $0.kind == .branch ? tracking[$0.name] : nil) }
                 Text(commit.subject)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }
             HStack(spacing: 6) {
+                if let mark {
+                    RowMarkIcon(mark: mark)
+                }
                 Text(commit.shortID).font(.caption.monospaced())
                 Text("·")
                 Text(commit.authorName)
                 Text("·")
                 Text(commit.authorDate.formatted(.relative(presentation: .named)))
+                if let size {
+                    Text("·")
+                    ChangeSizeText(size: size)
+                }
             }
             .font(.caption)
             .foregroundStyle(Theme.textTertiary)
@@ -578,13 +606,15 @@ struct CommitRow: View {
 
 struct RefPill: View {
     let ref: Ref
+    /// A local branch's upstream and ahead/behind (M7).
+    var tracking: BranchTracking?
 
     var body: some View {
         // Long names truncate in the middle; the help tag has the whole name.
         CappedWidth(maxWidth: 220) { pill }
-            .help(ref.name)
+            .help(TrackingLabel.help(ref.name, tracking))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Self.spoken(ref))
+            .accessibilityLabel(TrackingLabel.spoken(Self.spoken(ref), tracking))
     }
 
     /// What VoiceOver reads, since Pill skips its icon: the kind of ref the icon shows, and the checked-out branch.
@@ -600,9 +630,93 @@ struct RefPill: View {
     @ViewBuilder private var pill: some View {
         switch ref.kind {
         case .head: Pill("HEAD", systemImage: "scope", color: Theme.warning)
-        case .branch: Pill(ref.name, systemImage: ref.isHead ? "checkmark" : "arrow.triangle.branch", color: Theme.accentStrong)
+        case .branch:
+            Pill(ref.name, systemImage: ref.isHead ? "checkmark" : "arrow.triangle.branch", color: Theme.accentStrong,
+                 detail: TrackingLabel.detail(tracking), detailSystemImage: TrackingLabel.systemImage(tracking))
         case .remoteBranch: Pill(ref.name, systemImage: "cloud", color: Theme.info)
         case .tag: Pill(ref.name, systemImage: "tag", color: Theme.success)
         }
+    }
+}
+
+/// How a branch shows its upstream (M7): "↑2 ↓1" when apart, nothing when in sync, a crossed-out cloud without an
+/// upstream, and a cloud with an exclamation mark once the upstream branch was deleted.
+enum TrackingLabel {
+    static func detail(_ tracking: BranchTracking?) -> String? {
+        switch tracking {
+        case .tracking(_, let ahead, let behind):
+            let parts = (ahead > 0 ? ["↑\(ahead)"] : []) + (behind > 0 ? ["↓\(behind)"] : [])
+            return parts.isEmpty ? nil : parts.joined(separator: " ")
+        case .gone, .noUpstream, nil: return nil
+        }
+    }
+
+    static func systemImage(_ tracking: BranchTracking?) -> String? {
+        switch tracking {
+        case .noUpstream: "icloud.slash"
+        case .gone: "exclamationmark.icloud"
+        case .tracking, nil: nil
+        }
+    }
+
+    /// "2 commits ahead of origin/main, 1 behind", "up to date with origin/main", "no upstream".
+    static func state(_ tracking: BranchTracking?) -> String? {
+        switch tracking {
+        case .tracking(let upstream, let ahead, let behind):
+            let commits = { (count: Int) in count == 1 ? "1 commit" : "\(count) commits" }
+            switch (ahead, behind) {
+            case (0, 0): return "up to date with \(upstream)"
+            case (_, 0): return "\(commits(ahead)) ahead of \(upstream)"
+            case (0, _): return "\(commits(behind)) behind \(upstream)"
+            default: return "\(commits(ahead)) ahead of \(upstream), \(behind) behind"
+            }
+        case .gone(let upstream): return "its upstream \(upstream) is gone"
+        case .noUpstream: return "no upstream"
+        case nil: return nil
+        }
+    }
+
+    static func help(_ name: String, _ tracking: BranchTracking?) -> String {
+        state(tracking).map { "\(name): \($0)" } ?? name
+    }
+
+    static func spoken(_ label: String, _ tracking: BranchTracking?) -> String {
+        state(tracking).map { "\(label), \($0)" } ?? label
+    }
+}
+
+/// A row's mark when it's one of HEAD's unpushed or unpulled commits (M7).
+struct RowMarkIcon: View {
+    let mark: RowMark
+
+    var body: some View {
+        switch mark {
+        case .unpushed(let upstream):
+            Image(systemName: "arrow.up.circle.fill")
+                .foregroundStyle(Theme.accentStrong)
+                .help("Not pushed to \(upstream) yet")
+                .accessibilityLabel("Not pushed")
+        case .unpulled(let upstream):
+            Image(systemName: "arrow.down.circle")
+                .foregroundStyle(Theme.info)
+                .help("On \(upstream), not pulled yet")
+                .accessibilityLabel("Not pulled")
+        }
+    }
+}
+
+/// "+12 −3": a commit's lines added and deleted against its first parent (M7).
+struct ChangeSizeText: View {
+    let size: ChangeSize
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text("+\(size.added)").foregroundStyle(Theme.success)
+            Text("\u{2212}\(size.deleted)").foregroundStyle(Theme.danger)
+        }
+        .monospacedDigit()
+        .help("\(size.files) \(size.files == 1 ? "file" : "files") changed")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(size.added) lines added, \(size.deleted) deleted")
     }
 }

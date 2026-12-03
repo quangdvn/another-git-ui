@@ -179,6 +179,47 @@ import Testing
         }
     }
 
+    /// M7 step 2: main one commit ahead of origin/main and one behind, with the commits marked; a branch with no
+    /// upstream, and one whose upstream is gone; each row's change size.
+    @Test func graphStateRendersInLightAndDark() throws {
+        let commits = [
+            Self.commit("c9", ["b8"], "fix: keep lanes stable while scrolling", "Linus", hoursAgo: 1, refs: [Ref(kind: .remoteBranch, name: "origin/main")]),
+            Self.commit("d7", ["b8"], "feat: mark unpushed commits", "Ada", hoursAgo: 2, refs: [Ref(kind: .branch, name: "main", isHead: true)]),
+            Self.commit("b8", ["a1"], "docs: describe ahead and behind", "Grace", hoursAgo: 5),
+            Self.commit("e6", ["a1"], "wip: change sizes", "Grace", hoursAgo: 8, refs: [Ref(kind: .branch, name: "feat/sizes")]),
+            Self.commit("a1", [], "chore: initial commit", "Ada", hoursAgo: 30, refs: [Ref(kind: .branch, name: "release"), Ref(kind: .tag, name: "v0.4.0")]),
+        ]
+        var layout = GraphLayout()
+        let rows = zip(commits, layout.add(commits)).map(HistoryRow.init)
+        let columns = rows.map(\.graph.width).max() ?? 1
+        let tracking: [String: BranchTracking] = [
+            "main": .tracking(upstream: "origin/main", ahead: 1, behind: 1),
+            "feat/sizes": .noUpstream,
+            "release": .gone(upstream: "origin/release"),
+        ]
+        let marks: [String: RowMark] = [rows[0].id: .unpulled(upstream: "origin/main"), rows[1].id: .unpushed(upstream: "origin/main")]
+        let sizes = [ChangeSize(added: 12, deleted: 3, files: 2), ChangeSize(added: 48, deleted: 0, files: 3), ChangeSize(added: 6, deleted: 6, files: 1),
+                     ChangeSize(added: 220, deleted: 41, files: 9), ChangeSize(added: 1_034, deleted: 0, files: 27)]
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 0) {
+                RepositoryHeader(repository: Self.info.repository, info: Self.info, isLoading: false, headTracking: tracking["main"])
+                    .padding(20)
+                Rectangle().fill(Theme.border).frame(height: 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        HistoryRowView(row: row, columns: columns, tracking: tracking, mark: marks[row.id], size: sizes[index])
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .frame(width: 720, alignment: .leading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.write(view, appearance: appearance, name: "repository-state-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     @Test func commitDetailRendersInLightAndDark() async throws {
         let commit = Self.commits[2]
         let hunks = UnifiedDiff.parse("""
