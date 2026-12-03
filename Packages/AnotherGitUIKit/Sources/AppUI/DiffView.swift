@@ -401,6 +401,7 @@ struct FileHeaderRow: View {
         case "removed": "DELETED"
         case "renamed": "RENAMED"
         case "copied": "COPIED"
+        case "conflicted": "CONFLICTED"
         default: "MODIFIED"
         }
     }

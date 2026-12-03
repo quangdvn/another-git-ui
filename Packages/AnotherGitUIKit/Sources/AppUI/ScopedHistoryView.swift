@@ -129,7 +129,7 @@ struct ScopedHistoryView: View {
         case .deleted: "Deleted"
         case .renamed: change.previousPath.map { "Renamed from \($0)" }
         case .copied: change.previousPath.map { "Copied from \($0)" }
-        case .modified, .typeChanged: nil
+        case .modified, .typeChanged, .unmerged: nil
         }
     }
 }

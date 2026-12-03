@@ -95,3 +95,20 @@ extension CommitStore {
                       files: detail.files.map { Change.File(path: $0.path, hunks: $0.hunks) })
     }
 }
+
+extension WorkingChangesStore {
+    /// The uncommitted changes as the summarizer reads them: what's staged, what isn't and the untracked files, each
+    /// file's path saying which, so a file with both staged and unstaged changes isn't read as one diff.
+    func changeToExplain() async throws -> Change {
+        if changes == nil {
+            await load(status)
+        }
+        guard let changes else {
+            throw SummaryError.unavailable(error ?? "The uncommitted changes didn't load.")
+        }
+        let files = changes.staged.map { Change.File(path: "\($0.path) (staged)", hunks: $0.hunks) }
+            + changes.unstaged.map { Change.File(path: "\($0.path) (not staged)", hunks: $0.hunks) }
+            + changes.untracked.map { Change.File(path: "\($0.path) (new, untracked)", hunks: $0.hunks) }
+        return Change(kind: .workingChanges, title: title, description: "", files: files)
+    }
+}

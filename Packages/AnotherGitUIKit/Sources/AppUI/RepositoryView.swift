@@ -51,7 +51,11 @@ struct RepositoryView: View {
                 FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
                 } detail: {
-                    if let row = store.rows.first(where: { $0.id == selection }) {
+                    if selection == WorkingRow.id, let working = store.working {
+                        WorkingChangesView(store: store.workingChangesStore(), status: working.status, revision: store.workingRevision)
+                            // After a switch the changes are on another branch, which the header names.
+                            .id(String(describing: store.info?.head))
+                    } else if let row = store.rows.first(where: { $0.id == selection }) {
                         CommitDetailView(store: store.commitStore(for: row.commit), gitHub: store.info?.gitHub) { destination = $0 }
                             // The whole commit, refs too: after a switch or a reload, its branches show where they are now.
                             .id(row.commit)
@@ -76,8 +80,14 @@ struct RepositoryView: View {
         }
         // Like a mail list: the newest commit is selected, so the detail pane starts with something in it.
         .onChange(of: store.rows.first?.id, initial: true) { _, first in
-            if selection == nil || !store.rows.contains(where: { $0.id == selection }) {
+            if selection == nil || (selection != WorkingRow.id && !store.rows.contains(where: { $0.id == selection })) {
                 selection = first
+            }
+        }
+        // Once the working changes are committed, stashed or undone, HEAD's commit takes their place (M7).
+        .onChange(of: store.working == nil) { _, isGone in
+            if isGone, selection == WorkingRow.id {
+                selection = store.rows.first { $0.commit.refs.contains(where: \.isHead) }?.id ?? store.rows.first?.id
             }
         }
     }
@@ -100,9 +110,20 @@ struct RepositoryView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        let columns = max(store.graphColumns, store.working?.graph.width ?? 1)
                         ForEach(store.rows) { row in
-                            HistoryRowView(row: row, columns: store.graphColumns, isSelected: row.id == selection, tracking: store.tracking,
-                                           mark: store.mark(of: row.id), size: store.changeSizes[row.id])
+                            let working = store.working?.headID == row.id ? store.working : nil
+                            if let working {
+                                WorkingChangesRowView(working: working, columns: columns, isSelected: selection == WorkingRow.id)
+                                    .id(WorkingRow.id)
+                                    .contentShape(.rect)
+                                    .onTapGesture {
+                                        selection = WorkingRow.id
+                                        isHistoryFocused = true
+                                    }
+                            }
+                            HistoryRowView(row: row, columns: columns, isSelected: row.id == selection, tracking: store.tracking,
+                                           mark: store.mark(of: row.id), size: store.changeSizes[row.id], workingLine: working?.graph.lane)
                                 .id(row.id)
                                 .contentShape(.rect)
                                 .onTapGesture {
@@ -197,14 +218,13 @@ struct RepositoryView: View {
         }
     }
 
-    /// ↑ and ↓ move the selection, scrolling it into view and loading the next page near the end.
+    /// ↑ and ↓ move the selection, the working changes included, scrolling it into view and loading the next page
+    /// near the end.
     private func move(_ offset: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
-        guard !store.rows.isEmpty else { return .ignored }
-        let index = store.rows.firstIndex { $0.id == selection } ?? -offset
-        let next = min(max(index + offset, 0), store.rows.count - 1)
-        selection = store.rows[next].id
-        proxy.scrollTo(store.rows[next].id)
-        if next >= store.rows.count - 20 {
+        guard let next = store.neighbour(of: selection, by: offset) else { return .ignored }
+        selection = next
+        proxy.scrollTo(next)
+        if store.rows.suffix(20).contains(where: { $0.id == next }) {
             Task { await store.loadMore() }
         }
         return .handled
@@ -219,12 +239,15 @@ struct HistoryRowView: View {
     var tracking: [String: BranchTracking] = [:]
     var mark: RowMark?
     var size: ChangeSize?
+    /// HEAD's row under the working changes: the column their line comes down by (M7).
+    var workingLine: Int?
     @Environment(\.branchPullRequestMenu) private var menu
     @Environment(\.graphFocusMenu) private var focusMenu
 
     var body: some View {
         HStack(spacing: 10) {
-            GraphCell(row: row.graph, columns: columns, isMerge: row.commit.parents.count > 1, isHead: row.commit.refs.contains(where: \.isHead))
+            GraphCell(row: row.graph, columns: columns, isMerge: row.commit.parents.count > 1, isHead: row.commit.refs.contains(where: \.isHead),
+                      workingLine: workingLine)
             CommitRow(commit: row.commit, tracking: tracking, mark: mark, size: size)
         }
         .padding(.horizontal, 16)
@@ -246,6 +269,42 @@ struct HistoryRowView: View {
             items += focusMenu.items(for: row.commit.refs)
         }
         return items
+    }
+}
+
+/// The graph's "Working changes" row (M7): what isn't committed yet, counted, right above HEAD's commit.
+struct WorkingChangesRowView: View {
+    let working: WorkingRow
+    let columns: Int
+    var isSelected = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            GraphCell(row: working.graph, columns: columns, isWorking: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Working changes")
+                    .foregroundStyle(Theme.text)
+                Text(Self.counts(working.status).joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .lineLimit(1)
+            .padding(.vertical, 3)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: GraphCell.rowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? Theme.accent.opacity(0.12) : .clear)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Working changes: \(Self.counts(working.status).joined(separator: ", "))")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// "1 in conflict", "2 staged", "1 not staged", "3 untracked", leaving out what there's none of.
+    nonisolated static func counts(_ status: WorkingStatus) -> [String] {
+        [(status.conflicted, "in conflict"), (status.staged, "staged"), (status.unstaged, "not staged"), (status.untracked, "untracked")]
+            .filter { $0.0 > 0 }
+            .map { "\($0.0) \($0.1)" }
     }
 }
 
@@ -390,6 +449,10 @@ struct GraphCell: View {
     let columns: Int
     var isMerge = false
     var isHead = false
+    /// The working changes' row (M7): a hollow, dashed dot whose dashed line runs down into HEAD's.
+    var isWorking = false
+    /// HEAD's row under the working changes: the column their dashed line comes down by.
+    var workingLine: Int?
 
     var body: some View {
         Canvas { context, size in
@@ -399,10 +462,10 @@ struct GraphCell: View {
             func x(_ column: Int) -> CGFloat {
                 Self.margin + Self.laneWidth * (CGFloat(column) + 0.5)
             }
-            func stroke(_ column: Int, _ build: (inout Path) -> Void) {
+            func stroke(_ column: Int, dashed: Bool = false, _ build: (inout Path) -> Void) {
                 var path = Path()
                 build(&path)
-                let dash: [CGFloat] = column >= GraphLayout.defaultMaxLanes ? [2, 3] : []
+                let dash: [CGFloat] = dashed ? [3, 3] : column >= GraphLayout.defaultMaxLanes ? [2, 3] : []
                 context.stroke(path, with: .color(Self.color(column)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: dash))
             }
             for column in row.passing {
@@ -418,13 +481,22 @@ struct GraphCell: View {
                 }
             }
             for column in row.outgoing {
-                stroke(column) { path in
+                stroke(column, dashed: isWorking) { path in
                     path.move(to: CGPoint(x: x(row.lane), y: middle))
                     path.addCurve(to: CGPoint(x: x(column), y: size.height), control1: CGPoint(x: x(row.lane), y: middle * 1.6), control2: CGPoint(x: x(column), y: middle * 1.4))
                 }
             }
+            if let workingLine {
+                stroke(workingLine, dashed: true) { path in
+                    path.move(to: CGPoint(x: x(workingLine), y: 0))
+                    path.addCurve(to: CGPoint(x: x(row.lane), y: middle), control1: CGPoint(x: x(workingLine), y: middle * 0.6), control2: CGPoint(x: x(row.lane), y: middle * 0.4))
+                }
+            }
             let dot = Path(ellipseIn: CGRect(x: x(row.lane) - radius, y: middle - radius, width: radius * 2, height: radius * 2))
-            if isMerge {
+            if isWorking {
+                context.fill(dot, with: .color(Theme.canvas))
+                context.stroke(dot, with: .color(Self.color(row.lane)), style: StrokeStyle(lineWidth: 1.6, dash: [2, 2]))
+            } else if isMerge {
                 context.fill(dot, with: .color(Theme.canvas))
                 context.stroke(dot, with: .color(Self.color(row.lane)), lineWidth: 1.6)
             } else {

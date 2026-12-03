@@ -120,6 +120,23 @@ public struct HistoryRow: Identifiable, Sendable, Equatable {
     public var id: String { commit.id }
 }
 
+/// The graph's "Working changes" row (M7), drawn right above HEAD's row while the working tree has uncommitted changes.
+public struct WorkingRow: Sendable, Equatable {
+    /// Its ID in the graph's list and selection; no commit has it.
+    public static let id = "working-changes"
+
+    public var status: WorkingStatus
+    /// HEAD's commit, whose row it's drawn above.
+    public var headID: String
+    public var graph: GraphRow
+
+    public init(status: WorkingStatus, headID: String, graph: GraphRow) {
+        self.status = status
+        self.headID = headID
+        self.graph = graph
+    }
+}
+
 /// Where the graph's selection goes next (M7): HEAD after the first load, then wherever the user jumps.
 public struct GraphJump: Sendable, Equatable {
     public var commitID: String
@@ -189,6 +206,12 @@ public final class RepositoryStore {
     public private(set) var changeSizes: [String: ChangeSize] = [:]
     /// What the graph shows: every branch, or one with its upstream (M7).
     public private(set) var scope: GraphScope = .all
+    /// The uncommitted changes as `git status` counts them (M7); nil in a bare repository, or until they're read.
+    public private(set) var workingStatus: WorkingStatus?
+    /// The graph's "Working changes" row, while there are some and HEAD's row is loaded.
+    public private(set) var working: WorkingRow?
+    /// Counts up whenever the uncommitted changes may have changed, so their detail reads them again.
+    public private(set) var workingRevision = 0
 
     @ObservationIgnored let git: Git
     @ObservationIgnored let lookUpPullRequests: PullRequestLookup?
@@ -204,6 +227,11 @@ public final class RepositoryStore {
     @ObservationIgnored private(set) var isShown = false
     @ObservationIgnored private(set) var isStale = false
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var watchingWorkTree: Task<Void, Never>?
+    /// The worktree changed while the view was hidden; its status is read again when it's shown (M7).
+    @ObservationIgnored private(set) var isWorkingStale = false
+    /// Status reads started, so an older one that ends last doesn't win.
+    @ObservationIgnored private var statusReads = 0
     @ObservationIgnored private var jumps = 0
     /// Rows in view whose change size isn't read yet, in the order they came in.
     @ObservationIgnored private var sizesWanted: [String] = []
@@ -303,6 +331,7 @@ public final class RepositoryStore {
             graphColumns = laidOut.rows.map(\.width).max() ?? 1
             hasMore = page.count == limit
             error = nil
+            placeWorkingRow()
             let remote = info.gitHub.map { $0.host == "github.com" ? "github.com" : "other" } ?? "none"
             log.notice("repository: loaded format=\(info.objectFormat, privacy: .public) remote=\(remote, privacy: .public) commits=\(page.count, privacy: .public) columns=\(self.graphColumns, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
             if let headID {
@@ -315,6 +344,7 @@ public final class RepositoryStore {
             }
             defaultBranchName = await git.defaultBranchName(in: info.repository)
             await refreshTracking()
+            await refreshWorkingStatus()
             // After the first page shows: whether a commit-graph would help, and the pull request worktrees.
             isTreeless = (try? await git.isTreelessClone(info.repository)) ?? false
             let hasGraph = (try? await git.hasCommitGraph(info.repository)) ?? true
@@ -335,6 +365,8 @@ public final class RepositoryStore {
         isShown = true
         if info == nil || isStale {
             await load()
+        } else if isWorkingStale {
+            await workingTreeEdited(WorkingTreeEdits(isRescan: true))
         }
     }
 
@@ -354,11 +386,15 @@ public final class RepositoryStore {
         await load()
     }
 
-    /// After the first load, reloads whenever git changes HEAD, the refs or the worktrees, in a terminal or anywhere.
+    /// After the first load, reloads whenever git changes HEAD, the refs or the worktrees, in a terminal or anywhere,
+    /// and reads the uncommitted changes again whenever the worktree's files or staging area change (M7).
     private func startWatching() {
         guard watching == nil, let repository = info?.repository else { return }
         watching = Task { [weak self, git] in
             guard let directories = try? await git.gitDirectories(of: repository), !directories.isEmpty else { return }
+            if !repository.isBare, let gitDirectory = directories.first {
+                self?.watchWorkTree(repository, gitDirectory: gitDirectory)
+            }
             for await _ in RepositoryWatcher.changes(in: directories) {
                 guard let self else { return }
                 await self.gitChanged()
@@ -366,8 +402,77 @@ public final class RepositoryStore {
         }
     }
 
+    private func watchWorkTree(_ repository: Repository, gitDirectory: String) {
+        watchingWorkTree = Task { [weak self] in
+            for await edits in RepositoryWatcher.workingTreeEdits(in: repository.path, gitDirectory: gitDirectory) {
+                guard let self else { return }
+                await self.workingTreeEdited(edits)
+            }
+        }
+    }
+
     isolated deinit {
         watching?.cancel()
+        watchingWorkTree?.cancel()
+    }
+
+    /// The worktree's files or staging area changed (M7): `git status` is read again, and the detail too when the
+    /// edits touch what it shows. While the view is hidden, that waits until it's shown.
+    func workingTreeEdited(_ edits: WorkingTreeEdits) async {
+        guard isShown else {
+            isWorkingStale = true
+            return
+        }
+        let before = workingStatus
+        let changed = await refreshWorkingStatus()
+        if !changed, let status = workingStatus, edits.touch(status) || before.map(edits.touch) == true {
+            workingRevision += 1
+        }
+    }
+
+    /// Reads `git status`, which never takes `index.lock` here, and places the working changes' row. Returns whether
+    /// the status changed, which also reloads the detail.
+    @discardableResult
+    func refreshWorkingStatus() async -> Bool {
+        guard let repository = info?.repository, !repository.isBare else { return false }
+        statusReads += 1
+        let read = statusReads
+        let status = try? await git.workingStatus(in: repository)
+        guard read == statusReads else { return false }
+        isWorkingStale = false
+        let changed = status != workingStatus
+        workingStatus = status
+        if changed {
+            workingRevision += 1
+        }
+        placeWorkingRow()
+        return changed
+    }
+
+    /// Above HEAD's row, while there are uncommitted changes and HEAD's row is loaded.
+    private func placeWorkingRow() {
+        guard let status = workingStatus, !status.isClean, let head = rows.first(where: { $0.commit.refs.contains(where: \.isHead) }) else {
+            working = nil
+            return
+        }
+        let row = WorkingRow(status: status, headID: head.id, graph: head.graph.workingRowAbove())
+        if row != working {
+            working = row
+        }
+    }
+
+    /// The row ↑ or ↓ moves to from `id` (M7): the working changes sit between HEAD's row and the one above it.
+    public func neighbour(of id: String?, by offset: Int) -> String? {
+        guard !rows.isEmpty else { return nil }
+        let head = working.flatMap { working in rows.firstIndex { $0.id == working.headID } }
+        let position: Int? = if id == WorkingRow.id {
+            head
+        } else {
+            rows.firstIndex { $0.id == id }.map { index in head.map { index >= $0 ? index + 1 : index } ?? index }
+        }
+        let next = min(max((position ?? -offset) + offset, 0), rows.count + (head == nil ? 0 : 1) - 1)
+        guard let head else { return rows[next].id }
+        return next == head ? WorkingRow.id : rows[next > head ? next - 1 : next].id
     }
 
     /// The checked-out branch's upstream and ahead/behind, if it has one.
@@ -489,6 +594,7 @@ public final class RepositoryStore {
                 rows += zip(page, laidOut.rows).map(HistoryRow.init)
                 graphColumns = max(graphColumns, laidOut.rows.map(\.width).max() ?? 1)
                 hasMore = page.count == count
+                placeWorkingRow()
                 log.notice("repository: jumped \(position, privacy: .public) commits deep, loading \(page.count, privacy: .public), in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
             }
             jumps += 1
@@ -541,6 +647,7 @@ public final class RepositoryStore {
             rows += zip(page, laidOut.rows).map(HistoryRow.init)
             graphColumns = max(graphColumns, laidOut.rows.map(\.width).max() ?? 1)
             hasMore = page.count == Git.pageSize
+            placeWorkingRow()
         } catch {
             self.error = error.localizedDescription
         }

@@ -10,6 +10,8 @@ public struct ChangedFile: Sendable, Equatable, Identifiable {
         case renamed
         case copied
         case typeChanged
+        /// In conflict, from `git diff` while a merge, rebase or cherry-pick stops (M7).
+        case unmerged
     }
 
     public var path: String
@@ -90,9 +92,15 @@ extension Git {
     /// `diff-tree --name-status`, `--numstat` and `-p` run at once. Past `patchLimit` the files keep their counts but
     /// come without hunks.
     func changes(_ trees: [String], in repository: Repository, patchLimit: Int) async throws -> (files: [ChangedFile], isPatchTooLarge: Bool) {
-        async let names = run(["diff-tree", "-r", "-z", "--name-status", "-M", "--no-commit-id"] + trees + ["--"], in: repository).stdout
-        async let counts = run(["diff-tree", "-r", "-z", "--numstat", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository).stdout
-        async let patch = run(["diff-tree", "-p", "-M", "--no-commit-id", "--no-ext-diff", "--no-textconv"] + trees + ["--"], in: repository, outputLimit: patchLimit).stdout
+        try await changes(diff: ["diff-tree", "-r", "--no-commit-id"], targets: trees, in: repository, patchLimit: patchLimit)
+    }
+
+    /// The same for any diff command: `diff` is the command with its own flags, such as `diff --cached` for what's staged
+    /// (M7), `targets` what it compares, and `paths` the files it's limited to, if any.
+    func changes(diff: [String], targets: [String], paths: [String] = [], in repository: Repository, patchLimit: Int) async throws -> (files: [ChangedFile], isPatchTooLarge: Bool) {
+        async let names = run(diff + ["-z", "--name-status", "-M"] + targets + ["--"] + paths, in: repository).stdout
+        async let counts = run(diff + ["-z", "--numstat", "-M", "--no-ext-diff", "--no-textconv"] + targets + ["--"] + paths, in: repository).stdout
+        async let patch = run(diff + ["-p", "-M", "--no-ext-diff", "--no-textconv"] + targets + ["--"] + paths, in: repository, outputLimit: patchLimit).stdout
         var files = Self.parseNameStatus(try await names)
         let numbers = Self.parseNumstat(try await counts)
         // All three commands list files in the same order; if they ever disagree, the counts come from the hunks.
@@ -123,7 +131,7 @@ extension Git {
         }
     }
 
-    /// `--name-status -z`: a status (`M`, `A`, `D`, `T`, or `R`/`C` with a similarity score), then one path,
+    /// `--name-status -z`: a status (`M`, `A`, `D`, `T`, `U`, or `R`/`C` with a similarity score), then one path,
     /// or two for a rename or copy.
     static func parseNameStatus(_ data: Data) -> [ChangedFile] {
         let fields = data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
@@ -142,6 +150,7 @@ extension Git {
                 case "A": .added
                 case "D": .deleted
                 case "T": .typeChanged
+                case "U": .unmerged
                 default: .modified
                 }
                 files.append(ChangedFile(path: fields[index], status: kind))

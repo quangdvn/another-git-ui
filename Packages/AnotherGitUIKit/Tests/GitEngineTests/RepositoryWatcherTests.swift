@@ -12,6 +12,22 @@ import Testing
         var value: Int { count.withLock { $0 } }
     }
 
+    final class Received: Sendable {
+        let edits = Mutex<[WorkingTreeEdits]>([])
+        var isEmpty: Bool { edits.withLock(\.isEmpty) }
+
+        /// Everything received since the last call, as one.
+        func take() -> WorkingTreeEdits? {
+            edits.withLock { edits in
+                defer { edits.removeAll() }
+                return edits.reduce(nil) { merged, next in
+                    WorkingTreeEdits(paths: (merged?.paths ?? []).union(next.paths), touchesIndex: merged?.touchesIndex == true || next.touchesIndex,
+                                     isRescan: merged?.isRescan == true || next.isRescan)
+                }
+            }
+        }
+    }
+
     static func until(_ condition: () -> Bool) async throws -> Bool {
         for _ in 0..<50 where !condition() {
             try await Task.sleep(for: .milliseconds(100))
@@ -64,6 +80,52 @@ import Testing
     ])
     func onlyWhatTheViewShowsMatters(path: String, matters: Bool) {
         #expect(RepositoryWatcher.matters(path) == matters)
+    }
+
+    /// M7 step 4: edits to the worktree's files and to its staging area are reported with their paths; git's own
+    /// writes inside `.git`, such as a new object, aren't.
+    @Test func reportsWorktreeEditsAndStagingButNotGitsOwnFiles() async throws {
+        let repo = try Fixture()
+        try repo.commit("base", date: 1_700_000_000)
+        let gitDirectory = try #require(try await git.gitDirectories(of: try await git.inspect(repo.root).repository).first)
+        let received = Received()
+        let watching = Task {
+            for await edits in RepositoryWatcher.workingTreeEdits(in: repo.root.path, gitDirectory: gitDirectory, debounce: .milliseconds(50)) {
+                received.edits.withLock { $0.append(edits) }
+            }
+        }
+        defer { watching.cancel() }
+        try await Task.sleep(for: .milliseconds(500))
+        _ = received.take()
+        let next = { () async throws -> WorkingTreeEdits? in
+            _ = try await Self.until { !received.isEmpty }
+            try await Task.sleep(for: .milliseconds(200))
+            return received.take()
+        }
+
+        try repo.write(Data("edited\n".utf8), to: "base.txt")
+        #expect(try await next() == WorkingTreeEdits(paths: ["base.txt"]))
+
+        try repo.write(Data("new\n".utf8), to: "notes/new file.txt")
+        #expect(try await next()?.paths.contains("notes/new file.txt") == true)
+
+        try repo.git("add", "base.txt")
+        #expect(try await next()?.touchesIndex == true)
+
+        try repo.git("hash-object", "-w", "--stdin")
+        try repo.write(Data("refs\n".utf8), to: ".git/description")
+        try await Task.sleep(for: .seconds(1))
+        #expect(received.isEmpty, "git's own files were reported")
+    }
+
+    @Test func editsMatterWhenTheyTouchWhatTheStatusLists() {
+        let status = WorkingStatus(unstaged: 1, untracked: 1, paths: ["a.txt", "dir/"], untrackedPaths: ["dir/"])
+
+        #expect(WorkingTreeEdits(paths: ["a.txt"]).touch(status))
+        #expect(WorkingTreeEdits(paths: ["dir/deep/b.txt"]).touch(status))
+        #expect(WorkingTreeEdits(touchesIndex: true).touch(status))
+        #expect(WorkingTreeEdits(isRescan: true).touch(status))
+        #expect(!WorkingTreeEdits(paths: ["build/out.o", "dirt.txt"]).touch(status))
     }
 
     /// A linked worktree watches its own git directory and the common one, where the refs live.

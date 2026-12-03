@@ -21,6 +21,19 @@ public struct GraphRow: Sendable, Equatable {
     public var width: Int {
         ([lane] + incoming + outgoing + passing).max().map { $0 + 1 } ?? 1
     }
+
+    /// The row of the working changes (M7), drawn right above this one, HEAD's: in HEAD's column when no line comes
+    /// down into HEAD, else in the first column no line crosses. Its line runs down into HEAD's dot, and the lines
+    /// that enter HEAD's row pass through it.
+    public func workingRowAbove(maxLanes: Int = GraphLayout.defaultMaxLanes) -> GraphRow {
+        var crossing: [Int] = []
+        for column in incoming + passing where !crossing.contains(column) {
+            crossing.append(column)
+        }
+        let column = crossing.contains(lane) ? min((0...).first { !crossing.contains($0) } ?? 0, maxLanes) : lane
+        // The overflow column's shared line goes on through.
+        return GraphRow(lane: column, outgoing: [column], passing: crossing.filter { $0 != column || column == maxLanes })
+    }
 }
 
 /// Lays out commits in topological order into lanes, one page at a time.

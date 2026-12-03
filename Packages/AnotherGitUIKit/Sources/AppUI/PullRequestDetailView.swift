@@ -414,6 +414,8 @@ struct ChangeTypeBadge: View {
         case "ADDED": ("A", Theme.success)
         case "DELETED": ("D", Theme.danger)
         case "RENAMED", "COPIED": ("R", Theme.info)
+        // git's letter for a file in conflict (M7).
+        case "CONFLICTED": ("U", Theme.danger)
         default: ("M", Theme.warning)
         }
         Text(letter)
