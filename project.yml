@@ -70,5 +70,6 @@ targets:
         - package: AnotherGitUIKit/GitHubAPITests
         - package: AnotherGitUIKit/GitEngineTests
         - package: AnotherGitUIKit/SummariesTests
+        - package: AnotherGitUIKit/WorkflowsTests
         - package: AnotherGitUIKit/AppStateTests
         - package: AnotherGitUIKit/AppUITests

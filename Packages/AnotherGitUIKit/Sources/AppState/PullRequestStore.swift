@@ -184,6 +184,13 @@ public final class PullRequestStore {
         return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
     }
 
+    /// The run behind an Actions check, for its graph in the app, with that job selected (CR-20). Nil for checks of
+    /// other apps.
+    public func workflowRun(for check: PullRequestDetail.Check) -> WorkflowRunStore? {
+        guard let runID = check.workflowRunID else { return nil }
+        return WorkflowRunStore(repository: summary.repository, runID: runID, selecting: check.jobID, client: client)
+    }
+
     /// An Actions job's state and steps, to follow it while it runs: its log exists only once it's finished (BF-19).
     public func job(for check: PullRequestDetail.Check) async throws -> WorkflowJob {
         guard let jobID = check.jobID else {
