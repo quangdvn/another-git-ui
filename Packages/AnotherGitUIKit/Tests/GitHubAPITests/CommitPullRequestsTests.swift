@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import GitHubAPI
 
@@ -36,5 +37,28 @@ import Testing
 
         #expect(found.isEmpty)
         #expect(transport.requests.count == 3)
+    }
+
+    /// CR-17: a commit author's GitHub user, with the commit's ID only in the variables.
+    @Test func aCommitsAuthorIsLookedUpWithItsIDAsAVariable() async throws {
+        let id = String(repeating: "c", count: 40)
+        let replies = Mutex([
+            #"{"data":{"repository":{"object":{"author":{"user":{"avatarUrl":"https://avatars.githubusercontent.com/u/1?s=64"}}}}}}"#,
+            #"{"data":{"repository":{"object":{"author":{"user":null}}}}}"#,
+            #"{"data":{"repository":{"object":null}}}"#,
+        ])
+        let transport = FakeHTTPTransport { request in HTTPURLResponse.reply(200, replies.withLock { $0.removeFirst() }, to: request) }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        #expect(try await github.commitAuthor(id, owner: "octo", name: "app") == .user(avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1?s=64")!))
+        #expect(try await github.commitAuthor(id, owner: "octo", name: "app") == .noUser)
+        #expect(try await github.commitAuthor(id, owner: "octo", name: "app") == .unknownCommit)
+        #expect(try await github.commitAuthor(#"HEAD") { evil }"#, owner: "octo", name: "app") == .unknownCommit)
+
+        #expect(transport.requests.count == 3)
+        let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
+        let query = body?["query"] as? String ?? ""
+        #expect(!query.contains(id))
+        #expect((body?["variables"] as? [String: Any])?["oid"] as? String == id)
     }
 }

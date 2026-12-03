@@ -1,6 +1,6 @@
 # CR-17: profile pictures instead of initials
 
-Asked by the owner on 2026-12-03, with a screenshot of Setup's Accounts card: "does it make sense to add profile image here instead of just the initial? I can see the same thing in author information in the commit section". Status: open.
+Asked by the owner on 2026-12-03, with a screenshot of Setup's Accounts card: "does it make sense to add profile image here instead of just the initial? I can see the same thing in author information in the commit section". Status: done 2026-12-03 (`feat/profile-pictures`).
 
 ## Answer
 
@@ -23,9 +23,9 @@ Yes, in both places. Each shows the person's initial in a circle (`Monogram`), e
 
 ## Steps
 
-1. [ ] AppUI: Setup's account rows use `Avatar` with the account's picture.
-2. [ ] GitHubAPI: a commit author's picture, by one GraphQL query; nil when GitHub has no user for it.
-3. [ ] AppState and AppUI: the repository store looks the picture up for the commit shown, once per email, with the repository's account. The commit header shows it with `Avatar`.
+1. [x] AppUI: Setup's account rows use `Avatar` with the account's picture.
+2. [x] GitHubAPI: a commit author's picture, by one GraphQL query; nil when GitHub has no user for it.
+3. [x] AppState and AppUI: the repository store looks the picture up for the commit shown, once per email, with the repository's account. The commit header shows it with `Avatar`.
 
 → verify:
 - Tests:
@@ -38,6 +38,18 @@ Yes, in both places. Each shows the person's initial in a circle (`Monogram`), e
   - Setup shows every signed-in account's picture;
   - a commit by a GitHub user shows their picture;
   - a commit in a local-only repository shows the initial.
+
+- Evidence:
+  - Tests:
+    - `aCommitsAuthorIsLookedUpWithItsIDAsAVariable`: a user's picture, no user, and an unknown commit. Something that isn't an object ID is never sent, and the ID goes only in the variables;
+    - `authorPicturesAreLookedUpOncePerEmail`: nothing is asked before the GitHub remote is known, and an unknown commit isn't remembered. The next commit's answer reaches its `CommitStore`, and serves the author's later commits without a request.
+  - The `setup-*` and `commit-header-*` snapshots render as before, with the initial standing in for the picture.
+  - The package and its tests build with zero warnings.
+  - A real run of an installed build with this change (a local build that also had BF-18 and CR-16), 2026-12-03, through Computer Use:
+    - Setup ▸ Accounts showed each of the three accounts' pictures, the same ones as the toolbar and the sidebar's sections;
+    - this repository's newest commit on `main` showed its author's GitHub picture;
+    - an unpushed commit, in a repository no signed-in account can see, kept its author's initial.
+  - The Local only repository had no commits to check. The test covers a repository without a GitHub remote.
 
 ## Done when
 

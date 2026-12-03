@@ -31,7 +31,8 @@ struct CommitDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                CommitHeader(commit: store.commit, detail: store.detail, openOnGitHub: commitURL.map { url in { openURL(url) } },
+                CommitHeader(commit: store.commit, detail: store.detail, authorAvatarURL: store.authorAvatarURL,
+                             openOnGitHub: commitURL.map { url in { openURL(url) } },
                              explain: store.explanation.start, isExplaining: store.explanation.isWorking)
                     .padding(20)
                 if store.explanation.state != .idle {
@@ -148,6 +149,8 @@ struct CommitDetailView: View {
 struct CommitHeader: View {
     let commit: Commit
     let detail: CommitDetail?
+    /// The author's GitHub picture, if GitHub knows their email (CR-17); otherwise their initial.
+    var authorAvatarURL: URL?
     let openOnGitHub: (() -> Void)?
     var explain: (() -> Void)?
     var isExplaining = false
@@ -172,7 +175,7 @@ struct CommitHeader: View {
             }
             // The author line gives way first: it truncates, then the buttons drop their titles.
             HStack(spacing: 8) {
-                Monogram(text: commit.authorName, size: 22)
+                Avatar(url: authorAvatarURL, login: commit.authorName, size: 22)
                 Text(people)
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)

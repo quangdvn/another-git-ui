@@ -5,11 +5,14 @@ import SwiftUI
 /// First-run check: is gh installed, which version, and which accounts can be used.
 public struct SetupCheckView: View {
     private let store: SetupCheckStore
+    /// Each signed-in account's picture (CR-17).
+    private let avatars: [AccountID: URL]
     private let recheck: () -> Void
     @AppStorage(SettingsKey.ghPath) private var ghPathOverride = ""
 
-    public init(store: SetupCheckStore, recheck: @escaping () -> Void) {
+    public init(store: SetupCheckStore, avatars: [AccountID: URL] = [:], recheck: @escaping () -> Void) {
         self.store = store
+        self.avatars = avatars
         self.recheck = recheck
     }
 
@@ -19,6 +22,7 @@ public struct SetupCheckView: View {
                 report: store.report,
                 isChecking: store.isChecking,
                 ghPathOverride: ghPathOverride.isEmpty ? nil : ghPathOverride,
+                avatars: avatars,
                 recheck: recheck
             )
             .frame(maxWidth: 680, alignment: .leading)
@@ -36,6 +40,8 @@ struct SetupCheckContent: View {
     let report: SetupReport?
     let isChecking: Bool
     var ghPathOverride: String?
+    /// Each signed-in account's picture (CR-17).
+    var avatars: [AccountID: URL] = [:]
     let recheck: () -> Void
 
     var body: some View {
@@ -131,7 +137,7 @@ struct SetupCheckContent: View {
                         if index > 0 {
                             Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 12)
                         }
-                        AccountRow(account: account)
+                        AccountRow(account: account, avatarURL: avatars[account.id])
                     }
                 } else if let report, report.problem == nil {
                     ProblemNote(message: "No accounts yet. Sign in with gh, then check again.", command: "gh auth login")
@@ -154,11 +160,13 @@ struct SetupCheckContent: View {
 
 struct AccountRow: View {
     let account: GhAccount
+    /// The account's picture, which the toolbar loads too (CR-17).
+    var avatarURL: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Monogram(text: account.login)
+                Avatar(url: avatarURL, login: account.login, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.login)
                         .font(.body.weight(.semibold))
