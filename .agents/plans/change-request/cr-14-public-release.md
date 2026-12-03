@@ -1,6 +1,6 @@
 # CR-14: a public release on GitHub, version 0.2.0
 
-Asked by the owner on 2026-12-03: "Since I still don't have any plan to public this app via AppStore (We need to have apple developer account right?) … So can we publish the binary … worths a new release away from 0.1.0", and: "basically I don't need to push through Apple Developer account and other people don't need to download from App Store". Status: open.
+Asked by the owner on 2026-12-03: "Since I still don't have any plan to public this app via AppStore (We need to have apple developer account right?) … So can we publish the binary … worths a new release away from 0.1.0", and: "basically I don't need to push through Apple Developer account and other people don't need to download from App Store". Status: done 2026-12-03 ([v0.2.0](https://github.com/quangdvn/another-git-ui/releases/tag/v0.2.0)). The first open from a browser download is still the owner's to try.
 
 ## Answer
 
@@ -42,7 +42,26 @@ Asked by the owner on 2026-12-03: "Since I still don't have any plan to public t
        - the build was universal (`x86_64 arm64`), `flags=0x10002(adhoc,runtime)` and `TeamIdentifier=not set`, with no entitlements;
        - `codesign --verify --deep --strict` passed, and the zip was 5.8 MB;
        - `spctl` said `rejected`, and `syspolicy_check distribution` reported only "Adhoc Signed App" and "Notary Ticket Missing".
-3. [ ] After the pull request is merged: tag, build from the tag, zip, install that build, release.
+3. [x] After the pull request is merged: tag, build from the tag, zip, install that build, release.
+   - Amended while releasing:
+     - CR-18 (the walkthrough) and CR-19 (CI) were merged before the tag, so 0.2.0 has them.
+     - The app was built from the tagged commit while `main`'s CI ran, and the tag was pushed once CI was green. It's the same commit.
+   - Evidence:
+     - **The tag.** `v0.2.0` is on `608701c`, `main` after #85, whose CI run was green.
+     - **The build.** A clean worktree at that commit, with no `Config/Local.xcconfig`, built with zero warnings:
+       - universal (`x86_64 arm64`), `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set`, no entitlements;
+       - version 0.2.0 (2), with `CFBundleIconName` `AppIcon`;
+       - `CDHash` `e37770885f8408c686b22a17342e56c5f4457c36`.
+     - **The zip.** `AnotherGitUI-0.2.0.zip`, 7,909,999 bytes, SHA-256 `5b0219af537c3a8e06351ca6bc095141a7948c8205f868ecb5e191f3b6a81a2e`.
+     - **A real run of that exact app,** installed in /Applications (Computer Use):
+       - it reopened on this repository (CR-16);
+       - the sidebar's sections appeared after 3.1 s (BF-18);
+       - the commit header showed its author's picture (CR-17);
+       - no walkthrough, since version 2 was seen (CR-18);
+       - Spotlight lists version 0.2.0.
+     - **The release.** A regular release, not a pre-release, and the repository's latest, with the zip attached.
+     - **The download, checked.** `gh release download` gave the same SHA-256. The extracted app passes `codesign --verify --deep --strict`, with the same `CDHash` as the installed app. `spctl` says `rejected`, and `syspolicy_check distribution` reports only "Adhoc Signed App" and "Notary Ticket Missing".
+     - **Still to come:** the first open of a copy downloaded in a browser, which is quarantined. Open Anyway needs the Mac's password, so it's the owner's to try.
 
 → verify:
 - Tests: GitHub requests carry the User-Agent the app passes. Zero warnings.

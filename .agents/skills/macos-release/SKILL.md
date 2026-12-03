@@ -14,7 +14,7 @@ Releases are public on GitHub (CR-14, owner decision 2026-12-03): a tag, notes, 
 
 1. In a pull request, bump `MARKETING_VERSION` (semver) and `CURRENT_PROJECT_VERSION` (an integer that only ever increases) in `project.yml`. Merge it, and wait for CI to be green on `main`.
 2. Tag the merge commit: `git tag -a vX.Y.Z -m "Another Git UI X.Y.Z" <commit>`, then `git push origin vX.Y.Z`.
-3. Build from the tag in a clean worktree, so no local file (`Config/Local.xcconfig`, a team) gets in:
+3. Build from the tag in a clean worktree, so no local file (`Config/Local.xcconfig`, a team) gets in. The commit can also be built while `main`'s CI runs, and tagged once it's green (v0.2.0 was):
 
    ```sh
    git worktree add --detach "$TMPDIR/agui-vX.Y.Z" vX.Y.Z && cd "$TMPDIR/agui-vX.Y.Z"
@@ -29,7 +29,7 @@ Releases are public on GitHub (CR-14, owner decision 2026-12-03): a tag, notes, 
    - `lipo -archs …/Contents/MacOS/AnotherGitUI` prints `x86_64 arm64`;
    - `codesign -d --entitlements -` is empty (no sandbox);
    - `CFBundleShortVersionString` is X.Y.Z.
-5. Zip it, keeping the signature: `ditto -c -k --keepParent <app> AnotherGitUI-X.Y.Z.zip`, then `shasum -a 256` the zip.
+5. Zip it, keeping the signature: `ditto -c -k --keepParent <app> AnotherGitUI-X.Y.Z.zip`, then `shasum -a 256` the zip. v0.2.0's was 7.9 MB.
 6. Install that exact app (skill `xcode-build-test`) and real-run it: the version in Finder's Get Info, the icon, the main screens.
 7. Publish: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh release create vX.Y.Z AnotherGitUI-X.Y.Z.zip --verify-tag --title "Another Git UI X.Y.Z" --notes-file <notes>`. The notes cover:
    - what's new;
