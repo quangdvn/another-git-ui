@@ -55,8 +55,8 @@ public enum GraphQLValue: Sendable, Encodable, ExpressibleByStringLiteral, Expre
 /// GitHub REST and GraphQL for one account. Reads its token through `token`, never stores it,
 /// keeps its own ETag store, and records the rate limits from every response.
 public actor GitHubClient {
-    /// Returns the account's token; `refresh: true` means the last one got a 401, so read a fresh one.
-    public typealias TokenSource = @Sendable (_ refresh: Bool) async throws -> String
+    /// Returns the account's token. `rejected` is the token that just got a 401, so return a fresh one; nil otherwise.
+    public typealias TokenSource = @Sendable (_ rejected: String?) async throws -> String
 
     public static let apiVersion = "2026-03-10"
 
@@ -173,9 +173,10 @@ public actor GitHubClient {
     /// Sends with the cached token; on 401, reads a fresh token once and retries.
     func send(label: String, followRedirects: Bool = true, _ makeRequest: (String) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
         let started = ContinuousClock.now
-        var (data, response) = try await transport.send(makeRequest(try await token(false)), followRedirects: followRedirects)
+        let first = try await token(nil)
+        var (data, response) = try await transport.send(makeRequest(first), followRedirects: followRedirects)
         if response.statusCode == 401 {
-            (data, response) = try await transport.send(makeRequest(try await token(true)), followRedirects: followRedirects)
+            (data, response) = try await transport.send(makeRequest(try await token(first)), followRedirects: followRedirects)
         }
         let limit = RateLimit(response)
         if let limit {

@@ -2,13 +2,14 @@ import Foundation
 import Testing
 @testable import GitHubAPI
 
-/// Hands out `gho_TEST1`, then `gho_TEST2` after each refresh, and counts refreshes.
+/// Hands out `gho_TEST1`, then `gho_TEST2` after each refusal, and records the refused tokens.
 actor FakeTokens {
-    private(set) var refreshes = 0
+    private(set) var rejected: [String] = []
+    var refreshes: Int { rejected.count }
 
-    func next(refresh: Bool) -> String {
-        if refresh {
-            refreshes += 1
+    func next(rejected token: String?) -> String {
+        if let token {
+            rejected.append(token)
         }
         return "gho_TEST\(refreshes + 1)"
     }
@@ -18,7 +19,7 @@ actor FakeTokens {
     let host = GitHubHost("github.com")!
 
     func client(_ transport: FakeHTTPTransport, tokens: FakeTokens = FakeTokens()) -> GitHubClient {
-        GitHubClient(host: host, transport: transport) { refresh in await tokens.next(refresh: refresh) }
+        GitHubClient(host: host, transport: transport) { rejected in await tokens.next(rejected: rejected) }
     }
 
     @Test func sendsVersionedAuthorizedRequestsAndRecordsRateLimits() async throws {
@@ -65,7 +66,7 @@ actor FakeTokens {
         let tokens = FakeTokens()
         _ = try await client(transport, tokens: tokens).get("/user")
         #expect(transport.requests.count == 2)
-        #expect(await tokens.refreshes == 1)
+        #expect(await tokens.rejected == ["gho_TEST1"])
     }
 
     @Test func persistentUnauthorizedIsReported() async {

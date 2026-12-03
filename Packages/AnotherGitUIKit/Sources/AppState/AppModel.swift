@@ -321,9 +321,9 @@ public final class AppModel {
             return nil
         }
         let tokens = tokens
-        let client = GitHubClient(host: host, transport: makeTransport(), userAgent: userAgent) { refresh in
-            if refresh {
-                await tokens.invalidate(account)
+        let client = GitHubClient(host: host, transport: makeTransport(), userAgent: userAgent) { rejected in
+            if let rejected {
+                await tokens.invalidate(account, rejected: rejected)
             }
             return try await tokens.token(for: account)
         }

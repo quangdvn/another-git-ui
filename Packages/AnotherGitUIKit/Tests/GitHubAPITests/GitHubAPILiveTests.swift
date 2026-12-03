@@ -19,9 +19,9 @@ struct GitHubAPILiveTests {
 
         for account in accounts {
             let host = try #require(GitHubHost(account.host))
-            let github = GitHubClient(host: host, transport: URLSessionTransport()) { refresh in
-                if refresh {
-                    await tokens.invalidate(account.id)
+            let github = GitHubClient(host: host, transport: URLSessionTransport()) { rejected in
+                if let rejected {
+                    await tokens.invalidate(account.id, rejected: rejected)
                 }
                 return try await tokens.token(for: account.id)
             }
