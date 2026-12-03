@@ -17,6 +17,10 @@ public enum SettingsKey {
     public static let collapsedRepositoryGroups = "collapsedRepositoryGroups"
     /// The walkthrough version the user finished or skipped (CR-11).
     public static let walkthroughVersion = "walkthroughVersion"
+    /// Check GitHub for a newer release once a day (M6 step 8). On unless turned off.
+    public static let checkForUpdates = "checkForUpdates"
+    /// The last check: when, its ETag, and the newest release then, as JSON.
+    public static let updateCheck = "updateCheck"
     /// System, light or dark (CR-12).
     public static let appearance = "appearance"
     /// The command palette's recent item IDs, most recent first.

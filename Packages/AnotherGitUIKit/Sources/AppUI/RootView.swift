@@ -17,6 +17,7 @@ public enum WindowID {
 public struct AppCommands: Commands {
     private let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
     /// The list-and-detail screen in front, if any (CR-10).
     @FocusedBinding(\.paneFocus) private var paneFocus
 
@@ -38,6 +39,10 @@ public struct AppCommands: Commands {
             .keyboardShortcut("k")
         }
         CommandGroup(after: .appInfo) {
+            // A newer public release, from the daily check (M6 step 8); it opens the release page.
+            if let newer = model.updates.newer {
+                Button("Another Git UI \(newer.version) Is Available…") { openURL(newer.url) }
+            }
             Button("Show Walkthrough…", action: showWalkthrough)
         }
         CommandGroup(replacing: .help) {

@@ -47,7 +47,7 @@ Each [release](https://github.com/quangdvn/another-git-ui/releases/latest) has t
   2. In **System Settings ▸ Privacy & Security**, click **Open Anyway** next to the message about AnotherGitUI, then enter your password.
   - Some macOS 26 versions say the app "is damaged and can't be opened" instead, without Open Anyway. Then run `xattr -dr com.apple.quarantine /Applications/AnotherGitUI.app` in Terminal, and open it again.
 - **Check the download (optional):** `shasum -a 256 AnotherGitUI-<version>.zip` prints the checksum in the release notes.
-- **Updates:** the app doesn't update itself. Download each new release the same way.
+- **Updates:** the app doesn't update itself. Once a day it reads this repository's latest release on GitHub, without your token, and when a newer one exists, the app menu and **Settings › Updates** say so and link to it. Download it the same way. The same Settings switch turns the check off.
 - **Why not the App Store, or no warning?**
   - The App Store requires the App Sandbox. This app runs gh and git, and gh reads its own settings, which the sandbox forbids.
   - Outside the store, an app opens without a warning only when it's signed with a Developer ID and notarized by Apple, which needs a paid Apple Developer account.

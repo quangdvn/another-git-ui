@@ -43,6 +43,8 @@ public final class AppModel {
     @ObservationIgnored private let makeTransport: @Sendable () -> any HTTPTransport
     /// Sent with every GitHub request: "AnotherGitUI/<version>" from the app's bundle.
     @ObservationIgnored private let userAgent: String
+    /// Whether a newer public release exists (M6 step 8).
+    public let updates: UpdateCheck
     /// Whether the app is in front; the inbox refreshes by itself only then.
     @ObservationIgnored private let isAppActive: @MainActor () -> Bool
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
@@ -73,6 +75,7 @@ public final class AppModel {
         isAppActive: @escaping @MainActor () -> Bool = { true },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         userAgent: String = "AnotherGitUI",
+        appVersion: String = "0",
         makeTransport: @escaping @Sendable () -> any HTTPTransport
     ) {
         self.worktreeRoot = worktreeRoot
@@ -93,6 +96,7 @@ public final class AppModel {
         self.defaults = defaults
         self.makeTransport = makeTransport
         self.userAgent = userAgent
+        self.updates = UpdateCheck(currentVersion: appVersion, feed: ReleaseFeed(transport: makeTransport(), userAgent: userAgent), defaults: defaults)
         // Before any window exists: the app reopens where it was (CR-16), and the saved account's cached inbox is in
         // the first frame.
         navigation.restore(from: defaults, repositories: repositories.repositories)
@@ -338,6 +342,7 @@ public final class AppModel {
     /// made in a terminal, poll notifications for new review requests, and keep the inbox fresh.
     public func run() async {
         Task { await self.stopGroupingAfterTimeLimit() }
+        Task { await self.updates.follow() }
         await check()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.watchGhConfig() }
