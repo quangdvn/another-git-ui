@@ -45,7 +45,7 @@ public enum Autolink: Sendable, Hashable {
     case url(URL)
 }
 
-public struct AutolinkMatch: Sendable, Equatable {
+public struct AutolinkMatch: Sendable, Hashable {
     public var range: Range<String.Index>
     public var link: Autolink
 }

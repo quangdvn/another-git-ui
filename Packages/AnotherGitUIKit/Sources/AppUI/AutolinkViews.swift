@@ -60,6 +60,9 @@ struct AutolinkedText: View {
             let linked = Text(Self.attributed(text, links))
                 .tint(Theme.accentStrong)
                 .environment(\.openURL, OpenURLAction { url in handle(url, links, autolinks) })
+                // A new text when the links change, such as after a pattern is added in Settings: the same words with
+                // other links kept their old links for accessibility, whose numbers then led to the wrong ones.
+                .id(links)
             if showsReferences {
                 linked
                     .popover(item: $shown, arrowEdge: .bottom) { reference in
