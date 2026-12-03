@@ -11,7 +11,10 @@ struct JobLogView: View {
     let check: PullRequestDetail.Check
     let close: () -> Void
     @State private var text: String?
+    @State private var job: WorkflowJob?
     @State private var error: String?
+    /// Set when an organization needs single sign-on for the token.
+    @State private var authorizeURL: URL?
     @State private var omitted = 0
     @Environment(\.openURL) private var openURL
 
@@ -43,9 +46,24 @@ struct JobLogView: View {
             .padding(16)
             Rectangle().fill(Theme.border).frame(height: 1)
             if let error {
-                ProblemNote(message: error, command: nil)
-                    .padding(16)
+                VStack(alignment: .leading, spacing: 10) {
+                    ProblemNote(message: error, command: nil)
+                    if let authorizeURL {
+                        Button("Authorize…") { openURL(authorizeURL) }
+                            .buttonStyle(.glass)
+                    }
+                }
+                .padding(16)
                 Spacer()
+            } else if text == nil, let job, !job.isFinished {
+                ScrollView {
+                    // Ticks each second, so a running step's time keeps counting between refreshes.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        JobStepsList(job: job, now: context.date)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             } else if let text {
                 if omitted > 0 {
                     Text("\(omitted) earlier lines aren't shown.")
@@ -63,13 +81,73 @@ struct JobLogView: View {
         .background(Theme.canvas)
         .task {
             do {
+                // A running job has no log yet (BF-19): follow its steps until it finishes. An unchanged answer is a free 304.
+                var job = try await store.job(for: check)
+                while !job.isFinished {
+                    self.job = job
+                    try await Task.sleep(for: .seconds(5))
+                    job = try await store.job(for: check)
+                }
+                self.job = job
                 let lines = try await store.jobLog(for: check).split(separator: "\n", omittingEmptySubsequences: false)
                 omitted = max(0, lines.count - Self.lineLimit)
                 text = lines.suffix(Self.lineLimit).joined(separator: "\n")
+            } catch is CancellationError {
             } catch {
-                self.error = error.localizedDescription
+                (self.error, authorizeURL) = Self.problem(error)
             }
         }
+    }
+
+    /// What went wrong, in words, and the link that fixes it when there's one.
+    static func problem(_ error: any Error) -> (String, URL?) {
+        switch error as? GitHubError {
+        case .ssoRequired(let url): ("An organization requires single sign-on for this token. Authorize it, then open the log again.", url)
+        case .http(404, _): ("GitHub has no log for this job.", nil)
+        default: (error.localizedDescription, nil)
+        }
+    }
+}
+
+/// A running job's steps, until its log exists (BF-19).
+struct JobStepsList: View {
+    let job: WorkflowJob
+    var now: Date = .now
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(job.status == .inProgress ? "The log is ready when the job finishes. Its steps so far:" : "The job hasn't started yet.")
+                .font(.callout)
+                .foregroundStyle(Theme.textSecondary)
+            ForEach(job.steps) { step in
+                HStack(spacing: 10) {
+                    if step.status == .inProgress {
+                        ProgressView().controlSize(.small).frame(width: 16)
+                    } else {
+                        CheckOutcomeIcon(outcome: step.outcome).frame(width: 16)
+                    }
+                    Text(step.name)
+                        .foregroundStyle(step.status == .completed || step.status == .inProgress ? Theme.text : Theme.textTertiary)
+                        .lineLimit(1)
+                    Spacer()
+                    if let duration = Self.duration(of: step, now: now) {
+                        Text(duration)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// "2m 13s", up to now for a running step; nil before it starts.
+    static func duration(of step: WorkflowJob.Step, now: Date) -> String? {
+        seconds(of: step, now: now).map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)) }
+    }
+
+    static func seconds(of step: WorkflowJob.Step, now: Date) -> Int? {
+        step.startedAt.map { max(0, Int((step.completedAt ?? now).timeIntervalSince($0))) }
     }
 }
 

@@ -166,6 +166,30 @@ struct GitHubAPILiveTests {
         #expect(blame.ranges.allSatisfy { (1...10).contains($0.age) })
     }
 
+    /// BF-19, on this repository's CI while a pull request builds: a running job reads with its steps, and its log
+    /// download is a 404 until it finishes. Skipped (printed) when nothing is running.
+    @Test func aRunningJobHasStepsButNoLogYet() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let tokens = TokenProvider(cli: GhCLI(path: gh.path, runner: runner))
+        let account = AccountID(host: "github.com", login: "quangdvn")
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in try await tokens.token(for: account) }
+        struct Runs: Decodable { struct Run: Decodable { var id: Int }; var workflow_runs: [Run] }
+        struct Jobs: Decodable { struct Job: Decodable { var id: Int; var status: String }; var jobs: [Jobs.Job] }
+        let runs = try JSONDecoder().decode(Runs.self, from: try await github.get("/repos/quangdvn/another-git-ui/actions/runs", query: [URLQueryItem(name: "status", value: "in_progress")]).body)
+        guard let run = runs.workflow_runs.first else {
+            print("live: no run in progress on quangdvn/another-git-ui; skipped")
+            return
+        }
+        let jobs = try JSONDecoder().decode(Jobs.self, from: try await github.get("/repos/quangdvn/another-git-ui/actions/runs/\(run.id)/jobs").body)
+        let id = try #require(jobs.jobs.first { $0.status == "in_progress" }?.id)
+        let job = try await github.job(repository: "quangdvn/another-git-ui", id: id)
+        print("live: job \(job.name) \(job.status) steps=\(job.steps.map { "\($0.number):\($0.status.rawValue)" }.joined(separator: " "))")
+        #expect(!job.isFinished)
+        #expect(!job.steps.isEmpty)
+        await #expect(throws: GitHubError.self) { try await github.jobLog(repository: "quangdvn/another-git-ui", jobID: id) }
+    }
+
     @Test func actionsJobLogOfAPublicPullRequest() async throws {
         let runner = SubprocessRunner()
         let gh = try #require(await GhLocator(runner: runner).locate())
