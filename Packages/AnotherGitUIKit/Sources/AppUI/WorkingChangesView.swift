@@ -6,12 +6,22 @@ import Highlight
 import SwiftUI
 
 /// The uncommitted changes (M7), read-only: what's staged, what isn't and the untracked files, each in the diff view.
+/// The three diffs share one lazy stack, each with its own folds and colors, since a partly staged file is in two.
 struct WorkingChangesView: View {
     @State private var store: WorkingChangesStore
     let status: WorkingStatus
     /// Counts up when the changes may have changed, so they're read again.
     let revision: Int
     @AppStorage("diffLayout") private var layout: DiffLayout = .unified
+    @State private var toggled: [Part: Set<String>] = [:]
+    @State private var items: [Part: [DiffItem]] = [:]
+    @State private var syntax: [Part: [String: [Int: [SyntaxToken]]]] = [:]
+
+    enum Part: String, CaseIterable {
+        case staged = "Staged"
+        case unstaged = "Not staged"
+        case untracked = "Untracked"
+    }
 
     init(store: WorkingChangesStore, status: WorkingStatus, revision: Int) {
         _store = State(initialValue: store)
@@ -21,8 +31,6 @@ struct WorkingChangesView: View {
 
     var body: some View {
         ScrollView {
-            // Lazy, so a section below the fold isn't made until it scrolls near: its diff's own lazy stack, made while
-            // wholly out of view, gave accessibility a frame without numbers.
             LazyVStack(alignment: .leading, spacing: 0) {
                 WorkingChangesHeader(title: store.title, status: status, explain: store.explanation.start, isExplaining: store.explanation.isWorking)
                     .padding(20)
@@ -44,21 +52,56 @@ struct WorkingChangesView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .padding(20)
                     }
-                    WorkingChangesSection(title: "Staged", files: changes.staged, layout: layout, loads: store.loads)
-                    WorkingChangesSection(title: "Not staged", files: changes.unstaged, layout: layout, loads: store.loads)
-                    WorkingChangesSection(title: "Untracked", files: changes.untracked, layout: layout, loads: store.loads)
-                        .padding(.bottom, 24)
+                    ForEach(Part.allCases.filter { !Self.files($0, in: changes).isEmpty }, id: \.self) { part in
+                        WorkingChangesSectionHeading(title: part.rawValue, count: Self.files(part, in: changes).count)
+                        DiffRows(items: items[part] ?? [], layout: layout, toggle: { toggle($0, in: part) }, openOnGitHub: nil, syntax: syntax[part] ?? [:]) { _ in
+                            EmptyView()
+                        } composer: { _, _ in
+                            EmptyView()
+                        }
+                        .rows
+                    }
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(40)
                 }
             }
+            .padding(.bottom, 24)
         }
         .background(Theme.canvas)
         .task(id: revision) { await store.load(status) }
+        .task(id: "\(store.loads)|\(layout)|\(Part.allCases.map { toggled[$0]?.sorted() ?? [] })") {
+            guard let changes = store.changes else { return }
+            items = Dictionary(uniqueKeysWithValues: Part.allCases.map { part in
+                (part, DiffItem.make(Self.files(part, in: changes), layout: layout, toggled: toggled[part] ?? []))
+            })
+        }
+        .task(id: store.loads) {
+            guard let changes = store.changes else { return }
+            for part in Part.allCases {
+                await highlightDiff(Self.files(part, in: changes)) { syntax[part] = $0 }
+            }
+        }
         // A summary of changes that are no longer shown would only keep the model busy.
         .onDisappear { store.explanation.cancel() }
+    }
+
+    static func files(_ part: Part, in changes: WorkingChanges) -> [PullRequestFile] {
+        let files = switch part {
+        case .staged: changes.staged
+        case .unstaged: changes.unstaged
+        case .untracked: changes.untracked
+        }
+        return files.map(PullRequestFile.init(changed:))
+    }
+
+    private func toggle(_ path: String, in part: Part) {
+        if toggled[part, default: []].contains(path) {
+            toggled[part]?.remove(path)
+        } else {
+            toggled[part, default: []].insert(path)
+        }
     }
 }
 
@@ -110,49 +153,6 @@ struct WorkingChangesHeader: View {
         ]
         .filter { $0.0 > 0 }
         .map { ("\($0.0) \($0.1)", $0.2, $0.3) }
-    }
-}
-
-/// One kind of uncommitted change, such as what's staged, with its files' diffs. Each keeps its own folds and colors,
-/// since a partly staged file is in two of them.
-private struct WorkingChangesSection: View {
-    let title: String
-    let files: [ChangedFile]
-    let layout: DiffLayout
-    let loads: Int
-    @State private var toggled: Set<String> = []
-    @State private var items: [DiffItem] = []
-    @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
-
-    var body: some View {
-        if !files.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                WorkingChangesSectionHeading(title: title, count: files.count)
-                DiffRows(items: items, layout: layout, toggle: toggle, openOnGitHub: nil, syntax: syntax) { _ in
-                    EmptyView()
-                } composer: { _, _ in
-                    EmptyView()
-                }
-            }
-            .task(id: "\(loads)|\(layout)|\(toggled.sorted())") {
-                items = DiffItem.make(shown, layout: layout, toggled: toggled)
-            }
-            .task(id: loads) {
-                await highlightDiff(shown) { syntax = $0 }
-            }
-        }
-    }
-
-    private var shown: [PullRequestFile] {
-        files.map(PullRequestFile.init(changed:))
-    }
-
-    private func toggle(_ path: String) {
-        if toggled.contains(path) {
-            toggled.remove(path)
-        } else {
-            toggled.insert(path)
-        }
     }
 }
 

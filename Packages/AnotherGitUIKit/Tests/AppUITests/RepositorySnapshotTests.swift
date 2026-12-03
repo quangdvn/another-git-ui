@@ -319,6 +319,8 @@ import Testing
         }
         let all = (staged + unstaged + untracked).map(PullRequestFile.init(changed:))
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // The three diffs' rows in one stack, as in the view; a plain one, since a lazy stack outside a scroll view
+            // makes only the rows of its first screen.
             let view = VStack(alignment: .leading, spacing: 0) {
                 WorkingChangesHeader(title: "Uncommitted changes on main", status: WorkingStatus(staged: 2, unstaged: 2, untracked: 2), explain: {})
                     .padding(20)
@@ -331,6 +333,7 @@ import Testing
                     } composer: { _, _ in
                         EmptyView()
                     }
+                    .rows
                 }
             }
             .padding(.bottom, 24)

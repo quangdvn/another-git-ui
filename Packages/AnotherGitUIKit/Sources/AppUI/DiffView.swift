@@ -261,43 +261,49 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(items) { item in
-                switch item {
-                case .file(let file, let isCollapsed):
-                    FileHeaderRow(file: file, isCollapsed: isCollapsed, isViewed: viewed(file.path), setViewed: { setViewed(file.path, $0) }) {
-                        toggle(file.path)
-                    }
-                    .modifier(HistoryMenu(items: [("Show File History", .file(file.path)), ("Blame File", .blame(file.path))], onHistory: onHistory))
-                case .thread(_, let reviewThread):
-                    thread(reviewThread)
-                case .composer(let target, let lineText):
-                    composer(target, lineText)
-                case .hunk(let path, let hunk):
-                    Text(hunk.header)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(Theme.info)
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.info.opacity(0.08))
-                        .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of These Lines", .hunk(path, hunk))] : [], onHistory: onHistory))
-                case .segment(let path, let segment):
-                    DiffSegmentRows(
-                        path: path, segment: segment, tokens: syntax[path] ?? [:],
-                        onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory
-                    )
-                case .unavailable(let file):
-                    HStack(spacing: 10) {
-                        Text(Self.unavailableNote(file))
-                            .foregroundStyle(Theme.textSecondary)
-                        if let openOnGitHub {
-                            Button("Open on GitHub", action: openOnGitHub)
-                                .buttonStyle(.glass)
-                        }
-                    }
-                    .padding(12)
+            rows
+        }
+    }
+
+    /// The rows without their stack, for a view that shows several diffs in one lazy stack (M7's working changes): a
+    /// lazy stack nested in another has an empty frame for accessibility while it's out of view.
+    var rows: some View {
+        ForEach(items) { item in
+            switch item {
+            case .file(let file, let isCollapsed):
+                FileHeaderRow(file: file, isCollapsed: isCollapsed, isViewed: viewed(file.path), setViewed: { setViewed(file.path, $0) }) {
+                    toggle(file.path)
                 }
+                .modifier(HistoryMenu(items: [("Show File History", .file(file.path)), ("Blame File", .blame(file.path))], onHistory: onHistory))
+            case .thread(_, let reviewThread):
+                thread(reviewThread)
+            case .composer(let target, let lineText):
+                composer(target, lineText)
+            case .hunk(let path, let hunk):
+                Text(hunk.header)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Theme.info)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.info.opacity(0.08))
+                    .modifier(HistoryMenu(items: offersLineHistory ? [("Show History of These Lines", .hunk(path, hunk))] : [], onHistory: onHistory))
+            case .segment(let path, let segment):
+                DiffSegmentRows(
+                    path: path, segment: segment, tokens: syntax[path] ?? [:],
+                    onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory
+                )
+            case .unavailable(let file):
+                HStack(spacing: 10) {
+                    Text(Self.unavailableNote(file))
+                        .foregroundStyle(Theme.textSecondary)
+                    if let openOnGitHub {
+                        Button("Open on GitHub", action: openOnGitHub)
+                            .buttonStyle(.glass)
+                    }
+                }
+                .padding(12)
             }
         }
     }
