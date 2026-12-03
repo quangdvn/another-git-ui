@@ -77,6 +77,10 @@ public enum GitHubError: Error, Sendable, Equatable, LocalizedError {
     case http(status: Int, message: String)
     case graphQL([GraphQLError])
     case decoding(String)
+    /// A background merge (`merge-async`) ended as failed, with GitHub's reason.
+    case mergeFailed(String)
+    /// A background merge was still pending when the app stopped checking.
+    case stillMerging
 
     public var errorDescription: String? {
         switch self {
@@ -86,6 +90,8 @@ public enum GitHubError: Error, Sendable, Equatable, LocalizedError {
         case .http(let status, let message): "GitHub returned HTTP \(status): \(message)"
         case .graphQL(let errors): "GitHub couldn't answer the query: \(errors.map(\.message).joined(separator: "; "))"
         case .decoding(let detail): "GitHub's response couldn't be read (\(detail))."
+        case .mergeFailed(let reason): "GitHub couldn't merge: \(reason)"
+        case .stillMerging: "GitHub is still merging. Reload the pull request in a minute to see the result."
         }
     }
 }

@@ -18,6 +18,8 @@ public final class PullRequestStore {
     public private(set) var isLoadingFiles = false
     /// Set when a reply, resolve or viewed change fails; cleared by the next success.
     public private(set) var actionError: String?
+    /// True while GitHub merges in the background (`merge-async`), for the sheet's "Merging…".
+    public private(set) var isMerging = false
 
     /// "Explain", kept with the pull request while the app runs.
     @ObservationIgnored public private(set) lazy var explanation = SummaryStore(makeModel: makeTextModel) { [weak self] in
@@ -27,11 +29,18 @@ public final class PullRequestStore {
 
     @ObservationIgnored private let client: GitHubClient
     @ObservationIgnored private let makeTextModel: @Sendable () throws -> any TextModel
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
-    public init(summary: PullRequestSummary, client: GitHubClient, makeTextModel: @escaping @Sendable () throws -> any TextModel = { try FoundationTextModel() }) {
+    public init(
+        summary: PullRequestSummary,
+        client: GitHubClient,
+        makeTextModel: @escaping @Sendable () throws -> any TextModel = { try FoundationTextModel() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.summary = summary
         self.client = client
         self.makeTextModel = makeTextModel
+        self.sleep = sleep
     }
 
     public func load() async {
@@ -155,11 +164,39 @@ public final class PullRequestStore {
         return try await client.jobLog(repository: summary.repository, jobID: jobID)
     }
 
+    /// How many times a pending background merge is checked: every second for 10 s, then every 3 s, about two
+    /// minutes in all.
+    static let mergeChecks = 50
+
+    /// Merges through `merge-async` and waits for GitHub to finish, or with GraphQL on a server without it.
+    /// An admin merging a blocked pull request bypasses the branch's rules, as the sheet warns (BF-04).
     @discardableResult
     public func merge(_ method: PullRequestDetail.MergeMethod) async -> Bool {
         guard let detail else { return false }
+        isMerging = true
+        defer { isMerging = false }
         return await perform("merge \(method.rawValue)") {
-            try await client.merge(pullRequestID: detail.id, method: method, headOid: detail.headOid)
+            let bypassRules = detail.mergeStateStatus == "BLOCKED" && detail.viewerCanMergeAsAdmin
+            guard var merge = try await client.requestMerge(
+                repository: summary.repository, number: summary.number, method: method, headOid: detail.headOid, bypassRules: bypassRules
+            ) else {
+                log.notice("pull-request: the server has no async merge; merging with GraphQL")
+                try await client.merge(pullRequestID: detail.id, method: method, headOid: detail.headOid)
+                return
+            }
+            var checks = 0
+            while merge.status == .pending {
+                guard let id = merge.id, checks < Self.mergeChecks else {
+                    throw GitHubError.stillMerging
+                }
+                checks += 1
+                try await sleep(.seconds(checks <= 10 ? 1 : 3))
+                merge = try await client.asyncMerge(repository: summary.repository, number: summary.number, id: id)
+            }
+            log.notice("pull-request: async merge \(merge.status.rawValue, privacy: .public) after \(checks, privacy: .public) checks")
+            if merge.status == .failed {
+                throw GitHubError.mergeFailed(merge.message ?? "no reason given.")
+            }
         }
     }
 

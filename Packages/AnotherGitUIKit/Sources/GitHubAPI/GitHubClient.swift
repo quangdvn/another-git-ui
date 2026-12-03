@@ -67,6 +67,8 @@ public actor GitHubClient {
     private var etags: [URL: (etag: String, body: Data)] = [:]
     public private(set) var rateLimits: [String: RateLimit] = [:]
     private var hostFeaturesTask: Task<HostFeatures, any Error>?
+    /// Set when the server answered `merge-async` with 404, so later merges go straight to GraphQL.
+    var asyncMergeMissing = false
 
     public init(host: GitHubHost, transport: any HTTPTransport, userAgent: String = "AnotherGitUI", token: @escaping TokenSource) {
         self.host = host
@@ -170,8 +172,14 @@ public actor GitHubClient {
         return request
     }
 
-    /// Sends with the cached token; on 401, reads a fresh token once and retries.
-    func send(label: String, followRedirects: Bool = true, _ makeRequest: (String) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+    /// Sends with the cached token; on 401, reads a fresh token once and retries. A status in `accepting` comes back
+    /// as the response instead of throwing.
+    func send(
+        label: String,
+        followRedirects: Bool = true,
+        accepting: Set<Int> = [],
+        _ makeRequest: (String) -> URLRequest
+    ) async throws -> (Data, HTTPURLResponse) {
         let started = ContinuousClock.now
         let first = try await token(nil)
         var (data, response) = try await transport.send(makeRequest(first), followRedirects: followRedirects)
@@ -184,7 +192,7 @@ public actor GitHubClient {
         }
         let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
         log.debug("\(label, privacy: .private) → \(response.statusCode, privacy: .public) remaining=\(limit?.remaining ?? -1, privacy: .public) \(milliseconds, privacy: .public) ms")
-        if followRedirects || !(300..<400).contains(response.statusCode) {
+        if !accepting.contains(response.statusCode), followRedirects || !(300..<400).contains(response.statusCode) {
             try Self.check(response, data)
         }
         return (data, response)
