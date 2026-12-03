@@ -61,7 +61,7 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
        - Jump… with the first commit's SHA scrolled to the bottom and selected it.
        - Upstream showed "feat/graph-at-head isn't on origin yet, so it has no upstream", with `git push -u origin feat/graph-at-head` as a chip.
      - The full suite: 334 tests, zero warnings.
-2. [ ] State on every row.
+2. [x] State on every row.
    - Branch pills show ahead/behind against their upstream (`↑2 ↓1`), or that there's no upstream. The header's branch chip does too.
    - Commits on HEAD's branch that aren't on its upstream are marked unpushed; upstream commits not in HEAD are marked unpulled. Only HEAD's branch is computed.
    - Each row can show its change size (+/−), for visible rows only, from `git log --shortstat` per page. It's measured first, and dropped if it slows the first page.
@@ -73,6 +73,36 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - a fixture with ahead, behind, diverged and upstream-less branches;
    - snapshots, light and dark;
    - on git/git, the first page stays within roll-out 1's bar (≤ 150 ms median with a commit-graph)
+   - Done 2026-12-03 (`feat/graph-state`):
+     - **GitEngine:**
+       - `branchTracking(in:)`: every branch's upstream and ahead/behind, from one `for-each-ref` under `LC_ALL=C`.
+       - `headDivergence(in:)`: HEAD's unpushed and unpulled commits, from one `rev-list --left-right`, at most 10,000.
+       - `changeSizes(of:in:)`: lines added and deleted, and files, against the first parent.
+     - **RepositoryStore:**
+       - Tracking and divergence are read together after the rows show, and again on every reload.
+       - A row's size is asked for when it comes into view. Rows arriving about the same time (30 ms) are read together, up to 100 at once; a row that leaves the view first isn't read.
+     - **Branch pills and the header's branch:**
+       - `↑2 ↓1` when apart, nothing extra when in sync;
+       - a crossed-out cloud without an upstream, and a cloud with an exclamation mark once the upstream is gone;
+       - the tooltip and VoiceOver say it in words ("2 commits ahead of origin/main, 1 behind").
+     - **Rows:**
+       - unpushed commits get ↑ and unpulled ones ↓, with "Not pushed to origin/main yet" or "On origin/main, not pulled yet";
+       - each row ends with "+12 −3", read as "12 lines added, 3 deleted", with its file count in the tooltip.
+     - **Tests:**
+       - `TrackingTests` on a fixture: ahead, behind, diverged, no upstream and a gone upstream; HEAD's unpushed and unpulled commits, and none on a branch without an upstream or a detached HEAD; change sizes with a rename, a binary file, a file name with a space and a merge; tracking lines parsed.
+       - A store test: the marks, and the sizes read once for a row that stayed but not for one that left.
+       - Snapshots `repository-state-light` and `repository-state-dark`.
+     - **git/git** (with a commit-graph):
+       - The first page doesn't change, since tracking and sizes come after it.
+       - Tracking takes about 62 ms and divergence about 54 ms, run together.
+       - Scrolling 2,227 rows, two at a time (Release): median 6.1 ms, p95 8.0 ms. With a mark, a size and a tracked pill on every row, the worst case: median 10.1 ms, p95 12.5 ms, within a frame.
+     - **Real run** in the installed app, on this repository. After #106's squash merge, this branch tracked `origin/main` for the run.
+       - The header showed "feat/graph-state ↑2 ↓1", with HEAD's row selected.
+       - The two local commits had ↑; `origin/main`'s squash commit had ↓ ("On origin/main, not pulled yet").
+       - Local `main` read "main ↓1".
+       - Every row in view had its size, such as "+550 −18" and "+14 −1", the same as `git show --numstat`.
+       - VoiceOver read "Current branch feat/graph-state, 2 commits ahead of origin/main, 1 behind, …, Not pushed, …".
+     - The full suite: 340 tests, zero warnings.
 3. [ ] Focus: show all branches (today), only HEAD's branch, or one chosen branch with its upstream (`git log <ref> <upstream>`). It's set from the graph's toolbar and a branch pill's menu. Focus replaces GitLens's foldable lanes.
    - Amended: HEAD's branch comes with its upstream too, so step 2's unpulled commits stay in view.
    → verify: GitEngine tests per scope; a real run on this repo
