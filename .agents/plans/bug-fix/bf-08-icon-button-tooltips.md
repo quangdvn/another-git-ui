@@ -45,7 +45,12 @@ Asked by the owner on 2026-12-03, after the hover check. Status: open.
   - a delay the user sets with `defaults write`, for every app or for this one, still wins.
 - They stay the system's tooltips, with the same look, placement and VoiceOver help. Custom tooltips would mean replacing every `.help`.
 
-4. [ ] Register `NSInitialToolTipDelay` as 500 ms at launch.
+4. [x] Register `NSInitialToolTipDelay` as 500 ms at launch.
+
+- Evidence:
+  - AppKit's tooltip manager (`NSToolTipManager`, read in a scratch process on macOS 27.2) waits 1.5 s by default. It waits 0.5 s once 500 ms is registered before its first use.
+  - The composition root registers it before any window exists. The app builds with zero warnings.
+  - Still to come: the owner's hover check.
 
 → verify:
 - A real run: hovering an icon-only control shows its tooltip after about half a second, with the app in front and with another app in front.
