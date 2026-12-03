@@ -69,6 +69,9 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - `object(oid:)` takes 64-hex SHA-256 IDs.
   - Commits GitHub doesn't have come back null.
   - Put only validated lowercase hex IDs into the document.
+- **References in commit messages** (M7, checked live 2026-12-03):
+  - Batch `r12: issueOrPullRequest(number: 12) { __typename ... on Issue { number title url state } ... on PullRequest { number title url state isDraft } }` per repository; 100 aliases cost 1 point. A number nothing has comes back null beside a `NOT_FOUND` error, with the others intact. GraphQL's `Int` is 32-bit, so a larger number fails the whole query: leave it out.
+  - `GET /repos/{o}/{r}/autolinks` answers an admin (`key_prefix`, `url_template`, `is_alphanumeric`, the last missing on older Enterprise servers) and 404 to anyone else.
 - **History and blame without a clone** (introspected 2026-12-02):
   - Go through `repository.object(expression: <commit>)`, using `... on Commit { history(path:first:) }` or `... on Commit { blame(path:) { ranges { startingLine endingLine age commit } } }`. `age` is already 1–10.
   - Read the text with a second alias, `file: object(expression: "<commit>:<path>") { ... on Blob { text isBinary isTruncated } }`.

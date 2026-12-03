@@ -168,7 +168,7 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
        - Undoing the edits removed the row and selected HEAD's commit.
        - Reading the window for accessibility failed while a nested diff stack sat below the fold; with one lazy stack it read in full.
      - The full suite: 360 tests, zero warnings.
-5. [ ] Autolinks in commit subjects and messages (graph, commit detail, file history, blame).
+5. [x] Autolinks in commit subjects and messages (graph, commit detail, file history, blame).
    - `#123`, `GH-123`, `owner/repo#123`, commit SHAs and GitHub URLs become links. A PR opens in the app, an issue on GitHub.
    - A popover shows an issue's or PR's title and state. The lookups are batched per repository with GraphQL `issueOrPullRequest`, using the repository's account (CR-03).
    - Custom patterns, such as `ABC-123` and a tracker's URL template, come from Settings ▸ Autolinks. A repository's own autolinks (`GET /repos/{o}/{r}/autolinks`, admin only per the docs) are added where they're readable.
@@ -179,6 +179,41 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
    - parser tests: code spans, URLs, emails, `#` at the start of a line;
    - a popover snapshot;
    - a real run on this repo's commits, whose subjects end with `(#NN)`
+   - Amended while building it: a number in a row opens what it names at once, and the commit detail shows the popover first. A popover and a lookup on every row cost while the graph scrolls (below).
+   - Done 2026-12-03 (`feat/autolinks`):
+     - **Parsing** (`Autolinker`, AppState):
+       - URLs, `#12`, `GH-12`, `owner/name#12`, commit IDs, and custom patterns. GitHub's issue, pull request and commit pages count as references and commits.
+       - Nothing links inside a code span or an email address.
+       - A commit ID is 7–64 lowercase hex characters with a digit and a letter, not part of a word, path or host name.
+     - **Lookups:**
+       - `GitHubClient.references(_:owner:name:)`: aliased `issueOrPullRequest`, 100 a query.
+       - `repositoryAutolinks(owner:name:)`: a 404 or 403 means none.
+       - `RepositoryStore.lookUp(_:)` gathers what's asked within 30 ms and sends one query per repository, with the repository's account (CR-03). Each number is asked once, and one that failed is asked again.
+       - A repository's own autolinks are read once and added to the user's.
+     - **Views:**
+       - Commit subjects in the graph, file history, compare and blame, and the commit detail's subject and body, link in the accent color.
+       - A commit selects that commit in the graph; a URL opens in the browser.
+       - A number in a row opens one of the repository's pull requests in the app, else its page on GitHub.
+       - In the commit detail, a number shows a popover with the kind, number, state, title and Open first.
+       - A row's menu, and so VoiceOver, offers each link.
+       - Settings ▸ Autolinks adds or removes a prefix and its link.
+     - **Tests:**
+       - Parser cases: code spans and fences, URLs with parentheses and trailing punctuation, emails, `#` at the start of a line, `C#12`, `&#12;`, commit IDs, custom patterns, and no remote.
+       - The query, with null and `NOT_FOUND`, and repository autolinks with a 404.
+       - A store test: batching per repository, once each, a failed one asked again, and the patterns.
+       - Snapshots `autolinks-light` and `autolinks-dark`.
+       - Live: this repository's #106 is merged, #103 closed, and #999999 is left out.
+     - **Scrolling** (`ScrollPerformanceTests`, Release, run with and without links):
+       - This repository, where every subject links: a two-row step went from a median of 5.8 ms to 8.6 ms (p95 7.3 to 9.8).
+       - git/git: from 6.6 to 7.2.
+       - Parsing takes 46 µs a subject; the rest is laying out attributed text.
+     - **Real run** in the installed app, on this repository:
+       - The `(#NN)` in each subject showed as links.
+       - In BF-20's commit detail, #110 opened a popover: "Pull request #110", "Merged", the title, and Open in Another Git UI, which opened #110 in the app. The log read "repository: looked up 1 references, 1 found, in 430 ms".
+       - #108 in the graph row opened #108 in the app.
+       - `608701c` in the 0.2.0 evidence commit's body selected that commit.
+       - Settings ▸ Autolinks: a `BF-` pattern added by typing made `BF-20` a link in the open detail at once, and removing it took the link away. It's removed, and the setting is back to `[]`.
+     - The full suite: 367 tests, zero warnings.
 
 ## Done when
 
@@ -189,4 +224,4 @@ Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/wo
 ## Open questions
 
 - Is a change size per row worth its cost on big repositories? Step 2 measures it first. Answered 2026-12-03: not in the page, but yes for the visible rows once they show (see step 2).
-- Which custom autolinks does the owner need, such as a tracker's issue keys?
+- Which custom autolinks does the owner need, such as a tracker's issue keys? Answered 2026-12-03, for now: none are built in; Settings ▸ Autolinks takes any prefix and link, and a repository's own autolinks on GitHub are added where its account can read them.
