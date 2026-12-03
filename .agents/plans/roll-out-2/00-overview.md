@@ -64,7 +64,7 @@ Sources are in the research notes cited in each milestone. Vendor numbers (Linea
 | M12 | `07-m12-safe-local-writes.md` | Hunk and line staging, commit or amend, stash, branch, fetch, pull, push, undo journal | L | Could (owner call) |
 | M13 | `08-m13-search-and-insight.md` | Commit search with content (pickaxe) and natural language, conflict prediction, branch hygiene | M | Could |
 
-**Suggested path:** M6 → M7 → M8 → M9, then M10 or M11 depending on how much the owner works with agents, then M13 and M12. Each milestone ends with a release tag (v0.2, v0.3, …) and notes only, no binaries.
+**Suggested path:** M6 → M7 → M8 → M9, then M10 or M11 depending on how much the owner works with agents, then M13 and M12. Each milestone ends with a public release on GitHub (v0.3, v0.4, …), with notes and the app attached, as CR-14 set up. v0.2.0 shipped roll-out 1's change requests and fixes.
 
 ## From the roll-out 1 QA run
 
@@ -105,7 +105,7 @@ Accounts or sign-in of our own, telemetry, cloud sync, paid tiers, our own agent
 1. **M12 local writes:** in roll-out 2, later, or never? It turns the app from read-mostly into a Git client.
 2. **M11 MCP server:** a stdio helper inside the app bundle (recommended, no network listener) or a loopback server in the running app? Use the official MCP Swift SDK (a new dependency, pinned exact) or a small hand-written JSON-RPC layer?
 3. **M10 hand-off to a local agent:** may the app start the user's own CLI agents (Claude Code, Codex, Copilot CLI) in a worktree? Or should it only open Terminal there with the command ready?
-4. **Release cadence:** a tag per milestone, or one v0.2 at the end?
+4. **Release cadence:** a release per milestone, or one at the end of roll-out 2?
 5. **Order:** is review depth (M7) before stacks (M8) right for the owner's work?
 
 ## References
