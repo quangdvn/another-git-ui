@@ -27,6 +27,66 @@ import Testing
         #expect(try await provider.token(for: account) == "gho_TEST2")
         #expect(runner.commands.count == 2)
     }
+
+    /// A clock the test moves by hand.
+    final class ManualClock: Sendable {
+        private let instant = Mutex(ContinuousClock.now)
+        var now: ContinuousClock.Instant { instant.withLock { $0 } }
+        func advance(by duration: Duration) { instant.withLock { $0 = $0.advanced(by: duration) } }
+    }
+
+    /// A runner that issues `gho_TEST1`, `gho_TEST2`, … after `delay`.
+    private func provider(delay: Duration = .zero) -> (TokenProvider, FakeCommandRunner, ManualClock) {
+        let issued = Mutex(0)
+        let runner = FakeCommandRunner { _ in
+            if delay > .zero {
+                try await Task.sleep(for: delay)
+            }
+            let number = issued.withLock { $0 += 1; return $0 }
+            return .exited(0, stdout: "gho_TEST\(number)\n")
+        }
+        let clock = ManualClock()
+        let provider = TokenProvider(cli: GhCLI(path: "/opt/homebrew/bin/gh", runner: runner)) { clock.now }
+        return (provider, runner, clock)
+    }
+
+    @Test func readsTheTokenAgainAfterNineMinutes() async throws {
+        let (provider, runner, clock) = provider()
+        #expect(try await provider.token(for: account) == "gho_TEST1")
+        clock.advance(by: .seconds(9 * 60 - 1))
+        #expect(try await provider.token(for: account) == "gho_TEST1")
+        clock.advance(by: .seconds(1))
+        #expect(try await provider.token(for: account) == "gho_TEST2")
+        #expect(runner.commands.count == 2)
+    }
+
+    @Test func aRefusalOfAnOlderTokenKeepsTheNewerOne() async throws {
+        let (provider, runner, _) = provider()
+        #expect(try await provider.token(for: account) == "gho_TEST1")
+        await provider.invalidate(account, rejected: "gho_TEST1")
+        #expect(try await provider.token(for: account) == "gho_TEST2")
+        // A slow request that was sent with gho_TEST1 comes back 401 after the refresh.
+        await provider.invalidate(account, rejected: "gho_TEST1")
+        #expect(try await provider.token(for: account) == "gho_TEST2")
+        #expect(runner.commands.count == 2)
+    }
+
+    @Test func concurrentRefusalsShareOneRead() async throws {
+        let (provider, runner, _) = provider(delay: .milliseconds(50))
+        #expect(try await provider.token(for: account) == "gho_TEST1")
+        let account = account
+        let fresh = try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<5 {
+                group.addTask {
+                    await provider.invalidate(account, rejected: "gho_TEST1")
+                    return try await provider.token(for: account)
+                }
+            }
+            return try await group.reduce(into: Set<String>()) { $0.insert($1) }
+        }
+        #expect(fresh == ["gho_TEST2"])
+        #expect(runner.commands.count == 2)
+    }
 }
 
 @Suite struct GhConfigWatcherTests {
