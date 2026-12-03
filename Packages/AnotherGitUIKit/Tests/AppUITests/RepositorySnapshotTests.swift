@@ -49,6 +49,24 @@ import Testing
         }
     }
 
+    /// M7: the header's Jump… while a jump loads its commits, and the panel with the merge base's branch and a problem.
+    @Test func jumpRendersInLightAndDark() throws {
+        let problem = JumpProblem("feat/jump isn't on origin yet, so it has no upstream. To push it and track it, run:", command: "git push -u origin feat/jump")
+        let control = JumpControl(defaultBranch: "origin/main", problem: problem, serial: 0) { _ in }
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = VStack(alignment: .leading, spacing: 16) {
+                RepositoryHeader(repository: Self.info.repository, info: Self.info, isLoading: true, jump: control, jumpLoading: 20_500) {}
+                JumpPanel(control: control, asked: true)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .padding(20)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "repository-jump-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     /// CR-05, CR-06 and BF-09: the sidebar's repositories with a pinned one, the toolbar's account group open, and the
     /// Other GitHub and Local only groups folded, light and dark. A sidebar `List` draws only through a window.
     @Test func sidebarGroupsRenderInLightAndDark() throws {

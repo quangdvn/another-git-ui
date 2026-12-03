@@ -195,6 +195,107 @@ import Testing
         #expect(store.hasMore)
     }
 
+    /// `/work/hello` with a linear history of `count` commits, where HEAD is the commit at `head` in the walk, such as a
+    /// branch behind newer remote work (M7). Commit `n` (from 0) has the ID `n + 1` in hex.
+    static func history(count: Int, head: Int) -> FakeCommandRunner {
+        let id: @Sendable (Int) -> String = { String(format: "%040x", $0 + 1) }
+        return FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "main\n") : .exited(1)
+            }
+            if arguments.contains("--verify"), let revision = arguments.last {
+                if revision == "HEAD" || revision == "refs/heads/main" {
+                    return .exited(0, stdout: id(head) + "\n")
+                }
+                if revision.hasSuffix("^{commit}"), let index = (0..<count).first(where: { "\(id($0))^{commit}" == revision }) {
+                    return .exited(0, stdout: id(index) + "\n")
+                }
+                return .exited(1)
+            }
+            if arguments.contains("rev-list") {
+                return .exited(0, stdout: (0..<count).map { id($0) + "\n" }.joined())
+            }
+            if arguments.contains("log"), let flag = arguments.firstIndex(of: "-n"), let limit = Int(arguments[flag + 1]) {
+                let skip = arguments.first { $0.hasPrefix("--skip=") }.flatMap { Int($0.dropFirst("--skip=".count)) } ?? 0
+                let commits = (skip..<min(count, skip + limit)).map { index in
+                    [id(index), index + 1 < count ? id(index + 1) : "", "Ada", "ada@example.com", "1700000000", "", "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+    }
+
+    /// M7 (F16): HEAD 800 commits down opens selected: one walk finds it, and one more `log` loads past it.
+    @Test func theGraphOpensAtHeadEvenPastTheFirstPage() async {
+        let runner = Self.history(count: 1_200, head: 800)
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+
+        await store.appeared()
+
+        #expect(store.jump == GraphJump(commitID: String(format: "%040x", 801), serial: 1))
+        #expect(store.rows.count == 800 + 1 + RepositoryStore.jumpMargin)
+        #expect(store.rows[800].id == String(format: "%040x", 801))
+        #expect(store.hasMore)
+        #expect(runner.commands.count { $0.arguments.contains("rev-list") } == 1)
+        #expect(runner.commands.count { $0.arguments.contains("log") } == 2)
+        #expect(store.jumpLoading == nil && store.jumpProblem == nil)
+        #expect(store.defaultBranchName == "main")
+    }
+
+    /// A commit already loaded needs no walk; one nothing names says so and leaves the last jump where it was.
+    @Test func jumpsWithinTheLoadedPagesAndToNothing() async {
+        let runner = Self.history(count: 600, head: 0)
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+        #expect(store.jump?.serial == 1)
+
+        await store.jump(to: .revision(String(format: "%040x", 11)))
+        #expect(store.jump == GraphJump(commitID: String(format: "%040x", 11), serial: 2, byUser: true))
+        #expect(!runner.commands.contains { $0.arguments.contains("rev-list") })
+
+        await store.jump(to: .revision("nope"))
+        #expect(store.jump?.serial == 2)
+        #expect(store.jumpProblem?.message.hasPrefix("No commit is named") == true)
+    }
+
+    /// M7: without an upstream, the fix is tracking the remote's branch when it's there, else pushing it first. A branch
+    /// name may hold `$`, so the command is quoted for pasting into a shell.
+    @Test(arguments: [true, false])
+    func aMissingUpstreamComesWithItsFix(remoteHasBranch: Bool) async {
+        let id = String(format: "%040x", 1)
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "feat/$x\n") : .exited(1)
+            }
+            if arguments.contains("--get-regexp") {
+                return .exited(0, stdout: "remote.origin.url\nhttps://github.com/octo/hello.git\0")
+            }
+            if arguments.contains("--verify"), let revision = arguments.last {
+                return revision == "HEAD" || (remoteHasBranch && revision == "refs/remotes/origin/feat/$x") ? .exited(0, stdout: id + "\n") : .exited(1)
+            }
+            if arguments.contains("log") {
+                return .exited(0, stdout: [id, "", "Ada", "ada@example.com", "1700000000", "", "one"].joined(separator: "\0") + "\0")
+            }
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+
+        await store.jump(to: .upstream)
+
+        #expect(store.jumpProblem?.command == (remoteHasBranch ? "git branch '--set-upstream-to=origin/feat/$x'" : "git push -u origin 'feat/$x'"))
+        #expect(store.jump?.serial == 1)
+    }
+
     /// A repository at `/work/hello` cloned from github.com/octo/hello, on `head`, whose first page has these refs.
     static func gitHubRepository(head: String, branches: String, refs: [String]) -> FakeCommandRunner {
         FakeCommandRunner { command in
@@ -291,5 +392,37 @@ import Testing
         #expect(commitStore.authorAvatarURL == picture)
         #expect(await store.authorAvatar(of: commits[2]) == picture)
         #expect(asked.withLock { $0 } == [commits[0].id, commits[1].id])
+    }
+}
+
+/// Opt-in, read-only: `AGUI_LIVE=1 AGUI_GIT_GIT=<a clone of git/git> swift test -c release -Xswiftc -enable-testing
+/// --package-path Packages/AnotherGitUIKit --filter GraphJumpLiveTests`. Opens git/git's graph through the store, then jumps
+/// 20,000 commits down it (M7 step 1). Measured 2026-12-03 with a commit-graph: 0.65–0.72 s optimized, about 2 s in a
+/// Debug build, so the bar of 1 s holds for optimized builds only.
+@MainActor
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1" && ProcessInfo.processInfo.environment["AGUI_GIT_GIT"] != nil))
+struct GraphJumpLiveTests {
+    @Test func aJumpTwentyThousandCommitsDown() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["AGUI_GIT_GIT"])
+        let store = RepositoryStore(repository: Repository(path: path), git: Git(runner: SubprocessRunner()))
+        let opened = ContinuousClock.now
+        await store.appeared()
+        let openTime = ContinuousClock.now - opened
+        let head = try #require(store.jump)
+        let headDepth = try #require(store.rows.firstIndex { $0.id == head.commitID })
+        // The commit 20,000 down the walk, in the graph's order.
+        let walk = try await SubprocessRunner().run(Command(Git.defaultPath, ["-C", path, "rev-list", "--topo-order", "-n", "20001", "--branches", "--remotes", "--"]))
+        let target = try #require(walk.stdoutText.split(separator: "\n").last.map(String.init))
+
+        let started = ContinuousClock.now
+        await store.jump(to: .revision(target))
+        let jumpTime = ContinuousClock.now - started
+
+        print("live: git/git opened in \(openTime) at HEAD \(headDepth) deep; a jump 20,000 deep took \(jumpTime): rows=\(store.rows.count) columns=\(store.graphColumns)")
+        #expect(store.jump?.commitID == target)
+        #expect(store.rows.firstIndex { $0.id == target } == 20_000)
+        #if !DEBUG
+        #expect(jumpTime < .seconds(1))
+        #endif
     }
 }
