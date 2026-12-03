@@ -1,0 +1,89 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.98039,0.97647,0.96078,1.00000",
+          "srgb:0.92941,0.91373,0.87059,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.18824,0.18824,0.18039,1.00000",
+          "srgb:0.12157,0.11765,0.11373,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "head-ring.svg",
+          "name": "head-ring",
+          "glass": true
+        },
+        {
+          "image-name": "head.svg",
+          "name": "head",
+          "glass": true
+        },
+        {
+          "image-name": "commit-left.svg",
+          "name": "commit-left",
+          "glass": true
+        },
+        {
+          "image-name": "commit-right.svg",
+          "name": "commit-right",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.05
+      },
+      "specular": true
+    },
+    {
+      "layers": [
+        {
+          "image-name": "crossbar.svg",
+          "name": "crossbar",
+          "glass": true
+        },
+        {
+          "image-name": "lane-left.svg",
+          "name": "lane-left",
+          "glass": true
+        },
+        {
+          "image-name": "lane-right.svg",
+          "name": "lane-right",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
