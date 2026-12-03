@@ -122,15 +122,55 @@ import Testing
             "\(Self.stamp(3)) ##[endgroup]",
             "\(Self.stamp(4)) ##[group]Run actions/checkout@v7",
             "\(Self.stamp(8))",
-            "\(Self.stamp(9)) swift test --package-path Packages/AnotherGitUIKit",
+            "\(Self.stamp(9)) ##[group]Run swift test --package-path Packages/AnotherGitUIKit",
             "\(Self.stamp(19)) ##[error]Process completed with exit code 1.",
         ].joined(separator: "\n") + "\n"
         let log = JobLog.cut(text, jobID: 7, steps: steps)
         #expect(log.sections.map(\.step) == [1, 2, 3])
         #expect(log.sections[0].lines == ["Current runner version: '2.338.2'", "▸ Runner Image", "Image: macos-27"])
         #expect(log.sections[1].lines == ["▸ Run actions/checkout@v7", ""])
-        #expect(log.sections[2].lines == ["swift test --package-path Packages/AnotherGitUIKit", "Error: Process completed with exit code 1."])
+        #expect(log.sections[2].lines == ["▸ Run swift test --package-path Packages/AnotherGitUIKit", "Error: Process completed with exit code 1."])
         #expect(log.firstToShow?.step == 3)
+    }
+
+    /// Step times are whole seconds, so a step's last lines share a second with the next steps' starts. As in
+    /// vercel/next.js's run 47041554025: the failed step's error comes in the second when three skipped steps and the
+    /// next one start. This repository's CI: "BUILD SUCCEEDED" in the second its post step starts.
+    @Test func aStepKeepsItsLastLinesWhenTheNextStartsInTheSameSecond() {
+        func step(_ number: Int, _ name: String, _ conclusion: String, _ from: Int, _ to: Int) -> WorkflowJob.Step {
+            WorkflowJob.Step(number: number, name: name, status: .completed, conclusion: conclusion, startedAt: Self.start + TimeInterval(from), completedAt: Self.start + TimeInterval(to))
+        }
+        let steps = [
+            step(6, "Install fnm", "success", 0, 0),
+            step(7, "Use Node.js 20.9.0", "failure", 0, 30),
+            step(8, "Uninstall preinstalled Yarn", "skipped", 30, 30),
+            step(9, "Setup corepack", "skipped", 30, 30),
+            step(10, "Clean up", "success", 30, 31),
+            step(11, "Post Run actions/checkout", "success", 31, 35),
+            step(12, "Complete job", "success", 35, 40),
+        ]
+        let text = [
+            "\(Self.stamp(0, "44")) ##[group]Run FNM_VERSION=v1.39.0",
+            "\(Self.stamp(0, "45")) ##[endgroup]",
+            "\(Self.stamp(0, "91")) ##[group]Run fnm install 20.9.0",
+            "\(Self.stamp(30, "924")) error: Can't download the requested binary",
+            "\(Self.stamp(30, "926")) ##[error]Process completed with exit code 1.",
+            "\(Self.stamp(30, "957")) Waiting for background step(s) to complete: install-rust",
+            "\(Self.stamp(30, "975")) ##[group]Run rm -f /tmp/package-lock.json",
+            "\(Self.stamp(31, "169")) ** BUILD SUCCEEDED **",
+            "\(Self.stamp(31, "460")) Post job cleanup.",
+            "\(Self.stamp(35, "552")) Removing credentials config",
+            "\(Self.stamp(35, "648")) Cleaning up orphan processes",
+        ].joined(separator: "\n")
+        let log = JobLog.cut(text, jobID: 7, steps: steps)
+        let lines = Dictionary(uniqueKeysWithValues: log.sections.map { ($0.step, $0.lines) })
+        #expect(lines[6] == ["▸ Run FNM_VERSION=v1.39.0"])
+        #expect(lines[7] == ["▸ Run fnm install 20.9.0", "error: Can't download the requested binary", "Error: Process completed with exit code 1.", "Waiting for background step(s) to complete: install-rust"])
+        #expect(lines[8] == [] && lines[9] == [])
+        #expect(lines[10] == ["▸ Run rm -f /tmp/package-lock.json", "** BUILD SUCCEEDED **"])
+        #expect(lines[11] == ["Post job cleanup.", "Removing credentials config"])
+        #expect(lines[12] == ["Cleaning up orphan processes"])
+        #expect(log.firstToShow?.step == 7)
     }
 
     @Test func withoutStepTimesTheLogIsOneSection() {

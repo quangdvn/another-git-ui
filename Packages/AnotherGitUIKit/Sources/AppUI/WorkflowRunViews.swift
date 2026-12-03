@@ -406,7 +406,13 @@ struct WorkflowJobPanel: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let log = store.log, log.jobID == job.id {
             let section = log.sections.first { $0.step == selectedStep } ?? log.firstToShow
-            JobLogText(text: section?.lines.joined(separator: "\n") ?? "")
+            if let section, section.lines.isEmpty {
+                Text(section.outcome == .skipped ? "This step was skipped." : "This step printed nothing.")
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                JobLogText(text: section?.lines.joined(separator: "\n") ?? "")
+            }
         } else if let error = store.logError {
             ProblemNote(message: error, command: nil)
                 .padding(16)
