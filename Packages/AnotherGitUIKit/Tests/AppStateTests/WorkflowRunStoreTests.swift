@@ -1,5 +1,7 @@
 import Foundation
+import GHAuth
 import GitHubAPI
+import Shell
 import Synchronization
 import Testing
 import Workflows
@@ -73,5 +75,35 @@ import Workflows
         await store.follow()
         #expect(store.graph?.hasEdges == false)
         #expect(store.graph?.nodes.map(\.title) == ["lint", "test"])
+    }
+}
+
+/// Opt-in, read-only: `AGUI_LIVE=1 swift test --package-path Packages/AnotherGitUIKit --filter WorkflowRunLiveTests`.
+/// vercel/next.js's `build_and_test.yml` run 47041554025 (finished, 109 jobs, three called workflows), through the
+/// store as the app runs it. Prints counts and timings only.
+@MainActor
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1"))
+struct WorkflowRunLiveTests {
+    @Test func aBigPublicRunBecomesAGraph() async throws {
+        let runner = SubprocessRunner()
+        let gh = try #require(await GhLocator(runner: runner).locate())
+        let tokens = TokenProvider(cli: GhCLI(path: gh.path, runner: runner))
+        let account = AccountID(host: "github.com", login: "quangdvn")
+        let client = GitHubClient(host: GitHubHost("github.com")!, transport: URLSessionTransport()) { _ in try await tokens.token(for: account) }
+        let store = WorkflowRunStore(repository: "vercel/next.js", runID: 47041554025, client: client)
+        let started = ContinuousClock.now
+        await store.follow()
+        let graph = try #require(store.graph)
+        let groups = graph.nodes.filter(\.isGroup).count
+        let unmatched = graph.nodes.filter { $0.id.hasPrefix("api:") }.count
+        print("live: next.js run jobs=\(store.jobs.count) nodes=\(graph.nodes.count) columns=\(graph.columns.count) groups=\(groups) unmatched=\(unmatched) edges=\(graph.hasEdges) selected=\(store.selectedJob?.name ?? "-") logSections=\(store.log?.sections.count ?? 0) in \(ContinuousClock.now - started)")
+        let unmatchedNames = graph.nodes.filter { $0.id.hasPrefix("api:") }.map(\.title)
+        if !unmatchedNames.isEmpty {
+            print("live: unmatched \(unmatchedNames)")
+        }
+        #expect(store.jobs.count == 109)
+        #expect(unmatchedNames.isEmpty)
+        #expect(graph.hasEdges && graph.columns.count > 1)
+        #expect(store.log != nil)
     }
 }

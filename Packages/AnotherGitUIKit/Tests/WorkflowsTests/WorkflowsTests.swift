@@ -82,6 +82,11 @@ import Testing
         #expect(RunGraph.owner(of: "Build ubuntu-latest", among: file.jobs) == "build")
         #expect(RunGraph.owner(of: "build-docs (x)", among: file.jobs) == "build-docs")
         #expect(RunGraph.owner(of: "Unrelated", among: file.jobs) == nil)
+        // An expression that comes out empty, as in vercel/next.js's build_and_test.yml.
+        let deployed = WorkflowFile.Job(id: "test-deploy", name: "Test when deployed (${{ matrix.cache && 'cache, ' || '' }}${{ matrix.builder }}, ${{ matrix.group }})")
+        #expect(RunGraph.owner(of: "Test when deployed (turbopack, 1/2)", among: [deployed]) == "test-deploy")
+        #expect(RunGraph.owner(of: "Test when deployed (cache, webpack, 2/2)", among: [deployed]) == "test-deploy")
+        #expect(RunGraph.owner(of: "Test when deployed (cache, webpack, 2/2) / build", among: [deployed]) == "test-deploy")
     }
 
     @Test func withoutTheFileTheJobsAreAList() {

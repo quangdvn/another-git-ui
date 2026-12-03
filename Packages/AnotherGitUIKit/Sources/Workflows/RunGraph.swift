@@ -89,18 +89,20 @@ public struct RunGraph: Sendable, Equatable {
         return nil
     }
 
-    /// `Build ${{ matrix.os }}` as a pattern where each expression matches any text.
+    /// `Build ${{ matrix.os }}` as a pattern where each expression matches any text, even none.
     private static func expressionPattern(_ title: String) -> Regex<AnyRegexOutput>? {
         var pattern = ""
         var rest = Substring(title)
         while let start = rest.range(of: "${{") {
             pattern += NSRegularExpression.escapedPattern(for: String(rest[..<start.lowerBound]))
             guard let end = rest[start.upperBound...].range(of: "}}") else { return nil }
-            pattern += ".+?"
+            // An expression can come out empty, as `${{ matrix.x && 'x, ' || '' }}` does.
+            pattern += ".*?"
             rest = rest[end.upperBound...]
         }
         pattern += NSRegularExpression.escapedPattern(for: String(rest))
-        return try? Regex(pattern)
+        // A job that calls a reusable workflow adds ` / <called job>`, after any matrix values.
+        return try? Regex(pattern + "(?: / .+)?")
     }
 }
 
