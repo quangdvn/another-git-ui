@@ -107,6 +107,12 @@ struct RepositoryView: View {
             }
         }
         .focusedSceneValue(\.searchHistory, searchHistoryAction)
+        // What ⌘K chose here (M8), once, even when this view was made again after the choice.
+        .onChange(of: store.paletteRequest, initial: true) { _, request in
+            if request != nil, let target = store.takePaletteRequest() {
+                perform(target)
+            }
+        }
     }
 
     /// Edit ▸ Search History… (⌘F), while the graph is shown.
@@ -216,12 +222,30 @@ struct RepositoryView: View {
         }
     }
 
-    /// A commit ID in a message (M7): back to the graph, with the commit selected. Only the graph shows a jump, so a
-    /// search shown instead closes (M8).
+    /// A commit ID in a message (M7): back to the graph, with the commit selected.
     private func openCommit(_ id: String) {
+        go(to: .revision(id))
+    }
+
+    /// Back to the graph, at the target. Only the graph shows a jump, so a search shown instead closes (M8).
+    private func go(to target: JumpTarget) {
         destination = nil
         closeSearch()
-        Task { await store.jump(to: .revision(id)) }
+        Task { await store.jump(to: target) }
+    }
+
+    /// What ⌘K chose in this repository (M8).
+    private func perform(_ target: RepositoryPaletteTarget) {
+        switch target {
+        case .branch(let ref): go(to: .revision(ref.fullName))
+        case .tag(_, let commit): go(to: .revision(commit))
+        case .commit(let id): go(to: .revision(id))
+        case .jumpToHead: go(to: .head)
+        case .file(let path): destination = .history(.file(path: path, revision: "HEAD"))
+        case .searchHistory:
+            destination = nil
+            isSearchFocused = true
+        }
     }
 
     /// Closes a shown search, keeping what's typed but not run while the graph shows.
@@ -258,8 +282,7 @@ struct RepositoryView: View {
 
     private var jumpControl: JumpControl {
         JumpControl(defaultBranch: store.defaultBranchName, problem: store.jumpProblem, serial: store.jump?.serial ?? 0) { target in
-            closeSearch()
-            Task { await store.jump(to: target) }
+            go(to: target)
         }
     }
 

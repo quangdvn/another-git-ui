@@ -228,6 +228,9 @@ public final class RepositoryStore {
     public private(set) var autolinker = Autolinker(repository: nil)
     /// The issues and pull requests looked up so far (M7).
     public private(set) var references: [IssueReference: ReferenceLookup] = [:]
+    /// The last place ⌘K asked the view to show (M8).
+    public internal(set) var paletteRequest: PaletteRequest?
+    @ObservationIgnored var paletteRequests = 0
     /// The user's autolink patterns (Settings ▸ Autolinks), set by the app.
     public var userAutolinks: [CustomAutolink] = [] {
         didSet {

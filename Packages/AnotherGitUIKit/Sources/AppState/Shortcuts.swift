@@ -7,8 +7,7 @@ extension AppModel {
     /// Inbox pull requests for a Shortcuts picker or a spoken name, best match first, ranked like the command palette.
     public func pullRequests(matching query: String) -> [PullRequestSummary] {
         let candidates = inboxPullRequests.map { entry in
-            let item = PaletteItem.pullRequest(entry.pullRequest, in: entry.section)
-            return CommandPaletteStore.Candidate(item: item, title: FuzzyText(item.title), subtitle: FuzzyText(item.subtitle))
+            CommandPaletteStore.Candidate(PaletteItem.pullRequest(entry.pullRequest, in: entry.section))
         }
         return CommandPaletteStore.rank(candidates, query: query, recents: []).compactMap { result in
             guard case .pullRequest(let pullRequest, _) = result.item.action else { return nil }

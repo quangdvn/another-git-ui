@@ -22,7 +22,7 @@ struct CommandPaletteView: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.textTertiary)
                     .accessibilityHidden(true)
-                TextField("Search pull requests, repositories and commands", text: $store.query)
+                TextField(Self.prompt(store.repositoryName), text: $store.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .foregroundStyle(Theme.text)
@@ -31,7 +31,7 @@ struct CommandPaletteView: View {
                     .onKeyPress(.downArrow) { store.moveSelection(by: 1); return .handled }
                     .onKeyPress(.upArrow) { store.moveSelection(by: -1); return .handled }
                     .onKeyPress(.escape) { onDismiss(); return .handled }
-                    .accessibilityLabel("Search pull requests, repositories and commands")
+                    .accessibilityLabel(Self.prompt(store.repositoryName))
             }
             .padding(.horizontal, 18)
             .frame(height: 54)
@@ -61,8 +61,16 @@ struct CommandPaletteView: View {
         .onAppear { isSearchFocused = true }
     }
 
+    /// In a repository it also finds its branches, tags, commits and files (M8).
+    static func prompt(_ repositoryName: String?) -> String {
+        repositoryName == nil ? "Search pull requests, repositories and commands" : "Search branches, tags, commits, files, pull requests and commands"
+    }
+
+    /// Return: the selected result of the query as typed, finishing a ranking still under way (M8).
     private func chooseSelection() {
-        choose(store.selection)
+        if let item = store.choose() {
+            onChoose(item)
+        }
     }
 
     private func choose(_ id: PaletteItem.ID?) {
@@ -156,13 +164,36 @@ struct PaletteRow: View {
                 .foregroundStyle(Theme.textTertiary)
         case .command(let command):
             if let shortcut = command.shortcut {
-                Text(shortcut)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Theme.sunken, in: .capsule)
+                Self.shortcut(shortcut)
             }
+        case .git(_, let target):
+            if let shortcut = target.shortcut {
+                Self.shortcut(shortcut)
+            } else if let kind = Self.kind(target) {
+                Text(kind)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+
+    private static func shortcut(_ keys: String) -> some View {
+        Text(keys)
+            .font(.caption.monospaced())
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Theme.sunken, in: .capsule)
+    }
+
+    /// What a repository item is, at the row's end.
+    static func kind(_ target: RepositoryPaletteTarget) -> String? {
+        switch target {
+        case .branch(let ref): ref.kind == .remoteBranch ? "Remote branch" : "Branch"
+        case .tag: "Tag"
+        case .commit: "Commit"
+        case .file: "File"
+        case .jumpToHead, .searchHistory: nil
         }
     }
 
@@ -178,6 +209,15 @@ struct PaletteRow: View {
             case .setup: "checklist"
             case .settings: "gearshape"
             case .switchAccount: "person.crop.circle"
+            }
+        case .git(_, let target):
+            switch target {
+            case .branch(let ref): ref.kind == .remoteBranch ? "cloud" : "arrow.triangle.branch"
+            case .tag: "tag"
+            case .commit: "smallcircle.filled.circle"
+            case .file: "doc.text"
+            case .jumpToHead: "arrow.down.to.line"
+            case .searchHistory: "magnifyingglass"
             }
         }
     }
