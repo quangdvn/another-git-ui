@@ -3,7 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    # Docs, plans and skills don't go into the build (CR-19). Nothing requires this check, so a skipped run blocks nothing.
+    paths-ignore:
+      - '**/*.md'
+      - '.agents/**'
+      - 'docs/**'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '.agents/**'
+      - 'docs/**'
+      - 'LICENSE'
 
 permissions:
   contents: read

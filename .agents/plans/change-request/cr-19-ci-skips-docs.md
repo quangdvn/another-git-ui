@@ -22,8 +22,14 @@ Asked by the owner on 2026-12-03: "can we modify the CI rule so that, docs-relat
 
 ## Steps
 
-1. [ ] `paths-ignore` for `pull_request` and `push`.
-2. [ ] README and skill `xcode-build-test`.
+1. [x] `paths-ignore` for `pull_request` and `push`.
+2. [x] README and skill `xcode-build-test`.
+
+- Evidence:
+  - The workflow parses (PyYAML): `push` (`branches: [main]`) and `pull_request` each carry the four `paths-ignore` patterns. In GitHub's globs, `**/` also matches the root, so `**/*.md` covers README.md and AGENTS.md.
+  - Every docs path in the repository matches them: AGENTS.md, README.md, everything under `.agents/`, `docs/images/` and LICENSE.
+  - This pull request runs CI, since it changes the workflow.
+  - Still to come: the first docs-only pull request after this one, whose plan tick records it.
 
 → verify:
 - This change's own pull request runs CI, since it changes the workflow.
