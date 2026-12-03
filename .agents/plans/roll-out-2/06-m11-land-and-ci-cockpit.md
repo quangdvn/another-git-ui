@@ -1,4 +1,4 @@
-# M11: land and CI cockpit (DRAFT)
+# M11: land and CI cockpit
 
 Goal: take a pull request from opened to landed without the browser. Open it in the app, answer "is it ready, and if not, why?" at a glance, and make each fix one click: required checks and reviews, rules, conflicts, the merge queue, failed jobs, deployment approvals. Notifications become a list to work through, not a feed.
 Branches: `feat/open-pull-request`, `feat/merge-readiness`, `feat/merge-queue`, `feat/ci-actions`, `feat/conflict-preview`, `feat/notification-triage`, `feat/post-merge-check`, `feat/merge-options`. Skills: `github-api`, `git-cli`.

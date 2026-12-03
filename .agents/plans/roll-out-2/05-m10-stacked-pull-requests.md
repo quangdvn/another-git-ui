@@ -1,4 +1,4 @@
-# M10: stacked pull requests (DRAFT)
+# M10: stacked pull requests
 
 Goal: show GitHub's native stacks wherever a pull request or branch appears, review one layer at a time, and land a stack from the app.
 Branches: `feat/stack-read`, `feat/stack-review`, `feat/stack-graph`, `feat/stack-land`. Skills: `github-api`, `git-cli`. Needs M6's host features and async merge, and M7's focus.
@@ -42,5 +42,4 @@ Creating or restacking branches. `gh stack`, git-town and GitButler do that; the
 
 ## Open questions
 
-- Do the teams the owner works with use GitHub's stacks? If so, this milestone moves before M9 (overview decision 4).
 - Should "Merge stack…" use the merge queue when the base branch requires one (M11 step 3)?

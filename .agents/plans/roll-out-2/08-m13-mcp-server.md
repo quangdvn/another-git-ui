@@ -1,4 +1,4 @@
-# M13: local MCP server (DRAFT)
+# M13: local MCP server
 
 Goal: let the owner's coding agents (Claude Code, Codex, Copilot CLI, Cursor) ask the app what a human reviewer would: what's up next, a PR's threads and checks, who changed a line and in which PR, when a change happened. Read-only, local, using the accounts gh already has.
 Branches: `feat/mcp-helper`, `feat/mcp-tools`. Skills: `github-api`, `git-cli`, and a new `mcp` skill. Uses M8's search and M9's Up Next.
@@ -47,8 +47,3 @@ Branches: `feat/mcp-helper`, `feat/mcp-tools`. Skills: `github-api`, `git-cli`, 
 ## Done when
 
 A coding agent on this Mac, set up from the snippet, can list the owner's next PRs, search this repo's history and explain any line's PR, all read-only.
-
-## Open questions
-
-- A stdio helper (recommended) or a loopback server in the running app?
-- Hand-written JSON-RPC (no dependency) or the official SDK?

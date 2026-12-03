@@ -1,4 +1,4 @@
-# M6: platform upkeep (DRAFT)
+# M6: platform upkeep
 
 Goal: keep the app working as GitHub and gh change underneath it, and make releases routine, before adding features. Each item answers a dated platform change or a gap found in roll-out 1.
 Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore/test-hygiene`, `chore/release-workflow`, `feat/update-notice`. Skills: `gh-auth`, `github-api`, `xcode-build-test`, `macos-release`.
@@ -61,4 +61,3 @@ Branches: `fix/expiring-tokens`, `feat/host-features`, `fix/merge-async`, `chore
 ## Open questions
 
 - Should a stack merge use GitHub's merge queue when the base branch requires one? M11 builds on this.
-- CI-built or locally built releases: overview decision 6.

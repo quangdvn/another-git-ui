@@ -1,9 +1,10 @@
-# Roll-out 2: overview (DRAFT for owner review)
+# Roll-out 2: overview
 
-Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v0.2.0 shipped, using a comparison with GitLens's current feature list. **Nothing here is approved scope yet.**
+Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v0.2.0 shipped, using a comparison with GitLens's current feature list.
 
-- The owner picks or cuts milestones and answers the decisions at the end.
-- Each milestone then gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, the plan ticked, a squash merge.
+**Approved by the owner on 2026-12-03:** "Please execute from M6 >> M13, let M14 stay as-is, perhaps I could change my mind, after several versions later." So M6 to M13 are in scope, in that order, and M14 is parked. The decisions at the end record what that settled.
+
+- Each milestone gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, the plan ticked, a squash merge.
 - Bug fixes and change requests found along the way go to `../bug-fix/` and `../change-request/`.
 
 ## Where v0.2 stands
@@ -109,12 +110,9 @@ Vendor numbers (LinearB, Faros, Sonar) are directional. The research notes behin
 | M13 | `08-m13-mcp-server.md` | Read-only local MCP server | M | Should |
 | M14 | `09-m14-safe-local-writes.md` | Stage, commit, stash, branch and tag, cherry-pick and revert, fetch, pull, push, each undoable | L | Could, with the owner's go-ahead |
 
-**Suggested path:**
-1. M6 → M7 → M8 → M9.
-2. M10 to M13, in the owner's order.
-3. M14, if approved.
+**Path:** M6 → M7 → M8 → M9 → M10 → M11 → M12 → M13. M14 waits for the owner (decision 2).
 
-Each milestone ends with a public release (v0.3.0, v0.4.0, …) with the app attached, unless the owner wants fewer releases (decision 6).
+Each milestone ends with a public release with the app attached: v0.3.0 after M6, v0.4.0 after M7, and so on to v0.10.0 after M13.
 
 ## From the roll-out 1 QA run
 
@@ -163,29 +161,20 @@ Already shipped from the 2026-12-02 drafts:
 - **Scope creep into a full Git client.** Mitigation: M14 is gated, small and undoable, with no rebase or compose.
 - **Rivals ship fast.** GitLens and GitKraken release monthly, and Nori is the closest native rival. Mitigation: stay where a native, free, multi-account app wins.
 
-## Decisions for the owner
+## Decisions (settled 2026-12-03)
 
-Each has a recommendation.
+The owner approved the plan and the order without answering each question, so the recommendations stand, except where the owner said otherwise.
 
-1. **Order.**
-   - Recommended: the graph and browsing first (M7, M8), then review (M9). They match the app's pitch and the GitLens comparison's top gaps.
-   - The alternative is review first, the strongest market signal of 2026.
-2. **M14, local writes: go or no-go?** It overrides roll-out 1's non-goal.
-   - Recommended: go, as the last milestone, with only the listed writes, each undoable. No rebase, compose or force push.
-3. **Repository layout (M8).**
-   - Recommended: tabs on a repository's page (History, Branches, Tags, Stashes, Worktrees, Contributors).
-   - Alternatives: a second sidebar column, or rows under each repository in the sidebar.
-4. **Stacks.** Do the teams the owner works with use GitHub's stacked PRs? If so, M10 moves before M9.
-5. **Agents (M12).**
-   - May the app start a CLI agent itself? Recommended: no. It opens Terminal in the worktree and copies the command, ready to paste. Typing it into Terminal would need Automation or Accessibility permission.
-   - May it show which worktrees have an agent running, from the process list? It would read no transcripts.
-6. **Releases.**
-   - Recommended: one per milestone.
-   - Who builds it: a CI workflow from the tag, which the owner or an agent downloads, runs and publishes (recommended), or a local build as for v0.2.0?
-7. **Update notice (M6).** Recommended: check GitHub for a newer release once a day, on by default, with a switch in Settings.
-8. **MCP (M13).**
-   - Recommended: a stdio helper in the app bundle, rather than a loopback server.
-   - Recommended: hand-written JSON-RPC, with no dependency, rather than the official Swift SDK pinned exact.
+1. **Order:** the graph and browsing first (M7, M8), then review (M9). The owner's "M6 >> M13" confirms it.
+2. **M14, local writes:** parked by the owner, who may revisit it "after several versions". Roll-out 1's non-goal (staging, committing, rebasing) still holds.
+3. **Repository layout (M8):** tabs on a repository's page (History, Branches, Tags, Stashes, Worktrees, Contributors).
+4. **Stacks:** M10 stays after M9, in the owner's order.
+5. **Agents (M12):**
+   - The app never starts an agent CLI. It opens Terminal in the worktree and copies the command, ready to paste.
+   - Agent presence (M12 step 5) stays a Could step. It reads only the working folders of the user's own processes, never transcripts.
+6. **Releases:** one per milestone. A CI workflow builds a draft release from the tag (M6 step 7); an agent downloads that zip, runs it, and publishes the draft.
+7. **Update notice (M6):** a check for a newer release once a day, on by default, with a switch in Settings.
+8. **MCP (M13):** a stdio helper in the app bundle, with hand-written JSON-RPC and no new dependency.
 
 ## References
 

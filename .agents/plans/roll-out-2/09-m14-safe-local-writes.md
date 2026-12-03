@@ -1,4 +1,6 @@
-# M14: safe local writes (DRAFT, needs the owner's go-ahead)
+# M14: safe local writes (parked)
+
+Parked by the owner on 2026-12-03: "let M14 stay as-is, perhaps I could change my mind, after several versions later." Nothing here is built until the owner says go.
 
 Goal: the everyday git writes people open a GUI for, each one explicit and undoable: stage hunks or lines, commit or amend, stash, create branches and tags, cherry-pick and revert, fetch, pull and push. They're available from the working-changes row and the graph's rows. This turns the app from mostly read-only into a git client, so it ships only if the owner says yes (overview decision 2).
 Branches: `docs/cr-local-writes`, `feat/undo-journal`, `feat/staging`, `feat/commit`, `feat/stash`, `feat/branches-and-tags`, `feat/cherry-pick-revert`, `feat/remotes`. Skills: `git-cli`, `swift-app-conventions`.

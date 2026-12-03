@@ -1,4 +1,4 @@
-# M8: find and browse (DRAFT)
+# M8: find and browse
 
 Goal: find any change with a search that speaks git, and see a repository's branches, tags, stashes, worktrees and contributors one tab away. Everything reads locally with git and stays fast on big repositories.
 Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `feat/branch-cleanup`, `feat/release-notes`, `feat/editor-links`, `feat/timeline`. Skills: `git-cli`, `swift-app-conventions`.
@@ -57,5 +57,4 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
 
 ## Open questions
 
-- Tabs (recommended), a second sidebar column, or rows under each repository in the sidebar (overview decision 3)?
 - Is the Timeline worth building in this roll-out?

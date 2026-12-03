@@ -1,4 +1,4 @@
-# M12: worktrees and agents (DRAFT)
+# M12: worktrees and agents
 
 Goal: be the neutral place to see and land the work of parallel agents. Every worktree shows its state, the PR and checks behind it, and whether an agent works in it; blame shows who wrote each line. The app watches and hands off; it never runs an agent itself.
 Branches: `feat/worktree-anywhere`, `feat/worktree-state`, `feat/agent-tasks`, `feat/agent-handoff`, `feat/agent-presence`, `feat/provenance-blame`. Skills: `git-cli`, `github-api`. Builds on M7's working changes and M8's Worktrees tab.
@@ -43,5 +43,4 @@ Branches: `feat/worktree-anywhere`, `feat/worktree-state`, `feat/agent-tasks`, `
 
 ## Open questions
 
-- May the app ever run the agent command itself, or only prepare it (overview decision 5)?
 - Which agent signals count for provenance on the owner's repositories? Agents use different trailers.

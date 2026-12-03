@@ -1,4 +1,4 @@
-# M7: the commit graph as the hub (DRAFT)
+# M7: the commit graph as the hub
 
 Goal: open a repository and see at once where you are, what isn't pushed or pulled yet, and what's uncommitted, then jump anywhere in a long history. GitLens's Commit Graph does this inside the editor; this milestone brings it to the app, read-only.
 Branches: `feat/graph-at-head`, `feat/graph-state`, `feat/graph-focus`, `feat/working-changes`, `feat/autolinks`. Skills: `git-cli`, `github-api`, `swift-app-conventions`.

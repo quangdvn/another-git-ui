@@ -1,4 +1,4 @@
-# M9: Up Next, and review at AI scale (DRAFT)
+# M9: Up Next, and review at AI scale
 
 Goal: show every pull request the owner is part of, ranked by what's blocking someone, and make big and agent-made PRs quicker to review in the app than on github.com. The person decides; the app ranks, explains and orders the work.
 Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `feat/risk-order`, `feat/bot-threads`, `feat/file-explain`. Skills: `github-api`, `swift-app-conventions`.
