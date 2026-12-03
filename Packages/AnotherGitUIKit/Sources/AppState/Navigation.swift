@@ -1,3 +1,4 @@
+import Foundation
 import GitEngine
 import GitHubAPI
 import Observation
@@ -15,10 +16,16 @@ public enum SidebarItem: Hashable, Sendable {
 @MainActor
 @Observable
 public final class Navigation {
-    public var sidebar: SidebarItem? = .inbox(.reviewRequested)
+    public var sidebar: SidebarItem? = .inbox(.reviewRequested) {
+        didSet { save() }
+    }
     /// The pull request selected in each inbox section.
-    public var pullRequests: [InboxSection: PullRequestSummary.ID] = [:]
+    public var pullRequests: [InboxSection: PullRequestSummary.ID] = [:] {
+        didSet { save() }
+    }
     public var isPaletteShown = false
+    /// Where every move is saved, once `restore` has run (CR-16).
+    @ObservationIgnored private var defaults: UserDefaults?
 
     public init() {}
 
@@ -26,5 +33,34 @@ public final class Navigation {
     public func show(_ pullRequest: PullRequestSummary.ID, in section: InboxSection) {
         pullRequests[section] = pullRequest
         sidebar = .inbox(section)
+    }
+
+    /// Goes back to where the window was when the app last quit (CR-16), then saves every move in `defaults`: an inbox
+    /// section, with the pull request selected in each section, or a repository that's still in `repositories`.
+    public func restore(from defaults: UserDefaults, repositories: [Repository]) {
+        let saved = defaults.dictionary(forKey: SettingsKey.selectedPullRequests) as? [String: PullRequestSummary.ID] ?? [:]
+        pullRequests = Dictionary(uniqueKeysWithValues: saved.compactMap { section, id in InboxSection(rawValue: section).map { ($0, id) } })
+        let place = defaults.string(forKey: SettingsKey.place) ?? ""
+        if place.hasPrefix("inbox:"), let section = InboxSection(rawValue: String(place.dropFirst("inbox:".count))) {
+            sidebar = .inbox(section)
+        } else if place.hasPrefix("repository:") {
+            let path = String(place.dropFirst("repository:".count))
+            if let repository = repositories.first(where: { $0.path == path }) {
+                sidebar = .repository(repository)
+            }
+        }
+        self.defaults = defaults
+    }
+
+    /// Setup and a pull request opened from a link need gh before they can show anything, so they aren't saved: the
+    /// app reopens on the place before them.
+    private func save() {
+        guard let defaults else { return }
+        switch sidebar {
+        case .inbox(let section): defaults.set("inbox:\(section.rawValue)", forKey: SettingsKey.place)
+        case .repository(let repository): defaults.set("repository:\(repository.path)", forKey: SettingsKey.place)
+        case .setup, .pullRequest, nil: break
+        }
+        defaults.set(Dictionary(uniqueKeysWithValues: pullRequests.map { ($0.key.rawValue, $0.value) }), forKey: SettingsKey.selectedPullRequests)
     }
 }

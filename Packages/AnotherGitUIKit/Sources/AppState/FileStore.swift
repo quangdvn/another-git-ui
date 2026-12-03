@@ -23,6 +23,10 @@ public enum SettingsKey {
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
     public static let globalHotKey = "globalHotKey"
+    /// Where the window was: `inbox:<section>` or `repository:<path>` (CR-16).
+    public static let place = "place"
+    /// The pull request selected in each inbox section: section → pull request ID (CR-16).
+    public static let selectedPullRequests = "selectedPullRequests"
 
     /// Which panes a kind of list-and-detail screen shows: both, the list or the detail (CR-10).
     public static func paneFocus(_ screen: String) -> String {

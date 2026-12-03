@@ -89,7 +89,9 @@ public final class AppModel {
         self.files = files
         self.defaults = defaults
         self.makeTransport = makeTransport
-        // Before any window exists: the saved account's cached inbox is in the first frame.
+        // Before any window exists: the app reopens where it was (CR-16), and the saved account's cached inbox is in
+        // the first frame.
+        navigation.restore(from: defaults, repositories: repositories.repositories)
         _ = inbox
     }
 
