@@ -101,6 +101,7 @@ Vendor numbers (LinearB, Faros, Sonar) are directional. The research notes behin
 | # | File | Theme | Effort | Priority |
 |---|---|---|---|---|
 | M6 | `01-m6-platform-upkeep.md` | Keep working as GitHub changes: expiring tokens, per-host features, async merge, test hygiene, a release workflow, an update notice | S–M | Must |
+| CR-20 | `../change-request/cr-20-actions-runs.md` | Actions runs in the app: the job graph from `needs:`, live state, each job's steps and log (added by the owner on 2026-12-03) | M | Must |
 | M7 | `02-m7-commit-graph-hub.md` | The graph as the hub: open at HEAD and jump, ahead/behind and unpushed marks, focus on a branch, working changes (read-only), autolinks | M–L | Must |
 | M8 | `03-m8-find-and-browse.md` | History search, ⌘K for git, repository tabs (branches, tags, stashes, worktrees, contributors), branch clean-up, release notes, editor links, Timeline | M–L | Must |
 | M9 | `04-m9-launchpad-and-review.md` | Up Next ranking, agent-aware inbox, "since my last review", risk-ordered files, bot-thread triage, better Explain | M–L | Must |
@@ -110,9 +111,9 @@ Vendor numbers (LinearB, Faros, Sonar) are directional. The research notes behin
 | M13 | `08-m13-mcp-server.md` | Read-only local MCP server | M | Should |
 | M14 | `09-m14-safe-local-writes.md` | Stage, commit, stash, branch and tag, cherry-pick and revert, fetch, pull, push, each undoable | L | Could, with the owner's go-ahead |
 
-**Path:** M6 → M7 → M8 → M9 → M10 → M11 → M12 → M13. M14 waits for the owner (decision 2).
+**Path:** M6 → CR-20 → M7 → M8 → M9 → M10 → M11 → M12 → M13. M14 waits for the owner (decision 2).
 
-Each milestone ends with a public release with the app attached: v0.3.0 after M6, v0.4.0 after M7, and so on to v0.10.0 after M13.
+Each milestone ends with a public release with the app attached: v0.3.0 after M6 (with BF-19), v0.4.0 after CR-20, v0.5.0 after M7, and so on to v0.11.0 after M13.
 
 ## From the roll-out 1 QA run
 

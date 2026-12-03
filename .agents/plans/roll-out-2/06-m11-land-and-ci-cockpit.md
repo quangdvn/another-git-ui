@@ -28,7 +28,7 @@ Branches: `feat/open-pull-request`, `feat/merge-readiness`, `feat/merge-queue`, 
    → verify: decoding tests per requirement; a snapshot of a blocked PR
 3. [ ] Merge queue. "Add to merge queue" and "Remove" when the base branch requires a queue, with the PR's position and estimated time. A PR that lands leaves the inbox.
    → verify: tests with a queued fixture; live only where the owner has a queue, otherwise skipped and noted
-4. [ ] CI actions: re-run failed jobs, re-run all, cancel. "Approve and deploy" for environments waiting on the viewer, shown only when the viewer may approve.
+4. [ ] CI actions: re-run failed jobs, re-run all, cancel. "Approve and deploy" for environments waiting on the viewer, shown only when the viewer may approve. They're buttons in CR-20's run view.
    → verify: tests; a live re-run on this repo's CI
 5. [ ] Conflict preview. For each open PR in a linked clone, and in Compare, `git merge-tree --write-tree` lists the files that would conflict, before anyone merges. A warning pill shows in the inbox and on the PR. It runs when a PR opens, and in the background for linked clones only if measured cheap enough (open question).
    → verify: a fixture with a known conflict; a real run on a throwaway conflicting PR in this repo
