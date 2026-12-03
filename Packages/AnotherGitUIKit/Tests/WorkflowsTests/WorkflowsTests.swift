@@ -178,3 +178,5 @@ import Testing
         #expect(log.sections.map(\.lines) == [["hello", "world"]])
     }
 }
+
+// Throwaway: a CI run for real-running v0.4.0's run sheet. Never merged.
