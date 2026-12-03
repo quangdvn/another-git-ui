@@ -7,7 +7,7 @@ description: Use when implementing, testing or debugging local git features in t
 
 ## Invocation
 
-- Use `/usr/bin/git` (Apple Git 2.54 here) or the path set in Settings. Check `git --version` at launch.
+- The app always runs `/usr/bin/git` (Apple Git 2.54 here); there's no Settings field for it (`AppModel.init` builds `Git(runner:)` with the default path). Check `git --version` at launch.
 - Object IDs are SHA-1 (40 hex) or SHA-256 (64 hex); this repo is SHA-256. Read the format with `git rev-parse --show-object-format`. Never hard-code a 40-character length or a 40-zero null ID.
 - Always run `git -C <worktree> …`; for a bare repo, pass `--git-dir=<path>`. Never rely on the process's current directory.
   - Some environments refuse implicit bare-repo discovery. For example, agent shells on this machine inject `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n` with `safe.bareRepository=explicit`.
