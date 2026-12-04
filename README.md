@@ -11,7 +11,7 @@ A lightweight, native macOS app that reuses your [GitHub CLI](https://cli.github
 | ![The review inbox, in light mode](docs/images/inbox-populated-light.png) | ![A commit graph, in dark mode](docs/images/repository-dark.png) |
 | ![The ⌘K palette, in light mode](docs/images/palette-rev-light.png) | ![A highlighted diff with a review thread, in dark mode](docs/images/diff-unified-dark.png) |
 
-The screenshots come from the app's snapshot tests and use made-up data.
+The screenshots come from the app's snapshot tests and use made-up data (real run A).
 
 ## What it does
 
@@ -52,7 +52,7 @@ Each [release](https://github.com/quangdvn/another-git-ui/releases/latest) has t
   - macOS 26 or later;
   - git: if it's missing, `xcode-select --install` installs the Command Line Tools;
   - the [GitHub CLI](https://cli.github.com), signed in: `brew install gh && gh auth login`.
-  - Xcode isn't needed.
+  - Xcode isn't needed (real run A).
 - **Install:** open the zip, then move **AnotherGitUI** to the Applications folder.
 - **The first time you open it,** macOS blocks it, because Apple hasn't notarized it (see below). Allow it once:
   1. Open the app, and click **Done** when macOS says it couldn't verify it.
