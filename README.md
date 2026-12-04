@@ -4,7 +4,7 @@ A lightweight, native macOS app that reuses your [GitHub CLI](https://cli.github
 
 [![CI](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml)
 
-> **Status:** version 0.6. [Download the app](https://github.com/quangdvn/another-git-ui/releases/latest), or build it from source.
+> **Status:** version 0.6. [Download the app](https://github.com/quangdvn/another-git-ui/releases/latest), or build it from source. `main` is heading for 0.7; the [roadmap](.agents/plans/roll-out-2/00-overview.md) shows what's done and what's next.
 
 | | |
 |---|---|

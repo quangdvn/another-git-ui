@@ -7,6 +7,16 @@ Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v
 - Each milestone gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, the plan ticked, a squash merge.
 - Bug fixes and change requests found along the way go to `../bug-fix/` and `../change-request/`.
 
+## Status (2026-12-04, for whoever resumes)
+
+- **Released:** v0.3.0 (M6, with BF-19), v0.4.0 (CR-20), v0.5.0 (M7), v0.6.0 (M8).
+- **M9, in progress (becomes v0.7.0):**
+  - Steps 1–5 are merged and ticked (#131, #132, #136, #137, #138, #142), with CI green on `main`.
+  - Next is step 6, Better Explain. Its plan is amended; no code yet.
+- **Then:** v0.7.0 (skill `macos-release`), then M10 → M13 with one release each. M14 stays parked.
+- **Nothing in flight:** no open PRs, branches or worktrees, and no open bug fixes.
+- **To resume:** read `AGENTS.md`, this file, the next step's plan and the skills it names, then follow the loop above.
+
 ## Where v0.2 stands
 
 - **v0.1.0 (roll-out 1, 2026-12-02):**
