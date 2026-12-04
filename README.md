@@ -4,7 +4,7 @@ A lightweight, native macOS app that reuses your [GitHub CLI](https://cli.github
 
 [![CI](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/quangdvn/another-git-ui/actions/workflows/ci.yml)
 
-> **Status:** version 0.2. [Download the app](https://github.com/quangdvn/another-git-ui/releases/latest), or build it from source.
+> **Status:** version 0.6. [Download the app](https://github.com/quangdvn/another-git-ui/releases/latest), or build it from source.
 
 | | |
 |---|---|
@@ -28,13 +28,17 @@ The screenshots come from the app's snapshot tests and use made-up data.
   - each branch's ahead/behind, HEAD's unpushed and unpulled commits, and each commit's size;
   - the uncommitted changes above HEAD, staged, not staged and untracked, read-only and with Explain;
   - links in commit messages: `#123`, `owner/repo#123`, commit IDs, URLs, and your own patterns (Settings ▸ Autolinks);
+  - a search of the history: words, `author:`, `file:`, `after:`, `before:`, and `change:` for code added or removed; a question in plain words becomes a search, on your Mac;
+  - tabs for the branches, tags, stashes, worktrees and contributors;
   - file and line history, and blame with the pull request behind each line;
   - a timeline of the repository's or a file's commits, a row per person, each dot sized by its change;
+  - cleaning up branches whose pull request was merged or closed, and release notes for a range, to copy as Markdown;
   - comparing branches;
   - history and blame of a file on GitHub without a clone.
 - **Everywhere:**
   - a ⌘K palette and a global show/hide shortcut;
-  - `another-git-ui://` links and Shortcuts actions;
+  - opening a file in your editor at a line, from a blame, a history or a diff;
+  - `another-git-ui://` links, also from your editor at the line you're on, and Shortcuts actions;
   - summaries written on your Mac;
   - GitHub Enterprise Server and GHE.com accounts.
 
@@ -111,7 +115,8 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 
 ## Keyboard
 
-- **⌘K** (View ▸ Go to…) opens a palette that finds inbox pull requests, linked repositories and commands as you type. ↑ and ↓ move, Return opens, Esc closes. With nothing typed, your recent picks come first.
+- **⌘K** (View ▸ Go to…) opens a palette that finds inbox pull requests, linked repositories and commands as you type, and in a repository its branches, tags, commits and files. ↑ and ↓ move, Return opens, Esc closes. With nothing typed, your recent picks come first.
+- **⌘F** (Edit ▸ Search History…) in a repository puts the cursor in its history's search.
 - **⌘J** (Jump…) in a repository goes to HEAD, its upstream, the merge base with the default branch, or a commit, ref or date you type.
 - **Show or hide the app from any app:** record a shortcut in **Settings ▸ Keyboard**.
   - It's off until you choose one, so it never takes over a shortcut you already use.
