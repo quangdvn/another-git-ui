@@ -27,22 +27,59 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
    - **Drafts.**
 
    Pin and snooze (until a date, or the PR's next push) are kept locally. The inbox query gains `mergeStateStatus` and the viewer's last review; its rate-limit cost is measured before and after.
+   - Amended after measuring (2026-12-04, the owner's three accounts):
+     - **Cost:** each section's query gains `createdAt`, `baseRefName`, `headRefOid`, `mergeable`, `mergeStateStatus`, the author's `__typename`, the repository's `viewerPermission`, `viewerLatestReview { state submittedAt commit { oid } }` and the last 5 `REVIEW_REQUESTED_EVENT`s. It still costs 1 point. Over 36 runs per query across the three accounts, the median went from 1.02 s to 1.12 s, and p90 from 1.34 s to 1.57 s. The events add almost nothing (1.11 s without them).
+     - **Where:** an Up Next row at the top of the sidebar's Inbox, with the same list and detail as the other sections. The app opens there when there's no saved place.
+     - **The groups.** Each PR goes in the first group that fits, and its row says why:
+       - **Ready to merge** also needs the viewer's permission to merge (`viewerPermission` WRITE, MAINTAIN or ADMIN) and `mergeStateStatus` CLEAN or HAS_HOOKS. "Approved" includes no review required (`reviewDecision` null). The owner's PRs in other people's repositories read CLEAN, with no decision and READ permission, and they're waiting on the maintainers.
+       - **Blocked** lists every reason that applies: checks failing (`FAILURE` or `ERROR`), conflicts with the base (`CONFLICTING` or `DIRTY`), behind the base (`BEHIND`), changes requested, or a branch rule (BLOCKED while approved and passing).
+       - **Needs your review:** the Review requests section, minus the viewer's own PRs. The request's time is the latest review-request event naming the viewer, else a team, else the PR's creation. A row says "new commits since your review" when the viewer's last review is on an older commit.
+       - **Replies for you:** open PRs with an unread notification whose reason is `mention`, `team_mention` or `comment`. The app already polls `/notifications` every minute, mostly as free 304s. A PR outside the four sections is looked up in one batched query (1 point). Notifications on closed or merged PRs are left out; all of one work account's were.
+       - **Waiting for reviewers:** the viewer's other open PRs, whose reason is no decision yet, checks still running, or mergeability not known yet (`UNKNOWN`, which GitHub works out once asked).
+       - **Drafts:** the viewer's drafts.
+       - Others' PRs that only assign or mention the viewer, with nothing unread, stay in their own sections.
+     - **Pin and snooze,** per account, in `up-next.json` under Application Support. Pinned PRs come first, in their own group. Snooze is for a day, for a week, or until the next push (the head commit changes). Snoozed PRs are hidden behind a count that shows them.
+     - The sidebar count is the PRs that wait on the viewer: Ready to merge, Blocked, Needs your review and Replies for you.
+     - Up Next ranks what the four sections list, the newest 50 of each.
    → verify: ranking tests from fixtures, one per group and edge case; snapshots, light and dark; a real run on the owner's accounts
 2. [ ] Agent-aware inbox: PRs by agents get a badge, from a `Bot` author type or a known agent login. A filter chip shows only them, with a count of those waiting longer than a day.
+   - Amended after measuring (2026-12-04): GraphQL gives every app author the type `Bot`, coding agents and dependency bots alike. The agents seen were `copilot-swe-agent`, `claude`, `devin-ai-integration`, `cursor`, `google-labs-jules` and `chatgpt-codex-connector`; the dependency bots `dependabot`, `renovate` and `github-actions`.
+     - So the badge names the agent from a list in the code: Copilot, Claude, Devin, Cursor, Jules, Codex. Other `Bot` authors get a plain "Bot" badge, and the Agents chip shows only the named agents.
+     - "Waiting longer than a day": opened more than 24 hours ago, and neither approved nor sent back.
+     - A PR an agent made under a person's account, such as Codex in the cloud or Claude Code on a laptop, looks like that person's and gets no badge.
    → verify: a decoding test with a bot author; a snapshot with the badge
 3. [ ] "Since my last review": the diff from the viewer's last review's commit to the head (REST `compare`), with a switch between "All changes" and "Since my review".
    - Viewed marks carry over for files unchanged since.
+   - Amended after measuring (2026-12-04):
+     - REST `compare` takes only `base...head`; `base..head` is a 404. When commits were only added since the review (`status` "ahead"), that range is what changed since.
+     - When the branch was rewritten (`status` "diverged"), it would start where the two histories meet, showing reviewed work again. The switch then says the branch was rewritten since the review, and stays on All changes.
+     - The commit comes from `viewerLatestReview`, which the PR detail reads too.
+     - GitHub keeps a file viewed until it changes, then reports it `DISMISSED`. So the marks should carry over by themselves; the live test checks that.
    → verify: tests with a two-review history; live on a throwaway PR in this repo
 4. [ ] Risk-ordered files. A "Review order" sort puts generated files and lockfiles last (`.gitattributes` `linguist-generated`, known names), then tests, and the rest by churn and size. Each file gets a short reason, such as "lockfile", "generated" or "touched by 3 open PRs".
+   - Amended after measuring (2026-12-04):
+     - Reading the paths of the 50 most recently updated open PRs costs 1 point. It took 1.3–2.1 s on microsoft/vscode and vercel/next.js, which have about 3,000 open PRs each; 100 PRs took 3.6–3.8 s.
+     - So "touched by N open PRs" counts among those 50. They're read after the files show, and kept for 10 minutes per repository.
+     - Churn is the lines the file changes in this PR; files' histories aren't read.
+     - `linguist-generated` comes from the `.gitattributes` at the repository's root, at the head commit.
    → verify: ordering tests; a snapshot
 5. [ ] Bot-thread triage.
    - Review threads are grouped by author: people, Copilot, other bots. Resolved and outdated bot threads collapse, and Copilot's severity shows.
    - "Apply suggestions" commits the selected suggestions to the PR's branch in one commit. GitHub has no API to apply a suggestion, so the app writes the files with `createCommitOnBranch`, guarded by `expectedHeadOid`.
+   - Amended after checking the schema (2026-12-04):
+     - Copilot's marks are on each review comment: `isCopilotCodeReview`, and `copilotCodeReviewSeverity` (LOW, MEDIUM or HIGH). A thread goes in its first comment's author's group.
+     - The fields are asked for only where the server has them: host features look up `CopilotCodeReviewSeverity`, so Enterprise Server's queries don't fail.
+     - There's still no mutation that applies a pull request suggestion; the only one is for issues. `PullRequest.viewerCanApplySuggestion` says whether to offer the button.
+     - Only suggestions in current threads, on the new side, can be applied. Two that overlap can't go in the same commit.
    → verify: grouping tests; applying on a throwaway PR in this repo, then checking the commit's diff
 6. [ ] Better Explain (QA F22: weak summaries on real PRs).
    - On-device, each changed file gets a one-sentence summary (what, why, risk), and the PR's summary is built from those. The work is split to fit the model's context, read at run time (`contextSize`).
    - Code never leaves the Mac. The work is cancellable, shows progress, and is cached per head SHA.
    - The new prompts are judged against the old ones on the same PRs before they replace them.
+   - Amended (2026-12-04):
+     - Explain already reads `contextSize` at run time and splits a large change into parts.
+     - What changes: each file gets its own sentence, shown beside it in the file list, and the PR's summary is written from those sentences.
+     - The results are kept for the session, per PR and head commit.
    → verify: summarizer tests with a fake model; the old and new summaries of 3 real PRs, side by side; the time for a 20-file PR logged
 
 ## Done when
@@ -52,5 +89,5 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
 
 ## Open questions
 
-- Which logins count as agents besides `Bot` authors (Copilot, Claude, Codex, Devin…)? Should the list be a setting?
-- Should per-file explanations run when a PR opens, or only on request? On-device runs take tens of seconds.
+- Which logins count as agents besides `Bot` authors (Copilot, Claude, Codex, Devin…)? Should the list be a setting? Answered 2026-12-04: every app is a `Bot` in GraphQL, dependency bots included. So a list in the code names the agents, and other bots get a plain badge (step 2). No setting until one is asked for.
+- Should per-file explanations run when a PR opens, or only on request? On-device runs take tens of seconds. Answered 2026-12-04: only on request, from Explain.
