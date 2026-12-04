@@ -71,9 +71,7 @@ struct CompareView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                 if store.explanation.state != .idle {
-                    SummaryCard(store: store.explanation)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 12)
+                    ComparisonSummary(store: store.explanation)
                 }
                 Rectangle().fill(Theme.border).frame(height: 1)
                 if let comparison = store.comparison {
@@ -185,6 +183,26 @@ struct CompareView: View {
         } else {
             toggled.insert(path)
         }
+    }
+}
+
+/// The summary over a comparison, in a box as tall as the card up to `maxHeight`, scrolling past that. Laid out in
+/// the view itself, a long summary made the window's content taller than the screen: each line's height counts at
+/// the narrowest width, where its text wraps at every few characters.
+struct ComparisonSummary: View {
+    let store: SummaryStore
+    static let maxHeight: CGFloat = 240
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            SummaryCard(store: store)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, Self.maxHeight))
     }
 }
 
