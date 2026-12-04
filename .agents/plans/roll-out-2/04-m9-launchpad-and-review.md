@@ -247,7 +247,35 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
      - Explain already reads `contextSize` at run time and splits a large change into parts.
      - What changes: each file gets its own sentence, shown beside it in the file list, and the PR's summary is written from those sentences.
      - The results are kept for the session, per PR and head commit.
-   → verify: summarizer tests with a fake model; the old and new summaries of 3 real PRs, side by side; the time for a 20-file PR logged
+   - Researched (2026-12-05) with AFM 3 Core Advanced on macOS 27.2 (8,192 tokens). The prototype was a temporary test, not committed. It ran on 5 real PRs: #94, #142 and #131 (8, 13 and 24 files), and two Go PRs of `cli/cli` read through the API (10 and 17 files).
+     - **Why today's Explain is weak:**
+       - It packs several files into one request, which loses their boundaries. It then credits code to the wrong file, such as a plan `.md` "introducing" a function, and quoted 6 names that aren't in the diff.
+       - It's slow because input costs more the longer it gets. Reading 0.9k tokens took 1.2 s, 2.8k took 3.8 s, and 5.5k took 10.4 s. Each request also costs 0.35 s, writing costs about 28 ms a token, and requests share no cache.
+       - Its packed request failed on the token-revocation PR ("May contain unsafe content").
+     - **Measured:** today's Explain took 44, 97 and 150 s, and failed on the first Go PR (45 s on the other). The new way took 24, 29 and 50 s, and 28 and 38 s on the Go PRs. Its summaries quoted no names that aren't in the input; its file sentences, 1 in 77. Running 2 requests at a time is 11% faster, and 4 at a time is no better.
+     - **Per file** (map):
+       - One request per file, in review order (step 4), at most 2 at a time.
+       - Settings: greedy sampling, and `SystemLanguageModel(guardrails: .permissiveContentTransformations)` (macOS 26.0+, text answers).
+       - The answer is one sentence of at most 20 words, up to 60 tokens. Code names its main function or type, tests say what they check, documentation says what it now explains. It says what the file does, not why: given the PR's title, the model only repeated the title.
+       - The input is capped at about 2,000 tokens (at most half of a 4,096-token context, which is what macOS 26 before 26.4 reports). Whole hunks go in order. A hunk over the cap is cut, never dropped: dropped new files got made-up sentences. A large new file is sent as its outline: comments and lines indented at most one level. The sections of the hunks left out are listed.
+       - A fixed note replaces the model for binary files, generated, vendored and lock files (step 4's kinds), deleted files and pure renames.
+       - A refused file gets a note, and the rest go on.
+       - Each sentence shows beside its file as it arrives. At most 40 files are read; the rest are named.
+     - **Summary** (reduce):
+       - The input is the title, the description, and the sentences grouped as code, tests and documentation, with documentation last. A plan's sentence describes more than the PR, and once misled the summary.
+       - The answer is one sentence, then 2–4 bullets on themes rather than files, up to 250 tokens, in 7–13 s. Listing files one by one only repeated the sentences.
+       - Drop "Check:": it was a plain fact or a generic remark in 4 of 5 runs. Step 4's reasons show the risk.
+       - A summary built from paths and hunk headings alone (6–10 s) was vague and wrong, so don't use it.
+     - **Other rules:**
+       - A change of 1 file stays one request.
+       - Cache per file in memory, keyed by a hash of its prompt and the model variant, so a push re-asks only the changed files and the summary.
+       - Count the code spans a sentence quotes that its input doesn't contain, log the count, and drop their code style.
+       - Wait and retry on `rateLimited`, which a background app can get.
+       - Commits, branches, stashes and working changes use the same pipeline.
+       - Prior art matches: PR-Agent's walkthrough is one line per file, reused in later prompts, and CodeRabbit groups related files into rows.
+   → verify:
+   - Summarizer tests with a fake model: map then reduce; a cut hunk and a new file's outline; fixed notes; a refused file; the cache; at most 2 requests at a time.
+   - The same 5 PRs, old and new side by side, with their times. The 24-file #131 should take about 50 s.
 
 ## Done when
 
