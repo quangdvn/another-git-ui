@@ -153,7 +153,7 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - `608701c` found #85's commit, and Return selected it.
        - After the review's fixes, a whole SHA-256 ID pasted in found #96's commit, and Return selected it.
      - The full suite: 400 tests, zero warnings. The git/git benchmark didn't change.
-3. [ ] Repository tabs (overview decision 3). A repository's page gets tabs: History (today's graph), Branches, Tags, Stashes, Worktrees, Contributors.
+3. [x] Repository tabs (overview decision 3). A repository's page gets tabs: History (today's graph), Branches, Tags, Stashes, Worktrees, Contributors.
    - **Branches:** local and remote, each with its upstream, ahead/behind (M7), last commit and PR state. The PR states come from CR-13's batched lookup (one query covers 50 branches for 1 point). Selecting one focuses the graph on it (M7 step 3), and Explain works on its changes against its base.
    - **Tags:** name, date, message for annotated tags, and the GitHub release when there is one.
    - **Stashes:** the list, and each one's diff including untracked files (`git stash show -p --include-untracked`). Explain works on it. Applying, popping and dropping are M14's.
@@ -192,6 +192,31 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - A bare clone of this repository with a linked worktree, added for the run and removed after: its Worktrees tab read "This folder, Bare repository", its menu had no Show in Graph, and a double-click stayed on the tab. The linked worktree's row read main, and a double-click opened its commit in History.
      - **Measured on git/git** through the store, warm medians: Branches 13 ms (9 branches), Tags 26 ms (1,019), Worktrees 12 ms.
      - The full suite: 412 tests, zero warnings.
+   - Part two done 2026-12-04 (`feat/stashes-contributors`): Stashes and Contributors, which finish the step.
+     - **GitEngine:**
+       - `stashes(in:)`: five NUL-separated fields a stash; none in a bare repository, where git refuses to list them.
+       - `changes(of:in:)`: a stash's tracked files from its first parent, and its untracked files from its third parent, a root commit.
+       - `contributors(in:)`: the log streamed a line a commit and counted by email after `.mailmap`, each person with their newest commit by author date.
+     - **GitHubAPI:** `commitAuthors(_:owner:name:)`, 50 commits a query, the IDs only in variables.
+     - **AppState:**
+       - `StashStore` loads a stash's changes. Explain reads its untracked files as such (`Change.Kind.stash`).
+       - Contributors' pictures are looked up for the rows in view, in 30 ms batches; one whose newest commit GitHub doesn't have gets BF-20's pushed commit.
+       - `showCommits(by:)`: History, searching `author:<email>`.
+     - **Views:** Stashes lists them beside the selected one's changes, its untracked files under a heading of their own; a stash's menu shows its base in the graph. Contributors lists people with their pictures, commit counts and last commit; the main thing shows their commits.
+     - **From the code review**, each with a test that fails without its fix, but the first, a view's identity, which the real run below showed before and after:
+       - A stash's header kept its old `stash@{n}` when another was pushed. The view now takes the stash as the list has it.
+       - `author:` matched an email inside another, such as `fred@…` for `ed@…`. The email now goes in angle brackets.
+       - Once Contributors had been opened, every load walked the whole history again. They're counted again only once HEAD has moved, from the tab rather than the load.
+       - A picture GitHub couldn't give, not having the commit, was never asked for again. It is after the next load, which a push brings.
+       - Contributors' answers, for the mapped email, went into the commit headers' pictures, which are for the email a commit was written with. They're kept apart.
+     - **Real run** in the installed Release build:
+       - Six tabs. This repository's Contributors: one person, 114 commits; the main thing showed History with `author:` and "author found 114".
+       - A clone with two stashes, added for the run and removed after: `stash@{1}` listed README.md under Changes and `notes/tab idea.md` under Untracked, and Explain read both in 6.5 s (`summary: stash files=2`).
+       - A press on a stash, which VoiceOver and Computer Use make, jumped to its base in History. It now selects the stash; the jump is in its menu.
+       - A stash pushed in a terminal made the selected one `stash@{2}` while its header said `stash@{1}`. After the fix, the header followed it to `stash@{3}`.
+       - A blobless clone of a public repository with 21 contributors: one query looked up 20 pictures in 1.16 s, the 21st coming from History's header. The main thing on a contributor searched `author:<…>` and found their 2 commits.
+     - **Measured on git/git** through the store, Debug build: Stashes 20 ms (none), Contributors 1.08 s for 2,522 people, about as long as git's walk itself.
+     - The full suite: 421 tests, zero warnings.
 4. [ ] Branch clean-up. Local branches whose PR was merged (by squash, rebase or merge) or closed are listed, using PR state rather than git ancestry.
    - One action deletes them, after a confirmation that lists them.
    - It never deletes the current branch, a branch checked out in a worktree, or one with commits its PR doesn't have.

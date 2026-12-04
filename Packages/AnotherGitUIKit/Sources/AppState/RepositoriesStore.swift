@@ -233,11 +233,14 @@ public final class RepositoryStore {
     @ObservationIgnored var paletteRequests = 0
     /// The tab the repository's page shows (M8).
     public var tab: RepositoryTab = .history
-    /// The Branches, Tags and Worktrees tabs' lists, read when the tab first opens and again on each reload; nil
-    /// until then (M8).
+    /// Counts finished loads, so the shown tab can check its list again after each (M8).
+    public private(set) var reloads = 0
+    /// The tabs' lists, read when the tab first opens and again on each reload; nil until then (M8).
     public internal(set) var branchInfos: [BranchInfo]?
     public internal(set) var tagList: [Tag]?
+    public internal(set) var stashList: [Stash]?
     public internal(set) var worktreeList: [Worktree]?
+    public internal(set) var contributorList: [Contributor]?
     /// Why a tab's list couldn't be read, until it's read again (M8).
     public internal(set) var tabProblems: [RepositoryTab: String] = [:]
     /// Each tag's GitHub release, looked up for the rows in view: nil once looked up when it has none (M8).
@@ -248,6 +251,16 @@ public final class RepositoryStore {
     /// Branch names on GitHub whose pull requests rows in view asked for, and the task that looks them up together.
     @ObservationIgnored var branchesWanted: Set<String> = []
     @ObservationIgnored var branching: Task<Void, Never>?
+    /// Each contributor's picture by their lowercased email, once looked up for the rows in view: nil when there's
+    /// none (M8).
+    public internal(set) var contributorAvatars: [String: URL?] = [:]
+    @ObservationIgnored let lookUpCommitAuthors: CommitAuthorsLookup?
+    @ObservationIgnored var avatarsWanted: [String: Contributor] = [:]
+    @ObservationIgnored var avatarLooking: Task<Void, Never>?
+    /// Contributors whose newest commit GitHub didn't have, asked again after the next load, which a push brings.
+    @ObservationIgnored var avatarsUnknown: [String: Contributor] = [:]
+    /// The HEAD commit the contributors were counted at; they're counted again only once it moves.
+    @ObservationIgnored var contributorsHead: String?
     /// The user's autolink patterns (Settings ▸ Autolinks), set by the app.
     public var userAutolinks: [CustomAutolink] = [] {
         didSet {
@@ -268,7 +281,7 @@ public final class RepositoryStore {
     @ObservationIgnored private var referencesWanted: Set<IssueReference> = []
     @ObservationIgnored private var referencing: Task<Void, Never>?
     /// Each commit author email's picture while the app runs, nil when no GitHub user has the email (CR-17).
-    @ObservationIgnored private var authorAvatars: [String: URL?] = [:]
+    @ObservationIgnored var authorAvatars: [String: URL?] = [:]
     /// Where the app puts pull request worktrees; nil in tests that don't make any.
     @ObservationIgnored let worktreeRoot: URL?
     @ObservationIgnored var isTreeless = false
@@ -300,10 +313,11 @@ public final class RepositoryStore {
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
                 lookUpCommitAuthor: CommitAuthorLookup? = nil, lookUpReferences: ReferencesLookup? = nil,
                 lookUpAutolinks: (@Sendable (GitHubRepository) async throws -> [RepositoryAutolink])? = nil, lookUpReleases: ReleasesLookup? = nil,
-                worktreeRoot: URL? = nil) {
+                lookUpCommitAuthors: CommitAuthorsLookup? = nil, worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
         self.lookUpReleases = lookUpReleases
+        self.lookUpCommitAuthors = lookUpCommitAuthors
         self.lookUpPullRequests = lookUpPullRequests
         self.lookUpBranchPullRequests = lookUpBranchPullRequests
         self.lookUpCommitAuthor = lookUpCommitAuthor
@@ -386,11 +400,8 @@ public final class RepositoryStore {
         }
         guard let gitHub = info?.gitHub, let lookUpCommitAuthor else { return nil }
         var answer = try? await lookUpCommitAuthor(gitHub, commit.id)
-        // Not on GitHub yet, such as an unpushed commit (BF-20): the author's newest commit on the GitHub remote is.
-        if answer == .unknownCommit, let remote = info?.gitHubRemote,
-           let pushed = try? await git.newestCommit(byEmail: commit.authorEmail, onRemote: remote, in: info?.repository ?? repository),
-           pushed != commit.id {
-            answer = try? await lookUpCommitAuthor(gitHub, pushed)
+        if answer == .unknownCommit {
+            answer = await pushedCommitAuthor(email: commit.authorEmail, besides: commit.id)
         }
         switch answer {
         case .user(let url):
@@ -403,6 +414,18 @@ public final class RepositoryStore {
             return nil
         }
     }
+
+    /// For a commit GitHub doesn't have yet, such as an unpushed one (BF-20): who wrote the author's newest commit on
+    /// the GitHub remote; nil without one.
+    func pushedCommitAuthor(email: String, besides id: String) async -> CommitAuthor? {
+        guard let gitHub = info?.gitHub, let lookUpCommitAuthor, let remote = info?.gitHubRemote,
+              let pushed = try? await git.newestCommit(byEmail: email, onRemote: remote, in: info?.repository ?? repository), pushed != id
+        else {
+            return nil
+        }
+        return try? await lookUpCommitAuthor(gitHub, pushed)
+    }
+
 
     /// Describes the repository and loads its history, both at once: only a detached HEAD needs another walk. A reload
     /// keeps as many commits as were loaded, so the selected one stays. A change git makes meanwhile (BF-11) brings one
@@ -419,6 +442,7 @@ public final class RepositoryStore {
             opensAtHead = false
         } while isStale && isShown
         startWatching()
+        reloads += 1
     }
 
     /// `opensAtHead`: the first load jumps to HEAD as soon as the first page shows, before the slower lookups (M7).

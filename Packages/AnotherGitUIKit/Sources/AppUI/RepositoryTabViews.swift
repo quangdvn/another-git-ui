@@ -3,7 +3,7 @@ import GitEngine
 import GitHubAPI
 import SwiftUI
 
-/// The repository page's tabs (M8): History, Branches, Tags, Worktrees.
+/// The repository page's tabs (M8): History, Branches, Tags, Stashes, Worktrees, Contributors.
 struct RepositoryTabBar: View {
     let store: RepositoryStore
 
@@ -367,6 +367,140 @@ struct WorktreeRow: View {
             }
             .font(.caption)
             .foregroundStyle(Theme.textTertiary)
+        }
+        .lineLimit(1)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The repository's stashes, newest first, with the selected one's changes beside them (M8). The main thing selects a
+/// stash, so a VoiceOver press shows its changes too; its menu shows the commit it was made on in the graph.
+struct StashesTabView: View {
+    let store: RepositoryStore
+    let showBase: (Stash) -> Void
+    @State private var selection: String?
+
+    var body: some View {
+        if let stashes = store.stashList {
+            if stashes.isEmpty {
+                TabPlaceholder(text: "No stashes")
+            } else {
+                FocusSplit(screen: .stashes, idealListWidth: 420) {
+                    TabRows(sections: [TabSection(title: nil, items: stashes)], selection: $selection, main: { selection = $0.id }, menu: menu) { stash, _ in
+                        StashRow(stash: stash)
+                    }
+                } detail: {
+                    if let stash = stashes.first(where: { $0.id == selection }) {
+                        StashDetailView(store: store.stashStore(for: stash), stash: stash)
+                            .id(stash.id)
+                    } else {
+                        Text("Select a stash")
+                            .font(Theme.heading(16))
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .overlay(alignment: .topTrailing) {
+                                PaneButtons().padding(12)
+                            }
+                    }
+                }
+                // Like the graph: the newest is selected, so the detail starts with something in it.
+                .onChange(of: stashes.map(\.id), initial: true) { _, ids in
+                    if !ids.contains(where: { $0 == selection }) {
+                        selection = ids.first
+                    }
+                }
+            }
+        } else {
+            TabPlaceholder(text: nil, problem: store.tabProblems[.stashes])
+        }
+    }
+
+    private func menu(_ stash: Stash) -> [RowMenuItem] {
+        [RowMenuItem(title: "Show Its Base in Graph") { showBase(stash) }]
+    }
+}
+
+struct StashRow: View {
+    let stash: Stash
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: "tray.full")
+                    .foregroundStyle(Theme.accentStrong)
+                    .accessibilityHidden(true)
+                Text(stash.message)
+                    .foregroundStyle(Theme.text)
+            }
+            Text(Self.details(stash))
+                .font(.caption)
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .lineLimit(1)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "stash@{0} · 2 hours ago · with untracked files".
+    static func details(_ stash: Stash) -> String {
+        var parts = [stash.name, stash.date.formatted(.relative(presentation: .named))]
+        if stash.hasUntrackedFiles {
+            parts.append("with untracked files")
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Everyone who wrote commits on HEAD, most commits first, with their GitHub pictures looked up for the rows in view
+/// (M8). The main thing lists their commits: History, searching for their email with `author:`.
+struct ContributorsTabView: View {
+    let store: RepositoryStore
+    @State private var selection: String?
+
+    var body: some View {
+        if let contributors = store.contributorList {
+            if contributors.isEmpty {
+                TabPlaceholder(text: "No commits yet")
+            } else {
+                TabRows(sections: [TabSection(title: nil, items: contributors)], selection: $selection, main: store.showCommits(by:), menu: menu,
+                        appeared: store.contributorAppeared) { contributor, _ in
+                    ContributorRow(contributor: contributor, avatarURL: store.contributorAvatars[contributor.id] ?? nil)
+                }
+            }
+        } else {
+            TabPlaceholder(text: nil, problem: store.tabProblems[.contributors])
+        }
+    }
+
+    private func menu(_ contributor: Contributor) -> [RowMenuItem] {
+        [RowMenuItem(title: "Show Their Commits") { store.showCommits(by: contributor) }]
+    }
+}
+
+struct ContributorRow: View {
+    let contributor: Contributor
+    let avatarURL: URL?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Avatar(url: avatarURL, login: contributor.name, size: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(contributor.name)
+                    .foregroundStyle(Theme.text)
+                Text(contributor.email)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(contributor.commits == 1 ? "1 commit" : "\(contributor.commits.formatted()) commits")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(Theme.textSecondary)
+                Text("Last \(contributor.newestDate.formatted(.relative(presentation: .named)))")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
         }
         .lineLimit(1)
         .padding(.vertical, 5)

@@ -20,6 +20,8 @@ public struct Change: Sendable, Equatable {
         case workingChanges = "work in progress"
         /// A branch's changes against its base (M8).
         case branch
+        /// A stash's changes against the commit it was made on, with its untracked files (M8).
+        case stash
     }
 
     public struct File: Sendable, Equatable {

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The kinds of list-and-detail screens. Each keeps its own panes and divider position (CR-10).
 enum PaneScreen: String {
-    case inbox, repository, history, compare
+    case inbox, repository, history, compare, stashes
 }
 
 /// Which panes a list-and-detail screen shows (CR-10).

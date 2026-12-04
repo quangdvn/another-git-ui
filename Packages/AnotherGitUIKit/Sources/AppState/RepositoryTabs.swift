@@ -5,9 +5,12 @@ import GitHubAPI
 /// Looks up tags' releases on a GitHub repository (M8).
 public typealias ReleasesLookup = @Sendable (GitHubRepository, [String]) async throws -> [String: ReleaseSummary]
 
+/// Looks up who GitHub says wrote each of many commits of a repository (M8's Contributors).
+public typealias CommitAuthorsLookup = @Sendable (GitHubRepository, [String]) async throws -> [String: CommitAuthor]
+
 /// The tabs of a repository's page (M8), each read only when first opened.
 public enum RepositoryTab: String, CaseIterable, Sendable, Identifiable {
-    case history, branches, tags, worktrees
+    case history, branches, tags, stashes, worktrees, contributors
 
     public var id: String { rawValue }
 
@@ -16,30 +19,50 @@ public enum RepositoryTab: String, CaseIterable, Sendable, Identifiable {
         case .history: "History"
         case .branches: "Branches"
         case .tags: "Tags"
+        case .stashes: "Stashes"
         case .worktrees: "Worktrees"
+        case .contributors: "Contributors"
         }
     }
 }
 
 extension RepositoryStore {
-    /// Reads the shown tab's list, the first time it's shown.
+    /// Reads the shown tab's list, the first time it's shown. The view calls it again after each load: Contributors,
+    /// which walks the whole history, is counted again there, once HEAD has moved, rather than in every load.
     public func loadTab() async {
         switch tab {
         case .history: break
         case .branches where branchInfos == nil: await readBranchInfos()
         case .tags where tagList == nil: await readTags()
+        case .stashes where stashList == nil: await readStashes()
         case .worktrees where worktreeList == nil: await readWorktrees()
+        case .contributors:
+            guard let info else { return }
+            let head = try? await git.commit(for: .head, in: info)
+            if contributorList == nil || head != contributorsHead {
+                await readContributors(at: head)
+            }
         default: break
         }
     }
 
-    /// After a reload, reads again the lists already read, so a branch made in a terminal shows up.
+    /// After a reload, reads again the lists already read, so a branch made in a terminal shows up. Pictures GitHub
+    /// couldn't give, not having the commit, are asked for again: a push may have brought it.
     func refreshTabs() async {
+        let unknown = avatarsUnknown
+        avatarsUnknown = [:]
+        for (id, contributor) in unknown {
+            contributorAvatars.removeValue(forKey: id)
+            contributorAppeared(contributor)
+        }
         if branchInfos != nil {
             await readBranchInfos()
         }
         if tagList != nil {
             await readTags()
+        }
+        if stashList != nil {
+            await readStashes()
         }
         if worktreeList != nil {
             await readWorktrees()
@@ -64,6 +87,21 @@ extension RepositoryStore {
         let git = git
         if let read = await read(.worktrees, { try await git.worktrees(in: $0) }) {
             worktreeList = read
+        }
+    }
+
+    private func readStashes() async {
+        let git = git
+        if let read = await read(.stashes, { try await git.stashes(in: $0) }) {
+            stashList = read
+        }
+    }
+
+    private func readContributors(at head: String?) async {
+        let git = git
+        if let read = await read(.contributors, { try await git.contributors(in: $0) }) {
+            contributorList = read
+            contributorsHead = head
         }
     }
 
@@ -178,5 +216,65 @@ extension RepositoryStore {
     public func pullRequest(of ref: Ref) -> BranchPullRequest? {
         guard let name = gitHubName(of: ref), case .pullRequest(let pullRequest)? = status(of: name) else { return nil }
         return pullRequest
+    }
+
+    /// A contributor's row came into view: their picture is looked up by their newest commit, with the others asked
+    /// for about then (30 ms), 50 a query. A picture CR-17 already found for their email is used as it is. Answers stay
+    /// here: they're for the mapped email, while CR-17 keys its pictures by the email a commit was written with.
+    public func contributorAppeared(_ contributor: Contributor) {
+        let email = contributor.id
+        guard lookUpCommitAuthors != nil, info?.gitHub != nil, contributorAvatars.index(forKey: email) == nil, avatarsWanted[email] == nil else { return }
+        if let known = authorAvatars[email] {
+            contributorAvatars[email] = known
+            return
+        }
+        avatarsWanted[email] = contributor
+        guard avatarLooking == nil else { return }
+        avatarLooking = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(30))
+            await self?.readContributorAvatars()
+        }
+    }
+
+    /// Looks up the pictures asked for together. One whose newest commit GitHub doesn't have, such as an unpushed one,
+    /// gets BF-20's: their newest commit on the GitHub remote.
+    private func readContributorAvatars() async {
+        defer { avatarLooking = nil }
+        while !avatarsWanted.isEmpty, let gitHub = info?.gitHub, let lookUpCommitAuthors {
+            let wanted = avatarsWanted
+            avatarsWanted = [:]
+            let started = ContinuousClock.now
+            do {
+                let found = try await lookUpCommitAuthors(gitHub, wanted.values.map(\.newestCommit))
+                var unknown: [Contributor] = []
+                for (email, contributor) in wanted {
+                    switch found[contributor.newestCommit] {
+                    case .user(let url): contributorAvatars[email] = url
+                    case .noUser: contributorAvatars[email] = .some(nil)
+                    case .unknownCommit, nil: unknown.append(contributor)
+                    }
+                }
+                for contributor in unknown {
+                    switch await pushedCommitAuthor(email: contributor.email, besides: contributor.newestCommit) {
+                    case .user(let url): contributorAvatars[contributor.id] = url
+                    case .noUser: contributorAvatars[contributor.id] = .some(nil)
+                    case .unknownCommit, nil:
+                        contributorAvatars[contributor.id] = .some(nil)
+                        avatarsUnknown[contributor.id] = contributor
+                    }
+                }
+                log.notice("tabs: looked up \(wanted.count, privacy: .public) contributors' pictures, \(unknown.count, privacy: .public) by a pushed commit, in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            } catch {
+                log.error("tabs: contributor lookup failed: \(String(describing: error), privacy: .private)")
+            }
+        }
+    }
+
+    /// The History tab, searching for the contributor's commits by their email, which `.mailmap` maps (step 1's
+    /// `author:`). The email goes in angle brackets, as git writes it, so `ed@…` doesn't match `fred@…` too.
+    public func showCommits(by contributor: Contributor) {
+        tab = .history
+        search.text = HistoryQuery(authors: ["<\(contributor.email)>"]).text
+        search.submit()
     }
 }
