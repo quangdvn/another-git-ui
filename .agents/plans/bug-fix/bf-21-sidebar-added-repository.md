@@ -1,6 +1,6 @@
 # BF-21: adding a repository can leave the sidebar drawn wrong, then stuck
 
-Found on 2026-12-04 in M8 step 3b's real run, not reported by the owner. Status: reproduced (step 1); the fix is step 2.
+Found on 2026-12-04 in M8 step 3b's real run, not reported by the owner. Status: fixed (`fix/sidebar-restored-selection`).
 
 ## What happened
 
@@ -56,7 +56,14 @@ The first guess, below, didn't hold: adding and removing repositories alone does
      - drawn wrong every time for a repository in the second account's group, the third's, Other GitHub and a clone added at runtime, also with the first group folded;
      - drawn right for the pinned repository and both of the first group's.
      - The saved list held each repository once (`defaults export`), so only the drawing was wrong.
-2. [ ] Fix, keeping each row's identity stable across the move.
+2. [x] Fix, keeping each row's identity stable across the move.
+   - Done 2026-12-04: the list's selection is a binding that shows a repository only once the sidebar's rows have settled. The rows are a value (`SidebarRows`: grouping, pinned, groups) recorded the turn after each change; until then the list's own changes are ignored. The content reads the selection itself, so it doesn't change meanwhile.
+   - `RootView.shownSelection` holds the rule. Its test fails without it.
+   - Real run, the installed Release build:
+     - relaunched with the selection restored in the second account's group, Other GitHub, Local only and the pinned repository: each drawn once in its section, selected, and Setup in its place;
+     - clicking another repository, then an inbox section, changed the content each time;
+     - a Local only repository added by a link appeared once, selected, with its history, and Remove from List took it away, leaving the rest as they were.
+   - The snapshot of a repository not worked out yet is left out: the cause isn't that group, and the glitch is the outline view's, under a selection set in the same update, which an offscreen hosting view doesn't reproduce.
 
 → verify:
 - A real run: relaunch with the selection restored in each kind of group (pinned, the first account's, a later account's, Other GitHub, Local only). Each time the sidebar draws every repository once, in its section, and selecting a row changes the content.

@@ -127,6 +127,18 @@ import Testing
     }
 
     /// BF-18: the row that stands in for the repositories at launch.
+    /// BF-21: a repository selected in the update that changes the sidebar's rows threw the outline's rows out of
+    /// step, so the list is shown it only once those rows have settled. A section of the inbox has no such rows.
+    @Test func aRepositoryIsShownSelectedOnceItsRowsSettle() {
+        let repository = Repository(path: "/work/hello")
+        let loading = SidebarRows(isGrouping: true, pinned: [], groups: [])
+        let grouped = SidebarRows(isGrouping: false, pinned: [repository], groups: [])
+        #expect(RootView.shownSelection(.repository(repository), rows: grouped, settled: loading) == nil)
+        #expect(RootView.shownSelection(.repository(repository), rows: grouped, settled: nil) == nil)
+        #expect(RootView.shownSelection(.repository(repository), rows: grouped, settled: grouped) == .repository(repository))
+        #expect(RootView.shownSelection(.inbox(.assigned), rows: grouped, settled: loading) == .inbox(.assigned))
+    }
+
     @Test func sidebarLoadingRowRendersInLightAndDark() throws {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let view = List {
