@@ -72,6 +72,8 @@ struct RepositoryView: View {
                 WorktreesTabView(store: store) { go(to: .revision($0.head)) }
             case nil where store.tab == .contributors:
                 ContributorsTabView(store: store)
+            case nil where store.tab == .timeline:
+                TimelineTabView(store: store) { go(to: .revision($0.id)) }
             case nil:
                 FocusSplit(screen: .repository, idealListWidth: 520) {
                     history

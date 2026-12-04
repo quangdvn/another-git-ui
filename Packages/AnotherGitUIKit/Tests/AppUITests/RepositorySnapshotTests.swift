@@ -836,6 +836,40 @@ import Testing
         }
     }
 
+    /// M8 step 7: a year of HEAD's commits, a row per person, each dot sized by its change.
+    @Test func timelineRendersInLightAndDark() throws {
+        let people = [("Ada", "ada@example.com", 14), ("Linus", "linus@example.com", 9), ("Grace", "grace@example.com", 6), ("Bo", "bo@example.com", 2)]
+        var commits: [TimelineCommit] = []
+        for (index, person) in people.enumerated() {
+            for number in 0..<person.2 {
+                let day = Double((number * 37 + index * 11) % 365)
+                let lines = [3, 12, 40, 150, 800, 2][(number + index) % 6]
+                commits.append(TimelineCommit(id: "\(index)-\(number)", authorName: person.0, authorEmail: person.1, date: Date(timeIntervalSince1970: 1_733_000_000 + day * 86_400),
+                                              subject: "Change \(number)", size: ChangeSize(added: lines, deleted: lines / 3, files: 1)))
+            }
+        }
+        commits.sort { $0.date > $1.date }
+        #expect(TimelineSection.caption(commits, whose: "HEAD's", isTruncated: true).hasPrefix("HEAD's newest 31 commits, "))
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = TimelineSection(commits: commits, caption: TimelineSection.caption(commits, whose: "HEAD's", isTruncated: false),
+                                       hint: "A dot's size is how many lines its commit changed. Click one to show it in History.") { _ in }
+                .frame(height: 300)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let file = try Snapshot.writeHosted(view, width: 900, appearance: appearance, name: "timeline-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
+    /// M8 step 7: with the Timeline, the tabs are wider than the narrowest column, so there they become a menu rather
+    /// than make the window wider; with room, they're segments.
+    @Test func theTabsNeverWidenTheWindow() {
+        let store = RepositoryStore(repository: Self.info.repository, git: Git(runner: FakeCommandRunner { _ in .exited(0) }))
+        let bar = NSHostingController(rootView: RepositoryTabBar(store: store))
+        #expect(bar.sizeThatFits(in: .zero).width < 300)
+        #expect(bar.sizeThatFits(in: CGSize(width: 2_000, height: 100)).width > 600)
+    }
+
     /// M8 step 3: a stash's changes, then the untracked files it holds under a heading of their own.
     @Test func stashDetailRendersInLightAndDark() async throws {
         let store = RepositoryStore(repository: Self.info.repository, git: Git(runner: Self.tabsRunner(now: Int(Date.now.timeIntervalSince1970))))

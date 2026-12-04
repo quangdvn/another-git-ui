@@ -10,7 +10,7 @@ public typealias CommitAuthorsLookup = @Sendable (GitHubRepository, [String]) as
 
 /// The tabs of a repository's page (M8), each read only when first opened.
 public enum RepositoryTab: String, CaseIterable, Sendable, Identifiable {
-    case history, branches, tags, stashes, worktrees, contributors
+    case history, branches, tags, stashes, worktrees, contributors, timeline
 
     public var id: String { rawValue }
 
@@ -22,6 +22,7 @@ public enum RepositoryTab: String, CaseIterable, Sendable, Identifiable {
         case .stashes: "Stashes"
         case .worktrees: "Worktrees"
         case .contributors: "Contributors"
+        case .timeline: "Timeline"
         }
     }
 }
@@ -42,9 +43,19 @@ extension RepositoryStore {
             if contributorList == nil || head != contributorsHead {
                 await readContributors(at: head)
             }
+        case .timeline:
+            guard let info else { return }
+            let head = try? await git.commit(for: .head, in: info)
+            if timeline == nil || head != timelineHead {
+                await readTimeline(at: head)
+            }
         default: break
         }
     }
+
+    /// The Timeline tab's commits: the newest 2,000, which git/git reads with their sizes in about 1.2 s; its whole
+    /// history takes 36 s (2026-12-03).
+    public static let timelineLimit = 2_000
 
     /// After a reload, reads again the lists already read, so a branch made in a terminal shows up. Pictures GitHub
     /// couldn't give, not having the commit, are asked for again: a push may have brought it.
@@ -105,15 +116,30 @@ extension RepositoryStore {
         }
     }
 
+    private func readTimeline(at head: String?) async {
+        let git = git
+        let limit = Self.timelineLimit
+        if let read = await read(.timeline, count: { $0.commits.count }, { try await git.timeline($0, limit: limit) }) {
+            timeline = read.commits
+            timelineIsTruncated = read.isTruncated
+            timelineHead = head
+        }
+    }
+
+    private func read<Item: Sendable>(_ tab: RepositoryTab, _ read: @Sendable (Repository) async throws -> [Item]) async -> [Item]? {
+        await self.read(tab, count: { $0.count }, read)
+    }
+
     /// A tab's list, or nil when it couldn't be read, with why in `tabProblems`. A read stopped because the tab was
     /// left isn't a problem: the list is read again when the tab is next shown.
-    private func read<Item: Sendable>(_ tab: RepositoryTab, _ read: @Sendable (Repository) async throws -> [Item]) async -> [Item]? {
+    private func read<Value: Sendable>(_ tab: RepositoryTab, count: (Value) -> Int, _ read: @Sendable (Repository) async throws -> Value) async -> Value? {
         guard let info else { return nil }
         let started = ContinuousClock.now
         do {
             let items = try await read(info.repository)
             tabProblems[tab] = nil
-            log.notice("tabs: \(items.count, privacy: .public) \(tab.rawValue, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+            let total = count(items)
+            log.notice("tabs: \(total, privacy: .public) \(tab.rawValue, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
             return items
         } catch is CancellationError {
             return nil

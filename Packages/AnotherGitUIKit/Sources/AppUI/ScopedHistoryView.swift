@@ -12,6 +12,10 @@ struct ScopedHistoryView: View {
     let onOpen: (RepositoryDestination) -> Void
     let onClose: () -> Void
     @State private var selection: String?
+    /// A file's commits on a timeline, in place of the list (M8).
+    @State private var showsTimeline = false
+    /// A commit chosen on the timeline, which the list scrolls to once it holds it.
+    @State private var scrollTarget: String?
     @Environment(\.editorOpener) private var editor
 
     init(store: ScopedHistoryStore, repository: RepositoryStore, onOpen: @escaping (RepositoryDestination) -> Void, onClose: @escaping () -> Void) {
@@ -38,6 +42,15 @@ struct ScopedHistoryView: View {
                     ProgressView().controlSize(.small)
                 }
                 Spacer()
+                if case .file = store.scope {
+                    Picker("Show", selection: $showsTimeline) {
+                        Text("Commits").tag(false)
+                        Text("Timeline").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
                 if let editor, editor.canOpen(store.scope.path) {
                     Button("Open in \(editor.name)") { editor.open(store.scope.path, line: firstLine) }
                         .help(editor.title(line: firstLine))
@@ -52,6 +65,8 @@ struct ScopedHistoryView: View {
                 ProblemNote(message: error, command: nil)
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else if showsTimeline {
+                fileTimeline
             } else {
                 FocusSplit(screen: .history, idealListWidth: 420) {
                     list
@@ -62,6 +77,11 @@ struct ScopedHistoryView: View {
         }
         .background(Theme.canvas)
         .task { await store.load() }
+        .task(id: showsTimeline) {
+            if showsTimeline {
+                await store.loadTimeline()
+            }
+        }
         .onChange(of: firstID, initial: true) { _, first in
             if selection == nil {
                 selection = first
@@ -91,6 +111,32 @@ struct ScopedHistoryView: View {
         store.fileRevisions.first?.id ?? store.lineRevisions.first?.id
     }
 
+    @ViewBuilder private var fileTimeline: some View {
+        if let problem = store.timelineError {
+            ProblemNote(message: problem, command: nil)
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if let commits = store.timeline {
+            if commits.isEmpty {
+                Text("No commits changed this.")
+                    .font(Theme.heading(16))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                TimelineSection(commits: commits, caption: TimelineSection.caption(commits, whose: "The file's", isTruncated: store.timelineIsTruncated),
+                                hint: "A dot's size is how many lines its commit changed in the file. Click one to show it.") { commit in
+                    selection = commit.id
+                    scrollTarget = commit.id
+                    showsTimeline = false
+                    Task { await store.reveal(commit.id) }
+                }
+            }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     @ViewBuilder private var list: some View {
         if firstID == nil, !store.isLoading {
             Text("No commits changed this.")
@@ -98,27 +144,43 @@ struct ScopedHistoryView: View {
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(store.fileRevisions) { revision in
-                        ScopedRow(commit: revision.commit, note: Self.note(revision.change), isSelected: revision.id == selection) {
-                            selection = revision.id
+            ScrollViewReader { proxy in
+                fileList
+                    // Only while it's still the selection: a row clicked meanwhile keeps the list where it is (review).
+                    .task(id: "\(scrollTarget ?? "")|\(store.fileRevisions.count)") {
+                        guard let target = scrollTarget, target == selection else {
+                            scrollTarget = nil
+                            return
                         }
-                        .onAppear {
-                            if revision.id == store.fileRevisions.last?.id {
-                                Task { await store.loadMore() }
-                            }
-                        }
+                        guard store.fileRevisions.contains(where: { $0.id == target }) else { return }
+                        proxy.scrollTo(target, anchor: .center)
+                        scrollTarget = nil
                     }
-                    ForEach(store.lineRevisions) { revision in
-                        ScopedRow(commit: revision.commit, note: nil, isSelected: revision.id == selection) {
-                            selection = revision.id
+            }
+            .modifier(ReopensDetail())
+        }
+    }
+
+    private var fileList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(store.fileRevisions) { revision in
+                    ScopedRow(commit: revision.commit, note: Self.note(revision.change), isSelected: revision.id == selection) {
+                        selection = revision.id
+                    }
+                    .onAppear {
+                        if revision.id == store.fileRevisions.last?.id {
+                            Task { await store.loadMore() }
                         }
                     }
                 }
-                .padding(.vertical, 8)
+                ForEach(store.lineRevisions) { revision in
+                    ScopedRow(commit: revision.commit, note: nil, isSelected: revision.id == selection) {
+                        selection = revision.id
+                    }
+                }
             }
-            .modifier(ReopensDetail())
+            .padding(.vertical, 8)
         }
     }
 

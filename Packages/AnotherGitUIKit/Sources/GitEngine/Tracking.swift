@@ -105,22 +105,27 @@ extension Git {
         for record in data.split(separator: 0x1E) {
             let fields = record.split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
             guard let id = fields.first, !id.isEmpty else { continue }
-            var size = ChangeSize(added: 0, deleted: 0, files: 0)
-            var index = 1
-            while index < fields.count {
-                let field = fields[index].hasPrefix("\n") ? String(fields[index].dropFirst()) : fields[index]
-                index += 1
-                let parts = field.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
-                guard parts.count == 3 else { continue }
-                size.files += 1
-                size.added += Int(parts[0]) ?? 0
-                size.deleted += Int(parts[1]) ?? 0
-                if parts[2].isEmpty {
-                    index += 2
-                }
-            }
-            sizes[id] = size
+            sizes[id] = changeSize(fields[1...])
         }
         return sizes
+    }
+
+    /// A commit's `--numstat -z` entries added up.
+    static func changeSize(_ fields: ArraySlice<String>) -> ChangeSize {
+        var size = ChangeSize(added: 0, deleted: 0, files: 0)
+        var index = fields.startIndex
+        while index < fields.endIndex {
+            let field = fields[index].hasPrefix("\n") ? String(fields[index].dropFirst()) : fields[index]
+            index += 1
+            let parts = field.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3 else { continue }
+            size.files += 1
+            size.added += Int(parts[0]) ?? 0
+            size.deleted += Int(parts[1]) ?? 0
+            if parts[2].isEmpty {
+                index += 2
+            }
+        }
+        return size
     }
 }
