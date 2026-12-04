@@ -61,8 +61,16 @@ struct RepositoryView: View {
                                 openPullRequest: { open(.pullRequest($0)) })
             case nil where store.tab == .tags:
                 TagsTabView(store: store) { go(to: .revision($0.commit)) }
+            case nil where store.tab == .stashes:
+                StashesTabView(store: store) { stash in
+                    if let base = stash.parents.first {
+                        go(to: .revision(base))
+                    }
+                }
             case nil where store.tab == .worktrees:
                 WorktreesTabView(store: store) { go(to: .revision($0.head)) }
+            case nil where store.tab == .contributors:
+                ContributorsTabView(store: store)
             case nil:
                 FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
@@ -97,8 +105,8 @@ struct RepositoryView: View {
         .task {
             await store.appeared()
         }
-        // A tab reads its list when first shown (M8).
-        .task(id: store.tab) {
+        // A tab reads its list when first shown, and checks it again after each load (M8).
+        .task(id: "\(store.tab.rawValue)|\(store.reloads)") {
             await store.loadTab()
         }
         .onDisappear {

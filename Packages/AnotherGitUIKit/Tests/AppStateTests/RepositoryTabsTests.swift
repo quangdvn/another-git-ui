@@ -48,6 +48,10 @@ final class GatedModel: TextModel {
     ].map { $0 + "\n" }.joined()
     nonisolated static let tags = "v2\0tag\0\(annotated)\0commit\0\(a)\01700000300\0Release two\n" + "v1\0commit\0\(b)\0\0\01700000100\0Topic work\n"
     nonisolated static let worktrees = "worktree /work/hello\0HEAD \(a)\0branch refs/heads/main\0\0worktree /work/hello-review\0HEAD \(b)\0detached\0\0"
+    nonisolated static let stashes = "stash@{0}\0\(c)\0\(a) \(b)\01700000400\0WIP on main: aaaaaaa Merge the graph\0"
+        + "stash@{1}\0\(b)\0\(a) \(c) \(annotated)\01700000350\0On main: keep this\0"
+    nonisolated static let contributorFormat = "--format=%H%x00%aN%x00%aE%x00%at"
+    nonisolated static let contributors = "\(a)\0Ada\0ada@example.com\01700000300\n\(b)\0Bo\0bo@example.com\01700000200\n\(c)\0Ada\0ADA@example.com\01700000100\n"
 
     /// github.com/octo/hello at `/work/hello` on main, whose `topic` tracks `origin/topic`. The tabs' reads answer with
     /// the lists above, unless `override` answers first.
@@ -69,6 +73,12 @@ final class GatedModel: TextModel {
             }
             if arguments.contains("worktree") {
                 return .exited(0, stdout: worktrees)
+            }
+            if arguments.contains("stash") {
+                return .exited(0, stdout: stashes)
+            }
+            if arguments.contains(contributorFormat) {
+                return .exited(0, stdout: contributors)
             }
             return try await repository.run(command)
         }
@@ -112,6 +122,135 @@ final class GatedModel: TextModel {
 
         await store.load()
         #expect(Self.reads(runner) == [2, 2, 2])
+    }
+
+    /// M8 step 3: Stashes and Contributors read their lists when first shown, and people are told apart by their email,
+    /// whatever its case. A reload reads the stashes again, but the contributors, a walk of the whole history, are
+    /// counted again only once HEAD has moved, and from the tab rather than inside the load (review).
+    @Test func stashesAndContributorsAreReadWhenShownAndAgainOnReload() async throws {
+        let head = Mutex(Self.a)
+        let runner = Self.runner { arguments in
+            arguments.suffix(2) == ["--end-of-options", "HEAD"] ? .exited(0, stdout: head.withLock { $0 } + "\n") : nil
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.load()
+        let reads = {
+            [runner.commands.count { $0.arguments.contains("stash") }, runner.commands.count { $0.arguments.contains(Self.contributorFormat) }]
+        }
+        #expect(reads() == [0, 0])
+
+        store.tab = .stashes
+        await store.loadTab()
+        #expect(store.stashList?.map(\.name) == ["stash@{0}", "stash@{1}"])
+        #expect(store.stashList?.map(\.hasUntrackedFiles) == [false, true])
+        store.tab = .contributors
+        await store.loadTab()
+        #expect(store.contributorList?.map(\.name) == ["Ada", "Bo"])
+        #expect(store.contributorList?.map(\.commits) == [2, 1])
+        #expect(store.contributorList?.first?.newestCommit == Self.a)
+        #expect(reads() == [1, 1])
+
+        let reloads = store.reloads
+        await store.load()
+        #expect(store.reloads == reloads + 1)
+        await store.loadTab()
+        #expect(reads() == [2, 1])
+
+        head.withLock { $0 = Self.b }
+        await store.load()
+        await store.loadTab()
+        #expect(reads() == [3, 2])
+    }
+
+    /// M8 step 3: the contributors in view share one lookup of their newest commits' authors. One whose newest commit
+    /// GitHub doesn't have gets BF-20's pushed commit; one without even that is asked again after the next load, which
+    /// a push brings (review). Their answers, for the mapped email, stay out of CR-17's pictures for commit headers,
+    /// which are for the email a commit was written with (review).
+    @Test func contributorsInViewLookUpTheirPicturesTogether() async throws {
+        let pushed = String(repeating: "d", count: 40)
+        let pictures = (0...4).map { URL(string: "https://avatars.githubusercontent.com/u/\($0)?s=64")! }
+        let person = { (name: String, email: String, commit: String) in
+            Contributor(name: name, email: email, commits: 1, newestCommit: commit, newestDate: Date(timeIntervalSince1970: 1_700_000_000))
+        }
+        let ada = person("Ada", "ada@example.com", Self.a)
+        let bo = person("Bo", "Bo@Example.com", Self.b)
+        let cy = person("Cy", "cy@example.com", Self.c)
+        let dee = person("Dee", "dee@example.com", Self.annotated)
+        let deeIsPushed = Mutex(false)
+        let batches = Mutex<[[String]]>([])
+        let singles = Mutex<[String]>([])
+        let runner = Self.runner { arguments in
+            if arguments.contains("--author=<cy@example.com>") {
+                return .exited(0, stdout: pushed + "\n")
+            }
+            return arguments.contains("--author=<dee@example.com>") ? .exited(0, stdout: "") : nil
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner), lookUpCommitAuthor: { _, id in
+            singles.withLock { $0.append(id) }
+            return .user(avatarURL: id == pushed ? pictures[3] : pictures[2])
+        }, lookUpCommitAuthors: { _, ids in
+            batches.withLock { $0.append(ids.sorted()) }
+            let known: [String: CommitAuthor] = [Self.a: .user(avatarURL: pictures[1]), Self.b: .noUser, Self.c: .unknownCommit,
+                                                 Self.annotated: deeIsPushed.withLock { $0 } ? .user(avatarURL: pictures[4]) : .unknownCommit]
+            return known.filter { ids.contains($0.key) }
+        })
+        await store.load()
+
+        for contributor in [ada, bo, cy, dee, ada] {
+            store.contributorAppeared(contributor)
+        }
+        try await CompareStoreTests.until { store.contributorAvatars.count == 4 }
+        #expect(batches.withLock { $0 } == [[Self.a, Self.b, Self.c, Self.annotated].sorted()])
+        #expect(store.contributorAvatars["ada@example.com"] == .some(pictures[1]))
+        #expect(store.contributorAvatars["bo@example.com"] == .some(nil))
+        #expect(store.contributorAvatars["cy@example.com"] == .some(pictures[3]))
+        #expect(store.contributorAvatars["dee@example.com"] == .some(nil))
+        #expect(singles.withLock { $0 } == [pushed])
+
+        // Bo's newest commit has no GitHub user, which says nothing of the commits his headers show.
+        let commit = Commit(id: String(repeating: "e", count: 40), parents: [], authorName: "Bo", authorEmail: "bo@example.com",
+                            authorDate: .now, refs: [], subject: "Later work")
+        #expect(await store.authorAvatar(of: commit) == pictures[2])
+        #expect(singles.withLock { $0 } == [pushed, commit.id])
+
+        // Dee pushes: the next load asks again, and her picture comes.
+        deeIsPushed.withLock { $0 = true }
+        await store.load()
+        try await CompareStoreTests.until { store.contributorAvatars["dee@example.com"] == .some(pictures[4]) }
+        #expect(batches.withLock { $0.last } == [Self.annotated])
+        store.contributorAppeared(ada)
+        #expect(batches.withLock { $0.count } == 2)
+    }
+
+    /// M8 step 3: a contributor's commits are History's `author:` search for their email in angle brackets, so another
+    /// email that holds theirs doesn't match too (review); a stash's Explain reads its untracked files as such.
+    @Test func aContributorsCommitsAreSearchedAndAStashIsExplained() async throws {
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: Self.runner()))
+        await store.load()
+        store.tab = .contributors
+        store.showCommits(by: Contributor(name: "Bo", email: "bo@example.com", commits: 1, newestCommit: Self.b, newestDate: .now))
+        #expect(store.tab == .history)
+        #expect(store.search.text == "author:<bo@example.com>")
+        #expect(store.search.query?.authors == ["<bo@example.com>"])
+        store.search.clear()
+
+        let diffs = FakeCommandRunner { command in
+            let arguments = command.arguments
+            let isUntracked = arguments.contains("--root")
+            let path = isUntracked ? "new.txt" : "a.txt"
+            if arguments.contains("--name-status") {
+                return .exited(0, stdout: (isUntracked ? "A" : "M") + "\0\(path)\0")
+            }
+            if arguments.contains("--numstat") {
+                return .exited(0, stdout: "1\t0\t\(path)\0")
+            }
+            return .exited(0, stdout: "diff --git a/\(path) b/\(path)\n--- a/\(path)\n+++ b/\(path)\n@@ -0,0 +1 @@\n+line\n")
+        }
+        let stash = Stash(name: "stash@{0}", commit: Self.c, parents: [Self.a, Self.b, Self.annotated], date: .now, message: "On main: keep this")
+        let change = try await StashStore(stash: stash, repository: Repository(path: "/work/hello"), git: Git(runner: diffs)).changeToExplain()
+        #expect(change.kind == .stash)
+        #expect(change.title == "On main: keep this")
+        #expect(change.files.map(\.path) == ["a.txt", "new.txt (new, untracked)"])
     }
 
     /// M8 review: a change git makes while a reload reads the tabs' lists again still brings another load (BF-11),
@@ -297,7 +436,7 @@ struct RepositoryTabsPerformanceTests {
         let repository = Repository(path: ProcessInfo.processInfo.environment["AGUI_GIT_PERF_REPO"] ?? "")
         var medians: [RepositoryTab: Duration] = [:]
         var counts: [RepositoryTab: Int] = [:]
-        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+        for tab in [RepositoryTab.branches, .tags, .stashes, .worktrees, .contributors] {
             var runs: [Duration] = []
             for _ in 0..<5 {
                 let store = RepositoryStore(repository: repository, git: Git(runner: SubprocessRunner()))
@@ -306,14 +445,16 @@ struct RepositoryTabsPerformanceTests {
                 let started = ContinuousClock.now
                 await store.loadTab()
                 runs.append(ContinuousClock.now - started)
-                counts[tab] = [store.branchInfos?.count, store.tagList?.count, store.worktreeList?.count].compactMap(\.self).first
+                counts[tab] = [store.branchInfos?.count, store.tagList?.count, store.stashList?.count, store.worktreeList?.count, store.contributorList?.count]
+                    .compactMap(\.self).first
             }
             medians[tab] = runs.sorted()[2]
         }
-        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+        for tab in [RepositoryTab.branches, .tags, .stashes, .worktrees, .contributors] {
             print("tabs perf: \(tab.rawValue) \(counts[tab] ?? 0) in \(medians[tab] ?? .zero)")
-            #expect((counts[tab] ?? 0) > 0)
-            #expect(medians[tab] ?? .seconds(1) < .milliseconds(500))
+            // A clone has no stashes; Contributors walks the whole history.
+            #expect(tab == .stashes || (counts[tab] ?? 0) > 0)
+            #expect(medians[tab] ?? .seconds(9) < (tab == .contributors ? .seconds(3) : .milliseconds(500)))
         }
     }
 }

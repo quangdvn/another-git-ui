@@ -715,6 +715,14 @@ import Testing
             "v0.4.0\0tag\0\(id("3"))\0commit\0\(id("c"))\0\(now - 86_400 * 6)\0Another Git UI 0.4.0",
             "first-light\0commit\0\(id("d"))\0\0\0\(now - 86_400 * 40)\0chore: initial commit",
         ].map { $0 + "\n" }
+        let stashes = "stash@{0}\0\(id("5"))\0\(id("a")) \(id("6"))\0\(now - 1_200)\0On main: try a denser tab bar\0"
+            + "stash@{1}\0\(id("8"))\0\(id("b")) \(id("9")) \(id("4"))\0\(now - 86_400 * 3)\0WIP on feat/tabs: bbbbbbb feat: repository tabs\0"
+        let people: [(name: String, email: String, commits: Int, age: Int)] = [
+            ("Ada", "ada@example.com", 214, 3_600), ("Grace", "grace@example.com", 87, 86_400), ("Linus", "linus@example.com", 9, 86_400 * 40),
+        ]
+        let contributors = people.flatMap { person in
+            (0..<person.commits).map { index in "\(id("c"))\0\(person.name)\0\(person.email)\0\(now - person.age - index * 60)\n" }
+        }.joined()
         let worktrees = "worktree \(path)\0HEAD \(id("a"))\0branch refs/heads/main\0\0" +
             "worktree \(path)-blame\0HEAD \(id("c"))\0branch refs/heads/fix/blame\0\0" +
             "worktree /Users/octo/Library/Application Support/AnotherGitUI/Worktrees/another-git-ui/pr-44\0HEAD \(id("e"))\0detached\0\0"
@@ -731,9 +739,44 @@ import Testing
             case arguments.contains("--format=%(refname)%00%(upstream:short)%00%(upstream:track,nobracket)"): tracking.joined()
             case arguments.contains { $0.contains("%(contents:subject)") }: tags.joined()
             case arguments.contains("worktree"): worktrees
+            case arguments.contains("stash"): stashes
+            case arguments.contains("--format=%H%x00%aN%x00%aE%x00%at"): contributors
+            case arguments.contains("--root") && arguments.contains("--name-status"): "A\0Notes/tab bar.md\0"
+            case arguments.contains("--root") && arguments.contains("--numstat"): "2\t0\tNotes/tab bar.md\0"
+            case arguments.contains("--root"):
+                "diff --git a/Notes/tab bar.md b/Notes/tab bar.md\nnew file mode 100644\n--- /dev/null\n+++ b/Notes/tab bar.md\t\n@@ -0,0 +1,2 @@\n+# Tab bar\n+Six tabs fit at 720 points.\n"
+            case arguments.contains("--name-status"): "M\0Sources/AppUI/RepositoryTabViews.swift\0"
+            case arguments.contains("--numstat"): "2\t1\tSources/AppUI/RepositoryTabViews.swift\0"
+            case arguments.contains("-p"):
+                "diff --git a/Sources/AppUI/RepositoryTabViews.swift b/Sources/AppUI/RepositoryTabViews.swift\n--- a/Sources/AppUI/RepositoryTabViews.swift\n"
+                    + "+++ b/Sources/AppUI/RepositoryTabViews.swift\n@@ -10,3 +10,4 @@ struct RepositoryTabBar: View {\n         Picker(\"Show\", selection: tab) {\n"
+                    + "-            ForEach(RepositoryTab.allCases) { tab in\n+            ForEach(RepositoryTab.allCases) { tab in\n+                // Denser: six tabs fit.\n"
+                    + "             }\n"
             default: ""
             }
             return .exited(0, stdout: output)
+        }
+    }
+
+    /// M8 step 3: a stash's changes, then the untracked files it holds under a heading of their own.
+    @Test func stashDetailRendersInLightAndDark() async throws {
+        let store = RepositoryStore(repository: Self.info.repository, git: Git(runner: Self.tabsRunner(now: Int(Date.now.timeIntervalSince1970))))
+        await store.load()
+        store.tab = .stashes
+        await store.loadTab()
+        let stash = try #require(store.stashList?.last)
+        let detail = store.stashStore(for: stash)
+        await detail.load()
+        #expect(detail.changes?.files.map(\.path) == ["Sources/AppUI/RepositoryTabViews.swift"])
+        #expect(detail.changes?.untracked.map(\.path) == ["Notes/tab bar.md"])
+
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = StashDetailView(store: detail, stash: stash)
+                .frame(height: 560)
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let file = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "stash-detail-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: file.path))
         }
     }
 
@@ -758,7 +801,7 @@ import Testing
             worktreeRoot: URL(fileURLWithPath: "/Users/octo/Library/Application Support/AnotherGitUI/Worktrees")
         )
         await store.load()
-        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+        for tab in [RepositoryTab.branches, .tags, .stashes, .worktrees, .contributors] {
             store.tab = tab
             await store.loadTab()
         }
@@ -773,7 +816,8 @@ import Testing
         ])
         #expect(store.compareBase(of: Ref(kind: .branch, name: "feat/tabs")) == nil)
 
-        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+        #expect(store.contributorList?.map(\.commits) == [214, 87, 9])
+        for tab in [RepositoryTab.branches, .tags, .stashes, .worktrees, .contributors] {
             for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 store.tab = tab
                 let view = VStack(alignment: .leading, spacing: 0) {
@@ -785,6 +829,8 @@ import Testing
                         switch tab {
                         case .branches: BranchesTabView(store: store, showInGraph: { _ in }, compare: { _, _ in }, openPullRequest: { _ in })
                         case .tags: TagsTabView(store: store) { _ in }
+                        case .stashes: StashesTabView(store: store) { _ in }
+                        case .contributors: ContributorsTabView(store: store)
                         default: WorktreesTabView(store: store) { _ in }
                         }
                     }
@@ -792,7 +838,7 @@ import Testing
                 }
                 .background(Theme.canvas)
                 .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-                let file = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "repository-tab-\(tab.rawValue)-\(suffix)")
+                let file = try Snapshot.writeHosted(view, width: tab == .stashes ? 1_040 : 720, appearance: appearance, name: "repository-tab-\(tab.rawValue)-\(suffix)")
                 #expect(FileManager.default.fileExists(atPath: file.path))
             }
         }

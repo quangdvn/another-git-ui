@@ -205,6 +205,9 @@ public final class AppModel {
         }, lookUpReleases: { [weak self] gitHub, tags in
             guard let client = await self?.client(for: repository, host: gitHub.host) else { throw CancellationError() }
             return try await client.releases(forTags: tags, owner: gitHub.owner, name: gitHub.name)
+        }, lookUpCommitAuthors: { [weak self] gitHub, ids in
+            guard let client = await self?.client(for: repository, host: gitHub.host) else { throw CancellationError() }
+            return try await client.commitAuthors(ids, owner: gitHub.owner, name: gitHub.name)
         }, worktreeRoot: worktreeRoot)
         store.userAutolinks = customAutolinks
         histories[repository] = store

@@ -130,6 +130,21 @@ extension WorkingChangesStore {
     }
 }
 
+extension StashStore {
+    /// The stash as the summarizer reads it (M8): its message, then each file's diff, an untracked file's path saying so.
+    func changeToExplain() async throws -> Change {
+        if changes == nil {
+            await load()
+        }
+        guard let changes else {
+            throw SummaryError.unavailable(error ?? "The stash's changes didn't load.")
+        }
+        let files = changes.files.map { Change.File(path: $0.path, hunks: $0.hunks) }
+            + changes.untracked.map { Change.File(path: "\($0.path) (new, untracked)", hunks: $0.hunks) }
+        return Change(kind: .stash, title: stash.message, description: "", files: files)
+    }
+}
+
 extension CompareStore {
     /// The head's changes against the base as the summarizer reads them (M8): its commits' subjects as the
     /// description, and each file's diff since the two forked.

@@ -39,6 +39,36 @@ import Testing
         #expect(transport.requests.count == 3)
     }
 
+    /// M8: many commits' authors at once, 50 a query, the IDs only in the variables; one that isn't an ID never goes.
+    @Test func commitAuthorsAreLookedUpTogether() async throws {
+        let ids = ["a", "b", "c"].map { String(repeating: $0, count: 64) }
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+                {"data":{"repository":{
+                  "c0":{"author":{"user":{"avatarUrl":"https://avatars.githubusercontent.com/u/1?s=64"}}},
+                  "c1":{"author":{"user":null}},
+                  "c2":null}}}
+                """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let authors = try await github.commitAuthors(ids + [#"HEAD") { evil }"#, ids[0]], owner: "octo", name: "app")
+
+        #expect(authors == [
+            ids[0]: .user(avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1?s=64")!),
+            ids[1]: .noUser,
+            ids[2]: .unknownCommit,
+            #"HEAD") { evil }"#: .unknownCommit,
+        ])
+        let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
+        let query = body?["query"] as? String ?? ""
+        #expect(!query.contains(ids[0]) && !query.contains("evil") && query.contains("c2: object(oid: $o2)") && !query.contains("$o3"))
+        #expect((body?["variables"] as? [String: Any])?["o1"] as? String == ids[1])
+
+        _ = try await github.commitAuthors((0..<120).map { String(format: "%040x", $0) }, owner: "octo", name: "app")
+        #expect(transport.requests.count == 4)
+    }
+
     /// CR-17: a commit author's GitHub user, with the commit's ID only in the variables.
     @Test func aCommitsAuthorIsLookedUpWithItsIDAsAVariable() async throws {
         let id = String(repeating: "c", count: 40)
