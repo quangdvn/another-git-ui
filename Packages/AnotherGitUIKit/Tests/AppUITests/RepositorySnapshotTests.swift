@@ -758,6 +758,50 @@ import Testing
         }
     }
 
+    /// M8 step 4: branch clean-up's sheet, listing what can go and what's kept with why, then after deleting.
+    @Test func branchCleanupRendersInLightAndDark() async throws {
+        let id: @Sendable (String) -> String = { String(repeating: $0, count: 64) }
+        let now = Int(Date.now.timeIntervalSince1970)
+        let infos = [
+            "refs/heads/main\0*\0origin/main\0\0/Users/octo/another-git-ui\0\(id("0"))\0\(now)\0Ada\0Main",
+            "refs/heads/feat/repository-tabs\0 \0origin/feat/repository-tabs\0gone\0\0\(id("1"))\0\(now - 3_600)\0Ada\0Tabs",
+            "refs/heads/feat/stashes-contributors\0 \0origin/feat/stashes-contributors\0gone\0\0\(id("2"))\0\(now - 7_200)\0Ada\0Stashes",
+            "refs/heads/fix/blame\0 \0origin/fix/blame\0gone\0\0\(id("3"))\0\(now - 86_400)\0Ada\0Blame",
+            "refs/heads/spike\0 \0origin/spike\0gone\0/Users/octo/another-git-ui-spike\0\(id("4"))\0\(now - 86_400 * 3)\0Ada\0Spike",
+        ].map { $0 + "\n" }.joined()
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains(where: { $0.contains("%(authorname)") }) { return .exited(0, stdout: infos) }
+            if arguments.contains("--verify") { return .exited(0, stdout: String((arguments.last ?? "").prefix(64)) + "\n") }
+            if arguments.contains("--is-ancestor") { return .exited(arguments.contains(id("3")) ? 1 : 0) }
+            return .exited(0)
+        }
+        let url = { (number: Int) in URL(string: "https://github.com/octo/another-git-ui/pull/\(number)")! }
+        let pullRequests: [String: BranchPullRequest] = [
+            "feat/repository-tabs": BranchPullRequest(number: 118, title: "feat: repository tabs for branches, tags and worktrees", url: url(118), state: .merged, head: id("1")),
+            "feat/stashes-contributors": BranchPullRequest(number: 119, title: "feat: Stashes and Contributors tabs", url: url(119), state: .merged, head: id("2")),
+            "fix/blame": BranchPullRequest(number: 96, title: "fix: blame a renamed file", url: url(96), state: .merged, head: id("9")),
+            "spike": BranchPullRequest(number: 31, title: "Treemap", url: url(31), state: .closed, head: id("4")),
+        ]
+        let store = BranchCleanupStore(repository: Self.info.repository, git: Git(runner: runner), gitHub: GitHubRepository(host: "github.com", owner: "octo", name: "another-git-ui"),
+                                       lookUp: { _, names in BranchPullRequests(defaultBranch: "main", branches: pullRequests.filter { names.contains($0.key) }.mapValues { .init(isOnGitHub: false, pullRequest: $0) }) },
+                                       gitHubName: { $0 })
+        await store.load()
+        #expect(store.toDelete.map(\.name) == ["feat/repository-tabs", "feat/stashes-contributors"])
+
+        for stage in ["ready", "done"] {
+            if stage == "done" {
+                await store.delete()
+            }
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let view = BranchCleanupSheet(store: store) {}
+                    .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let file = try Snapshot.writeHosted(view, width: 620, appearance: appearance, name: "branch-cleanup-\(stage)-\(suffix)")
+                #expect(FileManager.default.fileExists(atPath: file.path))
+            }
+        }
+    }
+
     /// M8 step 3: a stash's changes, then the untracked files it holds under a heading of their own.
     @Test func stashDetailRendersInLightAndDark() async throws {
         let store = RepositoryStore(repository: Self.info.repository, git: Git(runner: Self.tabsRunner(now: Int(Date.now.timeIntervalSince1970))))

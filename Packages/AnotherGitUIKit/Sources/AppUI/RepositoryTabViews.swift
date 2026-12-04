@@ -140,16 +140,34 @@ struct BranchesTabView: View {
     let compare: (_ head: Ref, _ base: Ref?) -> Void
     let openPullRequest: (BranchPullRequest) -> Void
     @State private var selection: String?
+    @State private var cleanup: BranchCleanupStore?
 
     var body: some View {
         if let infos = store.branchInfos {
             if infos.isEmpty {
                 TabPlaceholder(text: "No branches yet")
             } else {
-                TabRows(sections: Self.sections(infos, hiding: store.branches), selection: $selection, main: { showInGraph($0.ref) }, menu: menu,
-                        appeared: { store.branchAppeared($0.ref) }) { info, isSelected in
-                    BranchRow(info: info, pullRequest: store.pullRequest(of: info.ref), isOwnWorktree: info.worktree == store.info?.repository.path,
-                              openPullRequest: openPullRequest)
+                VStack(spacing: 0) {
+                    if store.info?.gitHub != nil {
+                        HStack {
+                            Spacer()
+                            Button("Clean Up Branches…", systemImage: "scissors") { cleanup = store.branchCleanupStore() }
+                                .buttonStyle(.glass)
+                                .help("Delete local branches whose pull request was merged or closed, after you confirm")
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                    }
+                    TabRows(sections: Self.sections(infos, hiding: store.branches), selection: $selection, main: { showInGraph($0.ref) }, menu: menu,
+                            appeared: { store.branchAppeared($0.ref) }) { info, isSelected in
+                        BranchRow(info: info, pullRequest: store.pullRequest(of: info.ref), isOwnWorktree: info.worktree == store.info?.repository.path,
+                                  openPullRequest: openPullRequest)
+                    }
+                }
+                .sheet(isPresented: Binding(get: { cleanup != nil }, set: { if !$0 { cleanup = nil } })) {
+                    if let cleanup {
+                        BranchCleanupSheet(store: cleanup) { self.cleanup = nil }
+                    }
                 }
             }
         } else {
