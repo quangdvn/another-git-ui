@@ -49,6 +49,11 @@ struct CompareView: View {
                     ProgressView().controlSize(.small)
                 }
                 Spacer()
+                // The head's changes against the base, as a branch's (M8).
+                Button("Explain", systemImage: "sparkles", action: store.explanation.start)
+                    .buttonStyle(.glass)
+                    .disabled(store.comparison?.files?.isEmpty ?? true || store.explanation.isWorking)
+                    .help("Summarize the head's changes against the base with Apple Intelligence, on this Mac")
                 Button("Done", action: onClose)
                     .keyboardShortcut(.cancelAction)
             }
@@ -65,6 +70,9 @@ struct CompareView: View {
                 CompareSummary(comparison: store.comparison, base: base, head: head, tab: $store.tab)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
+                if store.explanation.state != .idle {
+                    ComparisonSummary(store: store.explanation)
+                }
                 Rectangle().fill(Theme.border).frame(height: 1)
                 if let comparison = store.comparison {
                     switch store.tab {
@@ -84,7 +92,10 @@ struct CompareView: View {
         .background(Theme.canvas)
         .task { await store.load() }
         // A comparison that's no longer shown would only keep git busy.
-        .onDisappear { store.cancel() }
+        .onDisappear {
+            store.cancel()
+            store.explanation.cancel()
+        }
         .task(id: itemsKey) {
             let files = (store.comparison?.files ?? []).map(PullRequestFile.init(changed:))
             items = DiffItem.make(files, layout: layout, toggled: toggled)
@@ -172,6 +183,26 @@ struct CompareView: View {
         } else {
             toggled.insert(path)
         }
+    }
+}
+
+/// The summary over a comparison, in a box as tall as the card up to `maxHeight`, scrolling past that. Laid out in
+/// the view itself, a long summary made the window's content taller than the screen: each line's height counts at
+/// the narrowest width, where its text wraps at every few characters.
+struct ComparisonSummary: View {
+    let store: SummaryStore
+    static let maxHeight: CGFloat = 240
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            SummaryCard(store: store)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, Self.maxHeight))
     }
 }
 

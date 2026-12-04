@@ -231,6 +231,23 @@ public final class RepositoryStore {
     /// The last place ⌘K asked the view to show (M8).
     public internal(set) var paletteRequest: PaletteRequest?
     @ObservationIgnored var paletteRequests = 0
+    /// The tab the repository's page shows (M8).
+    public var tab: RepositoryTab = .history
+    /// The Branches, Tags and Worktrees tabs' lists, read when the tab first opens and again on each reload; nil
+    /// until then (M8).
+    public internal(set) var branchInfos: [BranchInfo]?
+    public internal(set) var tagList: [Tag]?
+    public internal(set) var worktreeList: [Worktree]?
+    /// Why a tab's list couldn't be read, until it's read again (M8).
+    public internal(set) var tabProblems: [RepositoryTab: String] = [:]
+    /// Each tag's GitHub release, looked up for the rows in view: nil once looked up when it has none (M8).
+    public internal(set) var releases: [String: ReleaseSummary?] = [:]
+    @ObservationIgnored let lookUpReleases: ReleasesLookup?
+    @ObservationIgnored var releasesWanted: Set<String> = []
+    @ObservationIgnored var releasing: Task<Void, Never>?
+    /// Branch names on GitHub whose pull requests rows in view asked for, and the task that looks them up together.
+    @ObservationIgnored var branchesWanted: Set<String> = []
+    @ObservationIgnored var branching: Task<Void, Never>?
     /// The user's autolink patterns (Settings ▸ Autolinks), set by the app.
     public var userAutolinks: [CustomAutolink] = [] {
         didSet {
@@ -282,9 +299,11 @@ public final class RepositoryStore {
 
     public init(repository: Repository, git: Git, lookUpPullRequests: PullRequestLookup? = nil, lookUpBranchPullRequests: BranchPullRequestLookup? = nil,
                 lookUpCommitAuthor: CommitAuthorLookup? = nil, lookUpReferences: ReferencesLookup? = nil,
-                lookUpAutolinks: (@Sendable (GitHubRepository) async throws -> [RepositoryAutolink])? = nil, worktreeRoot: URL? = nil) {
+                lookUpAutolinks: (@Sendable (GitHubRepository) async throws -> [RepositoryAutolink])? = nil, lookUpReleases: ReleasesLookup? = nil,
+                worktreeRoot: URL? = nil) {
         self.repository = repository
         self.git = git
+        self.lookUpReleases = lookUpReleases
         self.lookUpPullRequests = lookUpPullRequests
         self.lookUpBranchPullRequests = lookUpBranchPullRequests
         self.lookUpCommitAuthor = lookUpCommitAuthor
@@ -387,7 +406,7 @@ public final class RepositoryStore {
 
     /// Describes the repository and loads its history, both at once: only a detached HEAD needs another walk. A reload
     /// keeps as many commits as were loaded, so the selected one stays. A change git makes meanwhile (BF-11) brings one
-    /// more load while the view is shown.
+    /// more load while the view is shown, including one made while the tabs' lists are read again (M8).
     public func load() async {
         guard !isLoading else { return }
         isLoading = true
@@ -396,6 +415,7 @@ public final class RepositoryStore {
         repeat {
             isStale = false
             await loadOnce(opensAtHead: opensAtHead)
+            await refreshTabs()
             opensAtHead = false
         } while isStale && isShown
         startWatching()

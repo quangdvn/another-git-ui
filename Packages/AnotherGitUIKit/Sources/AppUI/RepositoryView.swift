@@ -26,14 +26,19 @@ struct RepositoryView: View {
             RepositoryHeader(repository: store.repository, info: store.info, isLoading: store.isLoading, account: account,
                              branches: store.branches, isSwitching: store.isSwitching, switchTo: switchTo,
                              pullRequest: store.headPullRequest, openPullRequest: open, headTracking: store.headTracking,
-                             jump: destination == nil ? jumpControl : nil, jumpLoading: store.jumpLoading,
-                             focus: destination == nil ? GraphFocusMenu(scope: store.scope, focus: focus) : nil) {
-                destination = .compare
+                             jump: isGraphShown ? jumpControl : nil, jumpLoading: store.jumpLoading,
+                             focus: isGraphShown ? GraphFocusMenu(scope: store.scope, focus: focus) : nil) {
+                destination = .compare(base: nil, head: nil)
             }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 12)
             RepositoryNotices(store: store)
+            if destination == nil, store.info != nil {
+                RepositoryTabBar(store: store)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
             Rectangle().fill(Theme.border).frame(height: 1)
             switch destination {
             case .history(let scope):
@@ -46,10 +51,18 @@ struct RepositoryView: View {
                     destination = nil
                 }
                 .id(destination)
-            case .compare:
-                CompareView(store: store.compareStore(), repository: store, onOpen: { destination = $0 }) {
+            case .compare(let base, let head):
+                CompareView(store: store.compareStore(base: base, head: head), repository: store, onOpen: { destination = $0 }) {
                     destination = nil
                 }
+                .id(destination)
+            case nil where store.tab == .branches:
+                BranchesTabView(store: store, showInGraph: showInGraph(branch:), compare: { destination = .compare(base: $1, head: $0) },
+                                openPullRequest: { open(.pullRequest($0)) })
+            case nil where store.tab == .tags:
+                TagsTabView(store: store) { go(to: .revision($0.commit)) }
+            case nil where store.tab == .worktrees:
+                WorktreesTabView(store: store) { go(to: .revision($0.head)) }
             case nil:
                 FocusSplit(screen: .repository, idealListWidth: 520) {
                     history
@@ -84,6 +97,10 @@ struct RepositoryView: View {
         .task {
             await store.appeared()
         }
+        // A tab reads its list when first shown (M8).
+        .task(id: store.tab) {
+            await store.loadTab()
+        }
         .onDisappear {
             store.disappeared()
         }
@@ -115,10 +132,17 @@ struct RepositoryView: View {
         }
     }
 
-    /// Edit ▸ Search History… (⌘F), while the graph is shown.
+    /// Edit ▸ Search History… (⌘F), from any tab.
     private var searchHistoryAction: SearchHistoryAction? {
-        guard destination == nil, store.info != nil, !store.rows.isEmpty else { return nil }
-        return SearchHistoryAction(repository: store.repository.path) { isSearchFocused = true }
+        guard store.info != nil, !store.rows.isEmpty else { return nil }
+        return SearchHistoryAction(repository: store.repository.path, focus: focusSearch)
+    }
+
+    /// The History tab, with the keyboard in its search field, once the field is on screen.
+    private func focusSearch() {
+        destination = nil
+        store.tab = .history
+        Task { isSearchFocused = true }
     }
 
     @ViewBuilder private var history: some View {
@@ -230,8 +254,21 @@ struct RepositoryView: View {
     /// Back to the graph, at the target. Only the graph shows a jump, so a search shown instead closes (M8).
     private func go(to target: JumpTarget) {
         destination = nil
+        store.tab = .history
         closeSearch()
         Task { await store.jump(to: target) }
+    }
+
+    /// A branch from the Branches tab: the graph, focused on it (M8).
+    private func showInGraph(branch ref: Ref) {
+        store.tab = .history
+        closeSearch()
+        focus(.branch(Ref(kind: ref.kind, name: ref.name)))
+    }
+
+    /// The graph is on screen: Jump… and Focus act on it.
+    private var isGraphShown: Bool {
+        destination == nil && store.tab == .history
     }
 
     /// What ⌘K chose in this repository (M8).
@@ -243,8 +280,7 @@ struct RepositoryView: View {
         case .jumpToHead: go(to: .head)
         case .file(let path): destination = .history(.file(path: path, revision: "HEAD"))
         case .searchHistory:
-            destination = nil
-            isSearchFocused = true
+            focusSearch()
         }
     }
 

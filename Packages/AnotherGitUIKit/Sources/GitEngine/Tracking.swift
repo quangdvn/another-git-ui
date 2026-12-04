@@ -46,29 +46,29 @@ extension Git {
             let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
             guard fields.count == 3, fields[0].hasPrefix("refs/heads/") else { continue }
             let name = String(fields[0].dropFirst("refs/heads/".count))
-            let upstream = String(fields[1])
-            guard !upstream.isEmpty else {
-                branches[name] = .noUpstream
-                continue
-            }
-            if fields[2] == "gone" {
-                branches[name] = .gone(upstream: upstream)
-                continue
-            }
-            var ahead = 0
-            var behind = 0
-            for part in fields[2].split(separator: ",") {
-                let words = part.split(separator: " ")
-                guard words.count == 2, let count = Int(words[1]) else { continue }
-                if words[0] == "ahead" {
-                    ahead = count
-                } else if words[0] == "behind" {
-                    behind = count
-                }
-            }
-            branches[name] = .tracking(upstream: upstream, ahead: ahead, behind: behind)
+            branches[name] = tracking(upstream: String(fields[1]), track: fields[2])
         }
         return branches
+    }
+
+    /// One branch's `%(upstream:short)` and `%(upstream:track,nobracket)`, read under `LC_ALL=C`.
+    static func tracking(upstream: String, track: Substring) -> BranchTracking {
+        guard !upstream.isEmpty else { return .noUpstream }
+        if track == "gone" {
+            return .gone(upstream: upstream)
+        }
+        var ahead = 0
+        var behind = 0
+        for part in track.split(separator: ",") {
+            let words = part.split(separator: " ")
+            guard words.count == 2, let count = Int(words[1]) else { continue }
+            if words[0] == "ahead" {
+                ahead = count
+            } else if words[0] == "behind" {
+                behind = count
+            }
+        }
+        return .tracking(upstream: upstream, ahead: ahead, behind: behind)
     }
 
     /// HEAD's commits that its upstream doesn't have (unpushed), and the upstream's that HEAD doesn't (unpulled), at most

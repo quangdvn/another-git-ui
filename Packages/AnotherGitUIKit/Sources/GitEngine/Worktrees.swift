@@ -6,11 +6,14 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var head: String
     /// The checked-out branch, or nil when the worktree is detached.
     public var branch: String?
+    /// A bare repository's own entry: it has no files and no HEAD of its own (`head` is empty).
+    public var isBare: Bool
 
-    public init(path: String, head: String, branch: String? = nil) {
+    public init(path: String, head: String, branch: String? = nil, isBare: Bool = false) {
         self.path = path
         self.head = head
         self.branch = branch
+        self.isBare = isBare
     }
 
     public var id: String { path }
@@ -35,6 +38,7 @@ extension Git {
 
     public func worktrees(in repository: Repository) async throws -> [Worktree] {
         // Records are NUL-separated lines (`worktree <path>`, `HEAD <id>`, `branch <ref>` or `detached`), ended by an empty one.
+        // A bare repository's own record has `bare` instead of a HEAD.
         let fields = try await run(["worktree", "list", "--porcelain", "-z"], in: repository).stdout
             .split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
         var worktrees: [Worktree] = []
@@ -51,6 +55,8 @@ extension Git {
                 current?.head = String(field.dropFirst("HEAD ".count))
             } else if field.hasPrefix("branch refs/heads/") {
                 current?.branch = String(field.dropFirst("branch refs/heads/".count))
+            } else if field == "bare" {
+                current?.isBare = true
             }
         }
         return worktrees

@@ -10,12 +10,15 @@ public struct BranchPullRequest: Sendable, Equatable {
     public var title: String
     public var url: URL
     public var state: State
+    /// The branch it merges into (M8).
+    public var base: String?
 
-    public init(number: Int, title: String, url: URL, state: State) {
+    public init(number: Int, title: String, url: URL, state: State, base: String? = nil) {
         self.number = number
         self.title = title
         self.url = url
         self.state = state
+        self.base = base
     }
 }
 
@@ -80,7 +83,7 @@ enum BranchPullRequestsQuery {
         let fields = (0..<count).map { index in
             "r\(index): ref(qualifiedName: $q\(index)) { name } " +
                 "p\(index): pullRequests(headRefName: $h\(index), states: [OPEN, MERGED, CLOSED], first: 5, orderBy: {field: UPDATED_AT, direction: DESC}) " +
-                "{ nodes { number title url state isDraft isCrossRepository } }"
+                "{ nodes { number title url state isDraft isCrossRepository baseRefName } }"
         }
         return "query BranchPullRequests($owner: String!, $name: String!\(parameters)) { " +
             "repository(owner: $owner, name: $name) { defaultBranchRef { name } \(fields.joined(separator: " ")) } " +
@@ -105,7 +108,7 @@ enum BranchPullRequestsQuery {
         case "MERGED": .merged
         default: .closed
         }
-        return BranchPullRequest(number: node.number, title: node.title, url: node.url, state: state)
+        return BranchPullRequest(number: node.number, title: node.title, url: node.url, state: state, base: node.baseRefName)
     }
 
     struct Node: Decodable, Sendable {
@@ -115,6 +118,7 @@ enum BranchPullRequestsQuery {
         var state: String
         var isDraft: Bool
         var isCrossRepository: Bool
+        var baseRefName: String?
     }
 
     /// `defaultBranchRef` and each `r<i>` have a name; each `p<i>` has nodes.

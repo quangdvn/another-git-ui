@@ -78,6 +78,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - A lazy stack inside another, wholly out of view, reports an infinite frame, and reading the window then fails. Put several diffs' rows in one lazy stack (`DiffRows.rows`).
   - A `Text` whose links change while its words don't keeps its old links for accessibility, so give it `.id(links)`.
 - Accessibility: a row that shows one thing (a commit, a diff line, a blame line) is one VoiceOver element with a spoken label. Its context-menu items become `accessibilityActions`. Icon-only buttons get `.accessibilityLabel`; `.help` is only a hint.
+- A row with a menu: put `.contentShape(.rect)` before its `.background` and `.contextMenu`. A clear background isn't hit-testable, so otherwise the menu opens only over the row's text (M8's tab rows, seen in a real run). Select on `.onTapGesture` and open on `.simultaneousGesture(TapGesture(count: 2))`.
+- Wrapping text (`.fixedSize(horizontal: false, vertical: true)`) outside a `ScrollView` counts toward the window's minimum height at the narrowest width, where it wraps every few characters. M8's comparison summary made the content 25,420 pt tall, off the screen. Put such text in a `ScrollView`, sized to its content up to a cap (`ComparisonSummary`), and check `NSHostingController(rootView:).sizeThatFits(in: .zero)` in a test.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 
 ## Design (CR-01: Claude-style content on Liquid Glass)

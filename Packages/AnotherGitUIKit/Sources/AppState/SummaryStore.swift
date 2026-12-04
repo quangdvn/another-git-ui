@@ -22,6 +22,8 @@ public final class SummaryStore {
     @ObservationIgnored private let makeModel: @Sendable () throws -> any TextModel
     @ObservationIgnored private let change: @MainActor () async throws -> Change
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Counts the runs, so one that was reset can't show its summary over a newer run's.
+    @ObservationIgnored private var runs = 0
 
     public init(makeModel: @escaping @Sendable () throws -> any TextModel, change: @escaping @MainActor () async throws -> Change) {
         self.makeModel = makeModel
@@ -44,21 +46,36 @@ public final class SummaryStore {
         task = nil
     }
 
+    /// Stops any summary and drops the one shown, as when Compare's refs change (M8).
+    public func reset() {
+        cancel()
+        runs += 1
+        state = .idle
+    }
+
     public func explain() async {
         guard !isWorking else { return }
+        runs += 1
+        let run = runs
         state = .working(SummaryProgress(done: 0, total: 1))
         let started = ContinuousClock.now
         do {
             let model = try makeModel()
             let change = try await change()
             let summary = try await Summarizer(model: model).explain(change) { @MainActor [weak self] progress in
-                self?.state = .working(progress)
+                guard let self, self.runs == run else { return }
+                self.state = .working(progress)
             }
+            // Reset meanwhile: this summary is for something no longer shown.
+            guard runs == run else { return }
             state = .done(summary, by: model.name)
             log.notice("summary: \(change.kind.rawValue, privacy: .public) files=\(change.files.count, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
         } catch is CancellationError {
-            state = .idle
+            if runs == run {
+                state = .idle
+            }
         } catch {
+            guard runs == run else { return }
             state = .failed(error.localizedDescription)
             log.error("summary: failed: \(String(describing: error), privacy: .private)")
         }
@@ -110,5 +127,19 @@ extension WorkingChangesStore {
             + changes.unstaged.map { Change.File(path: "\($0.path) (not staged)", hunks: $0.hunks) }
             + changes.untracked.map { Change.File(path: "\($0.path) (new, untracked)", hunks: $0.hunks) }
         return Change(kind: .workingChanges, title: title, description: "", files: files)
+    }
+}
+
+extension CompareStore {
+    /// The head's changes against the base as the summarizer reads them (M8): its commits' subjects as the
+    /// description, and each file's diff since the two forked.
+    func changeToExplain() async throws -> Change {
+        // Loading again would undo refs the user picked; the view offers Explain once the files are in.
+        guard let comparison, let files = comparison.files, let base, let head else {
+            throw SummaryError.unavailable(error ?? "The comparison's files haven't loaded yet.")
+        }
+        let description = comparison.aheadCommits.map { "- \($0.subject)" }.joined(separator: "\n")
+        return Change(kind: .branch, title: "\(head.name), compared with \(base.name)", description: description,
+                      files: files.map { Change.File(path: $0.path, hunks: $0.hunks) })
     }
 }

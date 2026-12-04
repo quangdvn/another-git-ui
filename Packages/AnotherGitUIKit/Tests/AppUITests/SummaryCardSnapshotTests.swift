@@ -52,6 +52,19 @@ import Testing
         }
     }
 
+    /// M8 real run: a long summary over a comparison scrolls in its box. Laid out in the view itself, its lines'
+    /// heights at the narrowest width made the window's content 25,420 points tall, off the screen.
+    @Test func aSummaryOverAComparisonKeepsTheWindowItsHeight() async throws {
+        let done = SummaryStore(makeModel: { CannedModel() }) { Self.change }
+        await done.explain()
+        let view = VStack(spacing: 0) {
+            ComparisonSummary(store: done)
+            Color.clear.frame(maxHeight: .infinity)
+        }
+
+        #expect(NSHostingController(rootView: view).sizeThatFits(in: .zero).height <= ComparisonSummary.maxHeight)
+    }
+
     @Test func progressSaysWhichPartIsBeingRead() {
         #expect(SummaryCard.describe(SummaryProgress(done: 0, total: 1)) == "Reading the changes…")
         #expect(SummaryCard.describe(SummaryProgress(done: 1, total: 4)) == "Reading part 2 of 3…")

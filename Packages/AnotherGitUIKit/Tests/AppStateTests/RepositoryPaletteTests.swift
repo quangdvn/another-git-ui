@@ -19,7 +19,7 @@ import Testing
                 return .exited(0, stdout: "README.md\0src/a b.swift\0")
             }
             if arguments.contains("refs/tags") {
-                return .exited(0, stdout: "v1\0commit\0\(String(format: "%040x", 1))\0\0\01700000000\n")
+                return .exited(0, stdout: "v1\0commit\0\(String(format: "%040x", 1))\0\0\01700000000\0commit 0\n")
             }
             if arguments.contains("dddd^{commit}") {
                 return .exited(0, stdout: deep + "\n")
