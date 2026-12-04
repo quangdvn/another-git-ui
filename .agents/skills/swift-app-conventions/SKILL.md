@@ -48,6 +48,19 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - For an answer with a shape, such as a search's parts (M8), use guided generation (`@Generable`), not text. Asked for text, it wrote `git log` commands and made-up qualifiers. Optional fields stay empty too often, and required ones get made-up values. So use non-optional fields that are empty when unused, then keep only values the question names. Dates need a time word in it.
   - `PrivateCloudComputeLanguageModel` reports `.available` but fails with `ModelManagerError 1046`. It needs a managed entitlement Apple grants to eligible teams, so a build from source can't use it.
   - Live checks: `AGUI_LIVE=1 swift test --filter "SummarizerLiveTests|SummaryLiveTests|SearchQuestionLiveTests"`.
+  - Measured 2026-12-05 (M9 step 6 research) on `SystemLanguageModel.default.variant` `coreAdvanced3` ("AFM 3 Core Advanced"; the other variant is `core3`). It has guided generation, tools and vision, but no reasoning:
+    - **Speed:**
+      - A request costs 0.35 s, and writing costs about 28 ms a token.
+      - Reading the input gets slower as it grows: 0.9k tokens take 1.2 s, 2.8k take 3.8 s, 5.5k take 10.4 s. So several small requests beat one packed request.
+      - Sessions share no cached prefix, and `prewarm` changes nothing once the model is warm.
+      - Two sessions at once are about 11% faster; four are no better.
+    - **Context:** before macOS 27, `contextSize` returns 4,096. Bytes ÷ 3 overestimates tokens by 14% on average, but underestimates some files by up to 11%. `tokenCount(for:)` (macOS 26.4+) takes about 110 ms a call.
+    - **Guardrails:** the default ones refused a packed request of up to 7k tokens reading a token-revocation PR's code, while the same files passed one per request ("May contain unsafe content"). For summaries, use `SystemLanguageModel(guardrails: .permissiveContentTransformations)`, which covers text answers only.
+    - **macOS 27 additions:**
+      - `session.usage` (input, cached and output tokens);
+      - `ContextOptions(reasoningLevel:)`;
+      - `LanguageModelError`, which replaces the deprecated `GenerationError` cases;
+      - `.rateLimited`, which an app in the background can get.
 - C callbacks (Carbon hot keys, as in `GlobalHotKey.swift`):
   - Use a file-scope function, which is nonisolated, and pass `Unmanaged.passUnretained(self).toOpaque()` as its user data.
   - Inside it, call `MainActor.assumeIsolated`. Carbon delivers on the main thread.
