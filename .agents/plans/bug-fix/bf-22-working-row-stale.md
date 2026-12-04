@@ -1,6 +1,6 @@
 # BF-22: the "Working changes" row in the graph keeps old counts
 
-Reported by the owner on 2026-12-05, while v0.7.0 was being prepared. Status: planned.
+Reported by the owner on 2026-12-05, while v0.7.0 was being prepared. Status: fixed (`fix/working-row-stale`).
 
 ## What happened
 
@@ -13,20 +13,22 @@ In the installed Release build, on this repository's History tab:
 
 M7 step 4's real run recorded the row following live edits ("1 staged, 2 not staged, 1 untracked, with no reload"), so something since then broke it.
 
-## Cause (not found yet; step 1)
+## Cause (found 2026-12-05)
 
-- Not the store: the pane reads `store.working.status` and shows the new counts, so `RepositoriesStore.working` is right and only the row isn't redrawn.
-- The row is built in `RepositoryView.graph`, inside the lazy `ForEach(store.rows)` closure, which reads `store.working`. Row views of rows that didn't change may not be built again, and nothing tells them `working` did. This is a guess until step 1 confirms it.
-- It has nothing to do with M9 step 6's changes, which don't touch this view. Which change broke it (M8's tabs, the row's `onAppear`, …) is to be read from the history if it's cheap.
+- Not the store: `RepositoryStore.working` is right through a commit and later edits (a store test, `theWorkingRowFollowsEditsAfterACommitMovesHead`, passes on `main`).
+- It needs a commit, or anything else that moves HEAD, while the graph is shown. The graph reloads, and `loadOnce` places the working row, above the new HEAD, with the status it had before (`placeWorkingRow()`); the fresh status is read a moment later. The row, built in the lazy `ForEach` closure with `working` handed in, kept the old counts, and no later change reached it.
+- Not what the first guess said: leaving the repository for a pull request and coming back is fine, and so is an edit while the graph is shown, as long as HEAD hasn't moved. On the unfixed `main` build: an untracked file added: right; an empty commit: right; the next file removed: **wrong**; the commit undone: right again (the reload built a new row).
+- A first fix, moving the row and HEAD's row into a view that reads `store.working` in its own body (`GraphRowSlot`), looked right in a simple probe but did **not** fix the sequence above (same A/B run). It was dropped.
+- Nothing to do with M9 step 6's changes.
 
 ## Fix
 
-1. Reproduce it for good: the installed app, a probe file, a screenshot of the row before and after. Find the smallest change that makes the row follow `store.working`.
-2. Likely shape: the row, and HEAD's row with its dashed line (`workingLine`), read `store.working` in the `body` of a small view of their own, which `@Observable` tracks, rather than in the lazy closure.
-3. Keep it to this: no other row's look changes.
+The working changes' row is a small view of its own (`LiveWorkingRow`) that reads `store.working` in its `body`, so it shows the store's counts however it came to be built. Nothing else in the graph changes.
 
-## Verify
+## Verify (all done 2026-12-05)
 
-- A test that fails first, if one can be made: a hosted `RepositoryView` can't be read for accessibility under `swift test`, so a snapshot or the store's `working` before and after, whichever shows the row.
-- The real run, which is the proof: with the probe file added, committed and removed, the row's counts follow within a second, and the line from the row to HEAD matches. Screenshots before and after in the plan.
-- The full suite and zero warnings.
+- The hosted test `WorkingRowLiveTests.theRowFollowsTheWorkingTreeAfterACommitMovesHead`: a real `RepositoryView` in an offscreen window, a fake git whose HEAD and status change, and the rendered images compared after the commit and after the edit. It **fails on `main`** ("edited != committed") and passes with the fix; the images read "1 untracked", then "2 untracked".
+- The same sequence in the installed Release build, `git status` beside the row:
+  - unfixed `main`: after the empty commit, one probe file removed: git says 1 untracked, the row says "1 not staged · 2 untracked";
+  - fixed: after the empty commit, git says 2 untracked and 2 modified, the row "2 not staged · 2 untracked"; after the last probe is removed, git says 1 untracked, the row "2 not staged · 1 untracked". The probe files and the empty commit (`git reset --soft`) were undone.
+- The full suite: 555 tests, zero warnings.
