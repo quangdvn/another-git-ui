@@ -149,13 +149,32 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - Then main merged in: the comparison listed 4 files, the two #133 brought among them. The log read "files=2 baseMerged=true in 1121 ms", and the view listed README and x.md with "main was merged in since your review…". Taking the commits listed after R would have dropped x.md.
        - In both layouts, switching All changes → Since my review → All changes drew README's line-14 hunk and then line 55 in All changes, and only line 55 in Since my review. That held both ways once the result was cached.
      - The full suite: 495 tests, zero warnings.
-4. [ ] Risk-ordered files. A "Review order" sort puts generated files and lockfiles last (`.gitattributes` `linguist-generated`, known names), then tests, and the rest by churn and size. Each file gets a short reason, such as "lockfile", "generated" or "touched by 3 open PRs".
+4. [x] Risk-ordered files. A "Review order" sort puts generated files and lockfiles last (`.gitattributes` `linguist-generated`, known names), then tests, and the rest by churn and size. Each file gets a short reason, such as "lockfile", "generated" or "touched by 3 open PRs".
    - Amended after measuring (2026-12-04):
      - Reading the paths of the 50 most recently updated open PRs costs 1 point. It took 1.3–2.1 s on microsoft/vscode and vercel/next.js, which have about 3,000 open PRs each; 100 PRs took 3.6–3.8 s.
      - So "touched by N open PRs" counts among those 50. They're read after the files show, and kept for 10 minutes per repository.
      - Churn is the lines the file changes in this PR; files' histories aren't read.
      - `linguist-generated` comes from the `.gitattributes` at the repository's root, at the head commit.
    → verify: ordering tests; a snapshot
+   - Done 2026-12-04 (`feat/risk-order`):
+     - **GitHubAPI:** `gitAttributes` reads the head's `.gitattributes` through the base repository, which has a fork's head too (kubernetes/kubernetes, 1 point). `openPullRequestPaths` reads the first 100 paths of the 50 most recently updated open PRs, with the query's cost.
+     - **AppState:**
+       - `GitAttributes` reads `linguist-generated` and `linguist-vendored` as linguist does (any value but `false` sets one; `-` and `=false` unset it; `!` leaves it to linguist's own rules). Its patterns follow git's: without a slash at any depth, with one from the root, `**` for any number of folders.
+       - `ReviewOrder` puts code first, the most changed first, then tests, then generated files, vendored code and lockfiles, by known names where `.gitattributes` doesn't say. A file's reason reads "test", "generated", "vendored" or "lockfile", then "touched by N open PRs". The count leaves out the PR itself, and a renamed file also counts under its old name.
+       - `OpenPullRequestsCache` keeps a repository's open PRs' paths for 10 minutes, shared by its PRs. PRs opened together share one request, and a failure isn't kept.
+     - **AppUI:** the Files tab's Order menu offers By path or Review order, and remembers the choice. Each file's reason shows under its path. The order is worked out off the main actor and kept until the files, or what orders them, change.
+     - **Live** on kubernetes/kubernetes, read-only:
+       - #140473, 32 files: "review order attributes=7 open=50 cost=1 in 1765 ms". All 32 files came in the order, and with the reasons, worked out separately from the API's file list. The 4 `zz_generated` files came last, one of them "generated · touched by 2 open PRs".
+       - #144662, 254 files, an otel bump: the first build put 211 `vendor/` files first as code, the 17,233-line one on top, ahead of the go.mod files that bumped them. So vendored code was added: linguist's `linguist-vendored`, and folders from its vendor.yml (vendor, node_modules, bower_components, dist, Carthage, third party). Now the 43 go.mod and code files come first, the root go.mod "touched by 3 open PRs". From the 44th file come vendored code, generated files and lockfiles, by size. The 46 headers read while scrolling came in exactly the order worked out.
+     - **From the code review:** the head's `.gitattributes` is the PR author's file.
+       - A matcher that backtracked took seconds a file, on the main actor, for one line of many `**/`. Matching now keeps a table of where the parts reach, so its time grows with the pattern and the path (40 `**`: 30 s → instant).
+       - Lines of 2,048 bytes or more are ignored, as git does. Measured with Apple Git 2.54: 2,047 bytes apply.
+       - The work is counted as it's done, up to one to two seconds' worth, then the `.gitattributes` is left out and known names decide. The review's second look found that an estimate made up front missed long parts against long names. `fnmatch` took 1.6–2.6 ns per pair of their bytes, and up to 4.5 ns in brackets of character classes, so one such file ran 11.8 s within a 0.2% estimate. It now stops after 0.64–0.79 s.
+       - The review's third look found work that wasn't counted: each try scanned the part for wildcards (a 1,000-byte part at 300 places ran 13.6 s), and rules for the other mark were walked free (50,000 lines, 3.7 s). Each part is now read once with the file, and each mark keeps its own rules: 9 ms and 3–4 ms.
+       - GraphQL cuts a blob's text at 512,000 bytes (kubernetes's 4.38 MB swagger.json, `isTruncated: true`). A cut `.gitattributes` would lose its last rules, and the last match wins, so it's left out. Reading one up to that size takes 32 ms, off the main actor, and a read for an older head isn't kept.
+       - The order is worked out off the main actor, and a superseded order stops. Kubernetes's 7 rules against 3,000 files take about 20 ms.
+       - The new matcher gave the old one's answers on 377,490 random patterns and paths (the review's own check).
+     - Snapshots in light and dark. The full suite: 514 tests, zero warnings.
 5. [ ] Bot-thread triage.
    - Review threads are grouped by author: people, Copilot, other bots. Resolved and outdated bot threads collapse, and Copilot's severity shows.
    - "Apply suggestions" commits the selected suggestions to the PR's branch in one commit. GitHub has no API to apply a suggestion, so the app writes the files with `createCommitOnBranch`, guarded by `expectedHeadOid`.

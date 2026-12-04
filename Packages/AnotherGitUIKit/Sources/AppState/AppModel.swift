@@ -31,6 +31,8 @@ public final class AppModel {
     @ObservationIgnored private var pullRequests: [String: PullRequestStore] = [:]
     /// Pull requests opened from a linked repository, read with that repository's account (CR-13).
     @ObservationIgnored private var pullRequestAccounts: [PullRequestSummary.ID: AccountID] = [:]
+    /// The paths of each repository's open pull requests, for the files' review order (M9).
+    @ObservationIgnored private let openPullRequests = OpenPullRequestsCache()
     @ObservationIgnored var histories: [Repository: RepositoryStore] = [:]
     /// Reads the shown repository's tags and files for the palette that just opened (M8).
     @ObservationIgnored private var paletteReading: Task<Void, Never>?
@@ -177,7 +179,7 @@ public final class AppModel {
         if let store = pullRequests[key] {
             return store
         }
-        let store = PullRequestStore(summary: summary, client: client)
+        let store = PullRequestStore(summary: summary, client: client, openPullRequestsCache: openPullRequests)
         pullRequests[key] = store
         return store
     }

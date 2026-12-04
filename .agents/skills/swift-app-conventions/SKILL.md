@@ -58,6 +58,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
   - Use `List`/`LazyVStack` with stable ids and no `AnyView`.
   - Build display strings and diff layouts off the main actor.
   - Page or stream; never load everything up front.
+- Input a pull request's author writes, such as its head's `.gitattributes` (M9's review order), is untrusted: match it in time linear in its size, with no backtracking; count the work as it's done, since macOS's `fnmatch` takes 1.6–4.5 ns per pair of pattern and name bytes, and leave the input out past a budget (an estimate made up front missed long parts against long names); classify the input once when it's read, so every check before a charge is constant, and keep per-kind lists so nothing is walked free; and work it off the main actor in a cancellable `@concurrent` function (`ReviewOrder.ordered`). A backtracking matcher took 4 s a file, on the main actor, for one 181-byte line of `**/` (the code review).
 - Diffs are SwiftUI rows in one flattened `LazyVStack` (`DiffItem`), so review threads can sit between lines. Row backgrounds go on the row, not on the gutter text, so they cover wrapped lines.
 - Syntax colors: `SyntaxHighlighter.shared` (an actor) returns tokens per `DiffLine.id`. Deleted lines are parsed with the old side, everything else with the new side. Views color the tokens with `Theme.syntax…`, and lines without tokens stay plain.
   - The grammar's query `.bundle` lives in the app's Resources, or next to the test bundle. `Bundle.main` alone doesn't find it under `swift test`.

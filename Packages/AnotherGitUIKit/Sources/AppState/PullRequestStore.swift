@@ -28,6 +28,15 @@ public final class PullRequestStore {
     private var sinceReviewFailure: (key: String, message: String)?
     /// Counts the loads begun, so only the latest one clears `isLoadingSinceReview`.
     @ObservationIgnored private var sinceReviewLoads = 0
+    /// What orders the files for review (M9): the head's `.gitattributes`, read once for each head, and the paths of the
+    /// repository's most recently updated open pull requests, shared for 10 minutes.
+    private var loadedAttributes: (head: String, attributes: GitAttributes?)? {
+        didSet { reviewOrderReads += 1 }
+    }
+    public private(set) var openPullRequests: OpenPullRequestPaths? {
+        didSet { reviewOrderReads += 1 }
+    }
+    private var reviewOrderReads = 0
 
     /// "Explain", kept with the pull request while the app runs.
     @ObservationIgnored public private(set) lazy var explanation = SummaryStore(makeModel: makeTextModel) { [weak self] in
@@ -38,17 +47,21 @@ public final class PullRequestStore {
     @ObservationIgnored private let client: GitHubClient
     @ObservationIgnored private let makeTextModel: @Sendable () throws -> any TextModel
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let openPullRequestsCache: OpenPullRequestsCache
 
+    /// `openPullRequestsCache` is shared by the app's pull requests; each test's store gets its own.
     public init(
         summary: PullRequestSummary,
         client: GitHubClient,
         makeTextModel: @escaping @Sendable () throws -> any TextModel = { try FoundationTextModel() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        openPullRequestsCache: OpenPullRequestsCache? = nil
     ) {
         self.summary = summary
         self.client = client
         self.makeTextModel = makeTextModel
         self.sleep = sleep
+        self.openPullRequestsCache = openPullRequestsCache ?? OpenPullRequestsCache()
     }
 
     public func load() async {
@@ -90,6 +103,57 @@ public final class PullRequestStore {
         } catch where Self.isCancellation(error) {
         } catch {
             log.error("pull-request: more files failed: \(String(describing: error), privacy: .private)")
+        }
+    }
+
+    /// The head's `.gitattributes`, once it's been read for the head now.
+    public var gitAttributes: GitAttributes? {
+        guard let loaded = loadedAttributes, loaded.head == detail?.headOid else { return nil }
+        return loaded.attributes
+    }
+
+    /// Changes when what orders the files for review does, for a view to put them in order again.
+    public var reviewOrderKey: String {
+        "\(detail?.headOid ?? "")|\(reviewOrderReads)"
+    }
+
+    /// Reads what orders the files for review: the head's `.gitattributes`, and the paths of the repository's most
+    /// recently updated open pull requests. The files are put in order without them, so a failure is only logged.
+    public func loadReviewOrder() async {
+        guard let head = detail?.headOid else { return }
+        let started = ContinuousClock.now
+        async let attributes: Void = loadAttributes(head: head)
+        async let open: Void = loadOpenPullRequests()
+        _ = await (attributes, open)
+        log.notice("pull-request: review order attributes=\(self.gitAttributes?.ruleCount ?? 0, privacy: .public) open=\(self.openPullRequests?.byNumber.count ?? 0, privacy: .public) cost=\(self.openPullRequests?.cost ?? 0, privacy: .public) in \(Int((ContinuousClock.now - started) / .milliseconds(1)), privacy: .public) ms")
+    }
+
+    private func loadAttributes(head: String) async {
+        guard loadedAttributes?.head != head else { return }
+        do {
+            var attributes: GitAttributes?
+            if let text = try await client.gitAttributes(repository: summary.repository, commit: head) {
+                attributes = await GitAttributes.read(text)
+            }
+            // A newer head's may have landed meanwhile.
+            guard detail?.headOid == head else { return }
+            loadedAttributes = (head, attributes)
+        } catch where Self.isCancellation(error) {
+        } catch {
+            log.error("pull-request: .gitattributes failed: \(String(describing: error), privacy: .private)")
+        }
+    }
+
+    private func loadOpenPullRequests() async {
+        let client = client
+        let repository = summary.repository
+        do {
+            openPullRequests = try await openPullRequestsCache.paths("\(summary.url.host() ?? "")/\(repository)") {
+                try await client.openPullRequestPaths(repository: repository)
+            }
+        } catch where Self.isCancellation(error) {
+        } catch {
+            log.error("pull-request: open pull requests failed: \(String(describing: error), privacy: .private)")
         }
     }
 

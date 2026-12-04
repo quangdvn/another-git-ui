@@ -96,6 +96,8 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
     - It lists commits by date, not ancestry: a side commit merged in later can come before the reviewed one. Walk the parents instead.
     - It lists only the **newest** 250, and so does GraphQL `PullRequest.commits`, though `totalCount` counts them all. nodejs/node#65461 has 388 commits, and both gave positions 138–387 of `compare`'s pages (2026-12-04).
   - The 50 most recently updated open PRs with `files(first: 100) { nodes { path } }` cost 1 point, 1.3–2.1 s on repositories with about 3,000 open PRs.
+  - A fork PR's head commit can be read through the base repository: `object(expression: "<headRefOid>:.gitattributes") { ... on Blob { text } }` (kubernetes/kubernetes, 1 point, 2026-12-04).
+  - `Blob.text` is cut at 512,000 bytes, with `isTruncated: true`; kubernetes's 4.38 MB swagger.json came back exactly that long (2026-12-04). Ask for `isTruncated` before trusting a file's text.
 - **Reviews, verified 2026-12-01 on a throwaway PR:**
   - `latestReviews` leaves out the PR author's own reviews.
   - REST single comments and replies each create a `COMMENTED` review with an empty body.
