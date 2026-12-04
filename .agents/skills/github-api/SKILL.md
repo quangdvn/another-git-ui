@@ -28,6 +28,7 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - Conditional requests: send `If-None-Match: <etag>`. A 304 does **not** count against the rate limit (verified on `/notifications`; re-checked 2026-12-01 on both accounts through `GitHubClient`). `If-Modified-Since` returned 200 and **was** counted, so use ETags.
   - `x-ratelimit-remaining` is shared by every client of that user, so it can move between two of our requests. In tests, assert that a 304 didn't *lower* it, not that it stayed equal.
 - `/notifications`: never poll faster than `X-Poll-Interval` (60 s observed).
+- GraphQL has no ETags, so every query costs points. A large search can fail with GitHub's HTML error page instead of JSON: treat a body that isn't JSON as a transient error.
 
 ## GraphQL schema checked against the live API
 
@@ -53,6 +54,7 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **Large PRs:** the single-diff endpoint (`Accept: application/vnd.github.diff`) returns 406 above 300 files.
   - Instead, page through `GET /repos/{o}/{r}/pulls/{n}/files?per_page=100` (up to 3,000 files).
   - An entry can lack `patch` (binary or too large). Offer the local git diff or "Open on GitHub".
+  - GraphQL `files(first: 100)` pages take about 0.6 s and 1 point each: show the detail with the first page, then read the rest.
 - **SAML SSO orgs:**
   - A 403 with `X-GitHub-SSO: required; url=<url>` means: show an "Authorize" banner with that URL (it expires after 1 h).
   - `X-GitHub-SSO: partial-results; organizations=<ids>` means the results silently leave out those orgs. Show "results incomplete".
@@ -63,12 +65,14 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - Only check runs whose `checkSuite.app.slug` is `github-actions` are jobs. A running job's log blob doesn't exist until it finishes (404 `BlobNotFound`), so follow its steps (`GET …/actions/jobs/{id}`) instead (BF-19).
   - Step times are whole seconds, so a step's last lines, often its `##[error]`, share a second with the next step's start. A step's first line is `##[group]Run …`, `Post job cleanup.` or `Cleaning up orphan processes` (all 22 such boundaries in a macOS and a Linux job, 2026-12-03). Skipped steps get a start but print nothing.
   - A run's jobs page at 100 (vercel/next.js ran 109), and an unchanged page answers 304. `needs:` isn't in the API: read the workflow file at the run's `head_sha` (CR-20).
+  - A log starts with a BOM, and each line is `2026-12-03T05:48:13.8297320Z <text>`. `##[group]`, `##[endgroup]`, `##[error]`, `##[warning]` and `##[notice]` mark groups and annotations (`JobLog.swift`).
 - **Commit → pull request** (introspected 2026-12-02):
   - Use `Commit.associatedPullRequests(first:after:before:last:orderBy:)`. The first node is usually the PR that merged the commit.
   - Batch the lookups as aliases: `c0: object(oid: "<id>") { ... on Commit { associatedPullRequests(first: 1) { nodes { number title url state } } } }`. 16, or 100, aliases cost 1 point.
   - `object(oid:)` takes 64-hex SHA-256 IDs.
   - Commits GitHub doesn't have come back null.
   - Put only validated lowercase hex IDs into the document.
+- **A branch's pull request** (CR-13): one query reads `ref(qualifiedName:)`, `pullRequests(headRefName:…)` (leave out `isCrossRepository` ones) and `defaultBranchRef`; 44 aliases cost 1 point.
 - **References in commit messages** (M7, checked live 2026-12-03):
   - Batch `r12: issueOrPullRequest(number: 12) { __typename ... on Issue { number title url state } ... on PullRequest { number title url state isDraft } }` per repository; 100 aliases cost 1 point. A number nothing has comes back null beside a `NOT_FOUND` error, with the others intact. GraphQL's `Int` is 32-bit, so a larger number fails the whole query: leave it out.
   - `GET /repos/{o}/{r}/autolinks` answers an admin (`key_prefix`, `url_template`, `is_alphanumeric`, the last missing on older Enterprise servers) and 404 to anyone else.
@@ -81,6 +85,7 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - `mergePullRequest` takes `expectedHeadOid`, so a push made after the user confirms fails the merge instead of merging unseen commits.
   - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.
   - Auto-merge requires the repo setting (`autoMergeAllowed`, off in this repo) and a merge that is actually blocked (`mergeStateStatus` other than `CLEAN`).
+  - `PUT /repos/{o}/{r}/pulls/{n}/merge-async` (M6, `AsyncMerge.swift`) is GitHub's recommended merge since 2026-10-01 and the only one that lands stacks. Body: `sha` (the head the user saw), `merge_method`, `merge_action: direct_merge`, `bypass_rules` (an admin merging a BLOCKED PR). It answers `status` pending, merged, enqueued or failed. Poll a pending one at `GET …/merge-async/{uuid}` (kept 24 h; the app checks every 1 s for 10 s, then every 3 s, 50 checks). A 409 means one is already pending, and carries its UUID. A 404 means the server has none (GHES): merge with GraphQL `mergePullRequest`, and stop asking on that client.
 - **Applying review suggestions** (M9, verified live 2026-12-04). No API applies one, so write the files:
   - `createCommitOnBranch(input: {branch: {repositoryNameWithOwner, branchName}, message: {headline}, fileChanges: {additions: [{path, contents: <base64>}]}, expectedHeadOid})` returns `commit { oid }`. A branch that moved fails with a GraphQL error of `type: "STALE_DATA"` ("Expected branch to point to …").
   - It writes plain files only (mode `100644`), so an executable or a link would change. Read each file as `object(expression: <head>) { ... on Commit { f0: file(path: $p0) { mode object { ... on Blob { oid text } } } } }`: `mode` is 33188, 33261 (executable) or 40960 (link). A missing path comes back null beside a `NOT_FOUND` error.
@@ -90,13 +95,14 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **Up Next and review at scale** (checked 2026-12-04):
   - Single fields, no connection: `PullRequest.viewerLatestReview { state submittedAt commit { oid } }`, `viewerLatestReviewRequest`, `isReadByViewer`, `viewerCanApplySuggestion`. The inbox search with these, `mergeStateStatus`, `repository { viewerPermission }` and the last 5 `REVIEW_REQUESTED_EVENT`s still costs 1 point a section.
   - `MergeStateStatus`: CLEAN, HAS_HOOKS, UNSTABLE (non-passing checks), BLOCKED, BEHIND, DIRTY (conflicts), UNKNOWN (not worked out yet).
+  - A file's `viewerViewedState` VIEWED turns DISMISSED when a push changes that file; unchanged files stay VIEWED.
   - `reviewDecision` is null wherever the base branch requires no reviews, approved or not.
     - To know what reviewers said, read `reviews(states: [APPROVED, CHANGES_REQUESTED], last: 20) { nodes { state author { login } } }` and take each reviewer's latest. A dismissed review is DISMISSED, so it drops out. The inbox section query still costs 1 point with it.
     - `latestReviews` is each reviewer's literal latest: an approval followed by a comment reads COMMENTED.
     - `latestOpinionatedReviews` left out a repository owner's approval.
   - Every app author is `__typename` `Bot` with its slug as `login`, such as `copilot-swe-agent`, `claude` or `dependabot`, never `…[bot]`.
   - Copilot's review marks are on `PullRequestReviewComment`: `isCopilotCodeReview` and `copilotCodeReviewSeverity` (LOW, MEDIUM, HIGH). No mutation applies a PR suggestion (only issue suggestions), so commit with `createCommitOnBranch`.
-  - REST `compare` takes `base...head` only; `base..head` is a 404. Its files stop at 300. With `per_page=1` it still lists them, with one commit instead of up to 250.
+  - REST `compare` takes `base...head` only; `base..head` is a 404. Its files stop at 300. With `per_page=1` it still lists them, with one commit instead of up to 250. `GET …/commits/{sha}` pages its files 300 at a time.
   - A merge of the base into a PR's branch (GitHub's Update branch) puts the base's changes in `reviewed...head`. `GET …/pulls/{n}/commits` gives each commit's `parents`, which shows the merges.
     - It lists commits by date, not ancestry: a side commit merged in later can come before the reviewed one. Walk the parents instead.
     - It lists only the **newest** 250, and so does GraphQL `PullRequest.commits`, though `totalCount` counts them all. nodejs/node#65461 has 388 commits, and both gave positions 138–387 of `compare`'s pages (2026-12-04).
@@ -112,4 +118,4 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 ## Testing
 
 - Put URLSession behind `HTTPTransport` and test with recorded fixtures (headers and body). Scrub tokens and use fake logins.
-- Live smoke tests are read-only by default. Mutation smoke tests run only on repos owned by `quangdvn`.
+- Live smoke tests are read-only by default. Mutation smoke tests run only on repos owned by `quangdvn`: open a throwaway draft PR from a branch in a `$TMPDIR` worktree, and afterwards close it with `--delete-branch`, remove the worktree and `git fetch --prune`. The test variables are in skill `xcode-build-test`.

@@ -28,11 +28,16 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - CI (`.github/workflows/ci.yml`):
   - GitHub's `xcode-27` runner (macOS 27) with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`, because the image's default is 27.1.
   - `actions/checkout` must be v7 or later, which handles this SHA-256 repository. Pin it by SHA.
-  - The window, hot-key and snapshot tests pass there, since the runner has a GUI session. A run takes about 7 minutes.
-  - A pull request or push that only changes docs (`**/*.md`, `.agents/**`, `docs/**`, `LICENSE`) starts no run (`paths-ignore`, CR-19). That's safe only while no branch protection or ruleset requires the check; if one ever does, move the skip into the job.
+  - The window, hot-key and snapshot tests pass there, since the runner has a GUI session. A run takes about 7–10 minutes. It runs on pull requests and pushes to `main`, not on tags.
+  - A pull request or push that only changes docs (`**/*.md`, `.agents/**`, `docs/**`, `LICENSE`) starts no run (`paths-ignore`, CR-19); only GitGuardian checks it, so merge once that passes. That's safe only while no branch protection or ruleset requires the check; if one ever does, move the skip into the job.
   - Read the results with `GH_TOKEN=… gh run watch <id> --exit-status`.
   - A job cancelled with "The job was not acquired by Runner of type hosted" is GitHub's runner capacity, not the code: `GH_TOKEN=… gh run rerun <id>` (2026-12-03).
 - Filter tests: `swift test --filter GHAuthTests`, or `xcodebuild … -only-testing:AnotherGitUIKit/<Suite>`. The package test targets run in `xcodebuild test` through `scheme.testTargets` (`- package: AnotherGitUIKit/<Target>`). XcodeGen ignores `.entitlements` in the synced `App/` folder (it is not copied as a resource).
+- Full suite: `swift test --package-path Packages/AnotherGitUIKit > $TMPDIR/agui-test.log 2>&1`, then count the `✘` lines (expect none) and add up the `Test run with N tests` lines.
+- Opt-in tests (`.enabled(if:)` on these variables):
+  - `AGUI_LIVE=1` reads GitHub, gh and the on-device model. `AGUI_SUMMARY_PR=<n>` (default #24) and `AGUI_SUMMARY_COMMIT` pick what Explain's live tests read.
+  - Writes, only to throwaway PRs in this repository: `AGUI_LIVE_WRITE=1 AGUI_SMOKE_PR=quangdvn/another-git-ui#<n>` (plus `AGUI_SMOKE_MERGE=1` to merge it), and `AGUI_LIVE=1 AGUI_LIVE_MERGE_PR=<n>`.
+  - Local repositories: `AGUI_GIT_PERF_REPO=<repo>` for the `*PerformanceTests`, `AGUI_LIVE=1 AGUI_GIT_GIT=<git/git clone>` for jumps, `AGUI_NOTES_REPO=<clone of this repo>` for release notes. Give the git/git clone a commit-graph (`git commit-graph write --reachable`), and time in Release: `swift test -c release -Xswiftc -enable-testing --filter <suite>`.
 - `xcodebuild test` prints "Executed 0 tests" because that is XCTest's counter. The Swift Testing results are the `✔ Test run with N tests` lines.
 - On failure, re-run without `-quiet` and grep for `error:` and `warning:`. Treat new warnings in our code as failures. `appintentsmetadataprocessor … Metadata extraction skipped` is Xcode's note for apps that don't link App Intents, not our code.
 - Incremental builds don't repeat a file's warnings, and compiler lines start with the path (`…/DiffTextView.swift:178:27: warning: …`). To prove zero warnings, run `find Packages/AnotherGitUIKit/Sources Packages/AnotherGitUIKit/Tests -name '*.swift' -exec touch {} +`, then `swift build --package-path Packages/AnotherGitUIKit --build-tests 2>&1 | grep -E 'warning:|error:'`. A filter like `warning: .*Sources/` matches nothing and once hid 5 Swift 6 isolation warnings (2026-12-02).
@@ -42,7 +47,8 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - Local runs are ad-hoc signed (`CODE_SIGN_IDENTITY = -` in `Config/Signing.xcconfig`, "Sign to Run Locally"). That xcconfig ends with `#include? "Local.xcconfig"`, a git-ignored file where a contributor can set `DEVELOPMENT_TEAM`. Target settings in `project.yml` override xcconfig values, so keep signing settings out of `project.yml`. Verified 2026-12-01: Debug builds are signed without the runtime flag (`flags=0x2(adhoc)`, plus the debug dylib), and Release builds get `flags=0x10002(adhoc,runtime)`. Both launch.
 - Install for daily use (verified 2026-12-02):
   - Build: `xcodebuild -project AnotherGitUI.xcodeproj -scheme AnotherGitUI -configuration Release -destination 'generic/platform=macOS' -derivedDataPath .build/xcode DSTROOT="$TMPDIR/AnotherGitUI.dst" install`.
-  - Then `ditto "$TMPDIR/AnotherGitUI.dst/Applications/AnotherGitUI.app" /Applications/AnotherGitUI.app` and `lsregister -f /Applications/AnotherGitUI.app`.
+  - Then quit the running copy (`kill <PID>`) and `rm -rf /Applications/AnotherGitUI.app` first: `ditto` merges into an existing bundle, so files from the older build would stay inside it.
+  - Then `ditto "$TMPDIR/AnotherGitUI.dst/Applications/AnotherGitUI.app" /Applications/AnotherGitUI.app`, `lsregister -f /Applications/AnotherGitUI.app` and `codesign --verify --deep --strict /Applications/AnotherGitUI.app`. `lsregister -u` the build products, so links don't open them.
   - The result is universal (arm64, x86_64), ad hoc with the Hardened Runtime, about 24 MB, with no quarantine flag. LaunchServices then sends `another-git-ui://` links to it.
   - `DSTROOT=/` fails with "Cycle inside a single target", because the install root then contains the build folder.
 - **App icon (CR-15).** `App/AppIcon.icon` is an Icon Composer document: `icon.json` plus SVG layers in `Assets/`. In `groups`, the first group is the frontmost.
@@ -58,7 +64,8 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
 - **Snapshots:** in a `@MainActor` test:
   - Render the view with `ImageRenderer` (scale 2), inside `NSAppearance(named: .darkAqua / .aqua)?.performAsCurrentDrawingAppearance { … }` and with `.environment(\.colorScheme, …)`. `Theme` colors are dynamic `NSColor`s, so they need both.
   - Write `cgImage` as a PNG to `$TMPDIR/AnotherGitUI-snapshots/` and open it with the image viewer tool to check the layout.
-  - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run.
+  - These don't render through ImageRenderer: Liquid Glass controls (`.glass`/`.glassProminent` buttons leave an empty gap), `ScrollView`/`List`, and AppKit-backed views such as STTextView. Snapshot the content view without its scroll view, host AppKit views in an `NSView` and use `cacheDisplay(in:to:)`, and check glass in a real run. `ProgressView` doesn't draw either.
+  - In `Snapshot.writeHosted`, a `LazyVStack` outside a scroll view draws only its first screen (use a `VStack`), and `.task` work doesn't finish within its 0.2 s: preload the data.
   - A `List`, even a `.sidebar` one, does draw through `Snapshot.writeHosted` (verified 2026-12-03, `sidebarGroupsRenderInLightAndDark`). Give the view a background: a transparent PNG hides dark-mode controls in the image viewer.
   - Diffs are AppKit text views (BF-02), so diff snapshots use `Snapshot.writeHosted(view, width:appearance:name:)`: an `NSHostingView` in an offscreen window, captured with `cacheDisplay`. It draws the `NSViewRepresentable` content that ImageRenderer leaves blank.
 - **Real run without screenshots:** `CGWindowListCopyWindowInfo` (owner PID, bounds, on-screen) needs no Screen Recording permission. On macOS 26, `MenuBarExtra` registers with the system menu bar over XPC (the app log shows `com.apple.menubar:menu-xpc-client … Session activated`), so the app owns no layer-25 window.
@@ -82,6 +89,16 @@ pgrep -lf AnotherGitUI.app/Contents/MacOS                    # then: kill <that 
   - Accessibility elements aren't built in-process (`NSHostingView` reports a bare AXGroup), so `accessibilityPerformPress` can't stand in for a click.
   - Carbon hot keys: send the event macOS would send (`CreateEvent` with `kEventClassKeyboard`/`kEventHotKeyPressed`, `SetEventParameter` with a `typeEventHotKeyID`, then `SendEventToEventTarget` to `GetApplicationEventTarget()`). Registering the same combination twice in one process returns `eventHotKeyExistsErr`.
   - Pressing keys in the real app isn't possible on this machine: `CGPreflightPostEventAccess()` and `AXIsProcessTrusted()` are false, so `CGEvent.post` is dropped.
+- **Real runs share the owner's app** (M7–M9):
+  - The owner uses `/Applications/AnotherGitUI.app` while you test. A Computer Use action that returns "interrupted", or a focus-guard rejection, means they're active: wait about 45 s, read the state again, retry once.
+  - Put back what you change (appearance, pane focus, Order menus, the selected place, linked repositories). Revert edits made for the run before `git add`: `git add -A` once committed them.
+  - `defaults write io.github.quangdvn.AnotherGitUI place "repository:<path>"` sets the place the app reopens at launch (how BF-21 was reproduced).
+  - Computer Use:
+    - Bind by path and window, `cua.getApp({windowId, app: "/Applications/AnotherGitUI.app"})`, since the bundle ID matches every build. Window IDs change on each launch. With the owner on another Space, `cua.getApp("/Applications/AnotherGitUI.app")` still binds. After many bindings, or "window no longer belongs to the approved app", run `exec_js_reset` and bind again.
+    - Select sidebar rows with `pressKey("Down", {elementIndex: <outline>})`. Open a menu picker with `click`, then `performSecondaryAction(<item>, "AXPick")`. Click the ⌘K field before typing.
+    - Where `getAXState` fails with "expected f64", take a screenshot and click by coordinates (left clicks only).
+    - It can't hover or reach the menu bar and Dock; open Settings with `pressKey("cmd+,")`.
+    - Custom accessibility actions aren't listed as "Secondary Actions", and menus open as windows of their own.
 - **Test defaults:** `removePersistentDomain(forName:)` empties a suite but leaves its plist in `~/Library/Preferences`. Name each suite after its test (no UUIDs), and empty it first, so the number of files stays fixed.
 
 ## Common errors

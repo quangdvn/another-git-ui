@@ -121,7 +121,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Distribution: public GitHub Releases (CR-14). Each release attaches the universal app, signed ad hoc with the Hardened Runtime and zipped, since there's no Apple Developer Program: no App Store, Developer ID or notarization (skill `macos-release`). The repo is open source (MIT), so others can also build from source.
 - Design: Claude-style content on Apple Liquid Glass chrome, per `.agents/plans/change-request/cr-01-claude-liquid-glass-design.md`. Views use the `AppUI` `Theme` tokens, never raw colors (skill `swift-app-conventions`).
 - Scope and order of work live in `.agents/plans/roll-out-<n>/`: `00-overview.md`, then its milestones (roll-out 1 is `01-…` to `06-…`), amended by change requests in `.agents/plans/change-request/cr-*.md`; bugs get a plan in `.agents/plans/bug-fix/bf-*.md` before their fix. Every request from the owner gets its plan first, a change request or a bug-fix plan merged in its own `docs:` PR, and a follow-up amends that plan before the work changes. Do one milestone at a time and tick a checkbox only after its verify step passes. Never invent scope; if a plan is unclear, ask the user.
-- Plans (`.agents/plans/`) and skills (`.agents/skills/`) are shared and committed. Per-agent ledgers (`.agents/<agent_name>/`) are local only (gitignored). When you verify a durable fact or fix a recurring mistake, update the matching skill in a line or two.
+- Plans (`.agents/plans/`) and skills (`.agents/skills/`) are shared and committed. Per-agent ledgers (`.agents/<agent_name>/`) are local only (gitignored). When you verify a durable fact or fix a recurring mistake, update the matching skill in a line or two. AGENTS.md itself changes rarely, in batches.
 
 ## Architecture rules
 
@@ -133,7 +133,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Layout (created in M0):
   - `project.yml`: XcodeGen spec. The `.xcodeproj` is generated and gitignored.
   - `App/`: thin app target (`@main`, scenes, composition root, assets, entitlements).
-  - `Packages/AnotherGitUIKit/`: local SwiftPM package with modules `Shell`, `GHAuth`, `GitHubAPI`, `GitEngine`, `AppState`, `AppUI` and their tests. Module boundaries: skill `swift-app-conventions`.
+  - `Packages/AnotherGitUIKit/`: local SwiftPM package with modules `Shell`, `GHAuth`, `Diff`, `Highlight`, `GitHubAPI`, `GitEngine`, `Summaries`, `Workflows`, `AppState`, `AppUI` and their tests. Module boundaries: skill `swift-app-conventions`.
 
 ## Build, test, verify
 
@@ -157,12 +157,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - NEVER add `Co-authored-by:` trailers (Copilot or any other agent) to commits.
 - `gh` on this machine has several accounts, and the active one may not be the owner. Run `gh` for this repo as `quangdvn` without switching: `GH_TOKEN="$(gh auth token -h github.com -u quangdvn)" gh <command>`. `gh auth switch` would change the account for every other terminal and agent session.
 - Use one branch per milestone, feature or fix (`feat/<topic>`, `fix/<topic>`, `docs/<topic>`) and open a PR to `main`. Push to `main` directly only when the user asks.
-- Merge PRs only by squash, never with a merge commit or a rebase. Once its verification passes, run `gh pr merge <n> --squash --delete-branch` as `quangdvn`. The branch must then be gone everywhere, or it piles up in the app's commit graph:
+- Merge PRs only by squash, never with a merge commit or a rebase. Once its verification passes, run `gh pr merge <n> --squash --delete-branch --match-head-commit <full sha>` as `quangdvn`, so only the verified commit merges (a short SHA fails with "Could not coerce"). The branch must then be gone everywhere, or it piles up in the app's commit graph:
   - on GitHub: `--delete-branch` does it;
   - locally: `git branch -D <branch>` if it's still there;
   - its remote-tracking ref: `git fetch --prune`.
-- A PR stacked on another: retarget it to `main` (`gh pr edit <n> --base main`) before squash-merging the one below with `--delete-branch`, or GitHub closes it.
+- A PR stacked on another: retarget it to `main` (`gh pr edit <n> --base main`) before squash-merging the one below with `--delete-branch`, or GitHub closes it. Then `git rebase --onto origin/main <old base commit> <branch>` and force-push it.
 - Local helper branches, such as an integration build, are never pushed, and are deleted when the work is done.
 - Commit subjects follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`).
+- Write commit messages and PR bodies to a file in `$TMPDIR` (`git commit -F`, `gh pr create --body-file`): macOS's bash 3.2 breaks on an apostrophe in a heredoc inside `$(…)`.
 - Run write-path smoke tests (comments, reviews, merges) only on repos owned by `quangdvn`, e.g. a throwaway PR in this repo. Never write to other users' or organizations' repos without explicit approval.
-- This repository is PUBLIC: no secrets, tokens, work account or org names, or other private details in committed files.
+- This repository is PUBLIC: no secrets, tokens, work account or org names, or other private details in committed files. The app shows the owner's other accounts, work repositories and other people's pull requests, so never copy names from a real run (screenshots, accessibility trees, logs) into commits, PRs, plans, tests or release notes. Scan each staged diff for private names before committing; keep that word list in your local ledger, not in the repo.

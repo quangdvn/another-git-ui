@@ -4,7 +4,7 @@ Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v
 
 **Approved by the owner on 2026-12-03:** "Please execute from M6 >> M13, let M14 stay as-is, perhaps I could change my mind, after several versions later." So M6 to M13 are in scope, in that order, and M14 is parked. The decisions at the end record what that settled.
 
-- Each milestone gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, the plan ticked, a squash merge.
+- Each milestone gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, a code review (each finding fixed with a test that fails without the fix), the plan ticked, a squash merge.
 - Bug fixes and change requests found along the way go to `../bug-fix/` and `../change-request/`.
 
 ## Status (2026-12-04, for whoever resumes)
@@ -16,6 +16,7 @@ Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v
 - **Then:** v0.7.0 (skill `macos-release`), then M10 → M13 with one release each. M14 stays parked.
 - **Nothing in flight:** no open PRs, branches or worktrees, and no open bug fixes.
 - **To resume:** read `AGENTS.md`, this file, the next step's plan and the skills it names, then follow the loop above.
+- **Open with the owner:** the MIT license and the name "Another Git UI" (defaults from M0, never confirmed); remembering each repository's tab across launches (noticed in M8, not planned).
 
 ## Where v0.2 stands
 
