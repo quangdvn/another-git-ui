@@ -32,6 +32,7 @@ struct DiffSegmentRows: NSViewRepresentable {
     let segment: DiffSegment
     let tokens: [Int: [SyntaxToken]]
     var onComment: ((ComposerTarget) -> Void)?
+    var commentsOnNewSideOnly = false
     var onHistory: ((HistoryRequest) -> Void)?
     var offersLineHistory = true
 
@@ -41,7 +42,10 @@ struct DiffSegmentRows: NSViewRepresentable {
 
     func updateNSView(_ view: DiffSegmentView, context: Context) {
         view.show(path: path, segment: segment, tokens: tokens)
-        view.setActions(onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory, editor: context.environment.editorOpener)
+        view.setActions(
+            onComment: onComment, commentsOnNewSideOnly: commentsOnNewSideOnly, onHistory: onHistory,
+            offersLineHistory: offersLineHistory, editor: context.environment.editorOpener
+        )
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: DiffSegmentView, context: Context) -> CGSize? {
@@ -54,7 +58,9 @@ struct DiffSegmentRows: NSViewRepresentable {
 final class DiffSegmentView: NSView {
     private(set) var textViews: [DiffTextView] = []
     private let divider = NSBox()
-    private var contentKey = ""
+    /// What's drawn. A segment's ID repeats across diffs of the same file, as both of "Since my review"'s modes
+    /// number lines from 0, so the lines themselves are compared.
+    private var shown: (path: String, segment: DiffSegment, highlighted: Int)?
     private var layoutWidth: CGFloat = -1
     private var layoutHeight: CGFloat = 0
     private var lineElements: [DiffLineElement] = []
@@ -78,9 +84,11 @@ final class DiffSegmentView: NSView {
 
     func show(path: String, segment: DiffSegment, tokens: [Int: [SyntaxToken]]) {
         let ids = segment.layout == .unified ? segment.lines.map(\.id) : segment.pairs.flatMap { [$0.left?.id, $0.right?.id].compactMap { $0 } }
-        let key = "\(path)|\(segment.id)|\(ids.filter { tokens[$0] != nil }.count)"
-        guard key != contentKey else { return }
-        contentKey = key
+        let highlighted = ids.filter { tokens[$0] != nil }.count
+        if let shown, shown.highlighted == highlighted, shown.path == path, shown.segment == segment {
+            return
+        }
+        shown = (path, segment, highlighted)
         let sides: [(DiffTextView.Side, [DiffLine?])] = switch segment.layout {
         case .unified: [(.unified, segment.lines.map { $0 })]
         case .split: [(.old, segment.pairs.map(\.left)), (.new, segment.pairs.map(\.right))]
@@ -109,9 +117,13 @@ final class DiffSegmentView: NSView {
         needsLayout = true
     }
 
-    func setActions(onComment: ((ComposerTarget) -> Void)?, onHistory: ((HistoryRequest) -> Void)?, offersLineHistory: Bool, editor: EditorOpener? = nil) {
+    func setActions(
+        onComment: ((ComposerTarget) -> Void)?, commentsOnNewSideOnly: Bool = false, onHistory: ((HistoryRequest) -> Void)?,
+        offersLineHistory: Bool, editor: EditorOpener? = nil
+    ) {
         for view in textViews {
             view.onComment = onComment
+            view.commentsOnNewSideOnly = commentsOnNewSideOnly
             view.onHistory = onHistory
             view.offersLineHistory = offersLineHistory
             view.editor = editor
@@ -236,6 +248,10 @@ final class DiffTextView: NSTextView {
     var path = ""
     var onComment: ((ComposerTarget) -> Void)? {
         didSet { updateCommentToolTips() }
+    }
+    /// Leaves the old side without comments ("Since my review", M9).
+    var commentsOnNewSideOnly = false {
+        didSet { if commentsOnNewSideOnly != oldValue { updateCommentToolTips() } }
     }
     var onHistory: ((HistoryRequest) -> Void)?
     var offersLineHistory = true
@@ -483,11 +499,12 @@ final class DiffTextView: NSTextView {
 
     func commentTarget(row: Int) -> ComposerTarget? {
         guard onComment != nil, row < rows.count, let line = rows[row] else { return nil }
-        return switch side {
+        let target = switch side {
         case .unified: ComposerTarget.unified(path: path, line: line)
         case .old: ComposerTarget(path: path, line: line, side: "LEFT")
         case .new: ComposerTarget(path: path, line: line, side: "RIGHT")
         }
+        return commentsOnNewSideOnly && target?.side == "LEFT" ? nil : target
     }
 
     /// Opens a comment on `row`; false when that line can't take one.

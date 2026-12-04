@@ -120,13 +120,15 @@ struct PullRequestFilesView: View {
     @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
     /// A file's history or blame from GitHub, shown in a sheet.
     @State private var remote: RemoteFileRequest?
+    /// What changed since the viewer's last review, instead of all the changes (M9).
+    @State private var showsSinceReview = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                if let files = store.files {
-                    Text(files.count == 1 ? "1 file" : "\(files.count) files")
+                if let files = shownFiles {
+                    Text(fileCount(files))
                         .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
@@ -140,11 +142,16 @@ struct PullRequestFilesView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
+            if store.reviewedCommit != nil {
+                SinceReviewBar(store: store, showsSinceReview: $showsSinceReview)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
             ReviewBar(store: store)
             Rectangle().fill(Theme.border).frame(height: 1)
             if let error = store.filesError {
                 ProblemNote(message: error, command: nil).padding(20)
-            } else if store.files == nil {
+            } else if shownFiles == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -156,6 +163,7 @@ struct PullRequestFilesView: View {
                         viewed: { store.isViewed($0) },
                         setViewed: { path, viewed in Task { await store.setViewed(path, viewed) } },
                         onComment: { composer = $0 },
+                        commentsOnNewSideOnly: isSinceReview,
                         syntax: syntax,
                         onHistory: store.detail.map { detail in { request in remote = RemoteFileRequest(request, head: detail.headOid) } },
                         offersLineHistory: false,
@@ -181,19 +189,50 @@ struct PullRequestFilesView: View {
             RemoteFileSheet(request: request, store: store)
         }
         .task { await store.loadFiles() }
+        .task(id: "\(showsSinceReview)|\(store.reviewedCommit ?? "")|\(store.detail?.headOid ?? "")") {
+            if showsSinceReview {
+                await store.loadSinceReview()
+            }
+        }
+        .onChange(of: showsSinceReview) {
+            composer = nil
+        }
         .task(id: itemsKey) {
-            items = DiffItem.make(store.files ?? [], layout: layout, toggled: toggled, threads: store.detail?.threads ?? [], composer: composer)
+            // In "Since my review" the old side is the reviewed commit, so threads on the base's side don't belong there.
+            let threads = (store.detail?.threads ?? []).filter { !isSinceReview || $0.side == "RIGHT" }
+            items = DiffItem.make(shownFiles ?? [], layout: layout, toggled: toggled, threads: threads, composer: composer)
         }
-        .task(id: store.files?.count) {
-            await highlightDiff(store.files ?? []) { syntax = $0 }
+        .task(id: "\(isSinceReview)|\(shownFiles?.count ?? -1)") {
+            syntax = [:]
+            await highlightDiff(shownFiles ?? []) { syntax = $0 }
         }
+    }
+
+    /// The files whose diffs show: all of them, or those changed since the viewer's review. Nil while they're read.
+    private var shownFiles: [PullRequestFile]? {
+        guard showsSinceReview, store.reviewedCommit != nil else { return store.files }
+        switch store.changesSinceReview {
+        case .files(let files, _): return files
+        case .unavailable: return store.files
+        case nil: return store.sinceReviewError == nil ? nil : store.files
+        }
+    }
+
+    private var isSinceReview: Bool {
+        guard showsSinceReview, store.reviewedCommit != nil, case .files = store.changesSinceReview else { return false }
+        return true
+    }
+
+    private func fileCount(_ files: [PullRequestFile]) -> String {
+        let count = files.count == 1 ? "1 file" : "\(files.count) files"
+        return isSinceReview ? "\(count) since your review" : count
     }
 
     /// Rebuild the rows when the files, layout, collapsed files or threads change.
     private var itemsKey: String {
         let threads = (store.detail?.threads ?? []).map { "\($0.id)\($0.isResolved)\($0.comments.count)" }.joined()
         let composer = composer.map { "\($0.path):\($0.lineID):\($0.side)" } ?? ""
-        return "\(store.files?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)|\(composer)"
+        return "\(isSinceReview)|\(shownFiles?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)|\(composer)"
     }
 
     private func toggle(_ path: String) {
@@ -201,6 +240,64 @@ struct PullRequestFilesView: View {
             toggled.remove(path)
         } else {
             toggled.insert(path)
+        }
+    }
+}
+
+/// The switch between all the changes and those since the viewer's last review, and what it can't show (M9).
+struct SinceReviewBar: View {
+    let store: PullRequestStore
+    @Binding var showsSinceReview: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Picker("Changes", selection: $showsSinceReview) {
+                    Text("All changes").tag(false)
+                    Text("Since my review").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(help)
+                if showsSinceReview, store.isLoadingSinceReview {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer(minLength: 0)
+            }
+            // A line limit, not a fixed size: wrapped at the narrowest width, the note would set the window's minimum
+            // height (skill swift-app-conventions).
+            if showsSinceReview, !store.isLoadingSinceReview, let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(3)
+                    .help(note)
+            }
+        }
+    }
+
+    private var help: String {
+        guard let reviewedAt = store.reviewedAt else { return "Show only what changed since your last review" }
+        return "Show only what changed since your last review, \(reviewedAt.formatted(.relative(presentation: .named)))"
+    }
+
+    /// Why it shows what it shows, when that needs saying.
+    private var note: String? {
+        if let error = store.sinceReviewError, store.changesSinceReview == nil {
+            return "\(error) Showing all changes."
+        }
+        switch store.changesSinceReview {
+        case .files(_, baseMerged: true):
+            return "\(store.detail?.baseRef ?? "The base") was merged in since your review, so its own changes to these files show too."
+        case .unavailable(.rewritten):
+            return "The branch was rewritten since your review, so what changed since can't be told apart. Showing all changes."
+        case .unavailable(.tooManyFiles):
+            return "Too many files changed since your review to tell them apart. Showing all changes."
+        case .unavailable(.tooManyCommits):
+            return "GitHub lists only the newest 250 of this pull request's commits, so what changed since your review can't be told apart. Showing all changes."
+        case .files, nil:
+            return nil
         }
     }
 }
@@ -250,6 +347,9 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var setViewed: (String, Bool) -> Void = { _, _ in }
     /// Nil hides the "+" buttons (snapshots, or no write access).
     var onComment: ((ComposerTarget) -> Void)?
+    /// Comments only on the new side: in "Since my review" the old side is the reviewed commit, which a GitHub
+    /// comment can't point at (M9).
+    var commentsOnNewSideOnly = false
     /// Syntax tokens by file path, then by `DiffLine.id`; lines without any stay plain.
     var syntax: [String: [Int: [SyntaxToken]]] = [:]
     /// Nil leaves out the "Show … History" and "Blame" items.
@@ -292,7 +392,8 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
             case .segment(let path, let segment):
                 DiffSegmentRows(
                     path: path, segment: segment, tokens: syntax[path] ?? [:],
-                    onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory
+                    onComment: onComment, commentsOnNewSideOnly: commentsOnNewSideOnly, onHistory: onHistory,
+                    offersLineHistory: offersLineHistory
                 )
             case .unavailable(let file):
                 HStack(spacing: 10) {

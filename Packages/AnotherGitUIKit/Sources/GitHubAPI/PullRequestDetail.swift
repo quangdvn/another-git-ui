@@ -131,6 +131,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var pendingCommentCount: Int
     /// Set when the pull request has more files than the first page of 100; `remainingFiles` reads the rest.
     public var nextFilesCursor: String? = nil
+    /// The viewer's latest review, and the commit it reviewed: what "Since my review" compares with (M9).
+    public var viewerLatestReview: PullRequestSummary.ViewerReview? = nil
 }
 
 extension PullRequestDetail {
@@ -200,6 +202,7 @@ enum PullRequestQuery {
           bodyHTML bodyText
           reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
           latestReviews(first: 20) { nodes { author { login } state submittedAt } }
+          viewerLatestReview { state submittedAt commit { oid } }
           files(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { path additions deletions changeType viewerViewedState } }
           reviewThreads(first: 100) {
             totalCount
@@ -353,6 +356,7 @@ enum PullRequestQuery {
         var bodyText: String?
         var reviewRequests: Nodes<Reviewer>
         var latestReviews: Nodes<Review>
+        var viewerLatestReview: InboxQuery.Node.Review?
         var files: Nodes<File>?
         var reviewThreads: Nodes<Thread>
         var reviews: Nodes<PendingReview>?
@@ -403,7 +407,10 @@ enum PullRequestQuery {
                 },
                 pendingReviewID: reviews?.items.first?.id,
                 pendingCommentCount: reviews?.items.first?.comments.totalCount ?? 0,
-                nextFilesCursor: self.files?.pageInfo.flatMap { $0.hasNextPage ? $0.endCursor : nil }
+                nextFilesCursor: self.files?.pageInfo.flatMap { $0.hasNextPage ? $0.endCursor : nil },
+                viewerLatestReview: viewerLatestReview.map {
+                    PullRequestSummary.ViewerReview(state: $0.state, submittedAt: $0.submittedAt, commit: $0.commit?.oid)
+                }
             )
         }
 

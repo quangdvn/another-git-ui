@@ -92,7 +92,9 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - Every app author is `__typename` `Bot` with its slug as `login`, such as `copilot-swe-agent`, `claude` or `dependabot`, never `…[bot]`.
   - Copilot's review marks are on `PullRequestReviewComment`: `isCopilotCodeReview` and `copilotCodeReviewSeverity` (LOW, MEDIUM, HIGH). No mutation applies a PR suggestion (only issue suggestions), so commit with `createCommitOnBranch`.
   - REST `compare` takes `base...head` only; `base..head` is a 404. Its files stop at 300. With `per_page=1` it still lists them, with one commit instead of up to 250.
-  - A merge of the base into a PR's branch (GitHub's Update branch) puts the base's changes in `reviewed...head`. `GET …/pulls/{n}/commits` (up to 250) gives each commit's `parents`, which shows the merges.
+  - A merge of the base into a PR's branch (GitHub's Update branch) puts the base's changes in `reviewed...head`. `GET …/pulls/{n}/commits` gives each commit's `parents`, which shows the merges.
+    - It lists commits by date, not ancestry: a side commit merged in later can come before the reviewed one. Walk the parents instead.
+    - It lists only the **newest** 250, and so does GraphQL `PullRequest.commits`, though `totalCount` counts them all. nodejs/node#65461 has 388 commits, and both gave positions 138–387 of `compare`'s pages (2026-12-04).
   - The 50 most recently updated open PRs with `files(first: 100) { nodes { path } }` cost 1 point, 1.3–2.1 s on repositories with about 3,000 open PRs.
 - **Reviews, verified 2026-12-01 on a throwaway PR:**
   - `latestReviews` leaves out the PR author's own reviews.

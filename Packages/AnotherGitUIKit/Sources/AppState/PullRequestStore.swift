@@ -20,6 +20,14 @@ public final class PullRequestStore {
     public private(set) var actionError: String?
     /// True while GitHub merges in the background (`merge-async`), for the sheet's "Merging…".
     public private(set) var isMerging = false
+    /// What changed since the viewer's last review, read when first asked for (M9).
+    public private(set) var isLoadingSinceReview = false
+    /// The changes read, and the reviewed commit and head they're between.
+    private var loadedSinceReview: (key: String, changes: ChangesSinceReview)?
+    /// Why they couldn't be read, for that reviewed commit and head.
+    private var sinceReviewFailure: (key: String, message: String)?
+    /// Counts the loads begun, so only the latest one clears `isLoadingSinceReview`.
+    @ObservationIgnored private var sinceReviewLoads = 0
 
     /// "Explain", kept with the pull request while the app runs.
     @ObservationIgnored public private(set) lazy var explanation = SummaryStore(makeModel: makeTextModel) { [weak self] in
@@ -82,6 +90,62 @@ public final class PullRequestStore {
         } catch where Self.isCancellation(error) {
         } catch {
             log.error("pull-request: more files failed: \(String(describing: error), privacy: .private)")
+        }
+    }
+
+    /// What changed since the viewer's last review, as of the head now; nil until it's read.
+    public var changesSinceReview: ChangesSinceReview? {
+        guard let loaded = loadedSinceReview, loaded.key == sinceReviewKey else { return nil }
+        return loaded.changes
+    }
+
+    public var sinceReviewError: String? {
+        guard let failure = sinceReviewFailure, failure.key == sinceReviewKey else { return nil }
+        return failure.message
+    }
+
+    private var sinceReviewKey: String? {
+        guard let reviewed = reviewedCommit, let head = detail?.headOid else { return nil }
+        return "\(reviewed)...\(head)"
+    }
+
+    /// Reads what changed since the viewer's last review, for the reviewed commit and head now (M9). A load already
+    /// running doesn't stop it: it may be for an older head, or cancelled, as when the switch goes off and on.
+    public func loadSinceReview() async {
+        guard let key = sinceReviewKey, let reviewed = reviewedCommit, let head = detail?.headOid,
+              changesSinceReview == nil else { return }
+        sinceReviewLoads += 1
+        let load = sinceReviewLoads
+        isLoadingSinceReview = true
+        defer {
+            if load == sinceReviewLoads {
+                isLoadingSinceReview = false
+            }
+        }
+        let started = ContinuousClock.now
+        let client = client
+        let repository = summary.repository
+        do {
+            async let commits = client.pullRequestCommits(repository: repository, number: summary.number)
+            async let comparison = client.compare(repository: repository, base: reviewed, head: head)
+            let changes = try await ChangesSinceReview.make(reviewed: reviewed, commits: commits, comparison: comparison) { sha in
+                try await client.commitFiles(repository: repository, sha: sha)
+            }
+            guard key == sinceReviewKey else { return }
+            loadedSinceReview = (key, changes)
+            sinceReviewFailure = nil
+            let milliseconds = Int((ContinuousClock.now - started) / .milliseconds(1))
+            switch changes {
+            case .files(let files, let baseMerged):
+                log.notice("pull-request: since review files=\(files.count, privacy: .public) baseMerged=\(baseMerged, privacy: .public) in \(milliseconds, privacy: .public) ms")
+            case .unavailable(let reason):
+                log.notice("pull-request: since review unavailable \(String(describing: reason), privacy: .public) in \(milliseconds, privacy: .public) ms")
+            }
+        } catch where Self.isCancellation(error) {
+        } catch {
+            if key == sinceReviewKey {
+                sinceReviewFailure = (key, error.localizedDescription)
+            }
         }
     }
 
