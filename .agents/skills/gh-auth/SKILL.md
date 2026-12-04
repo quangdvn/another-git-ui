@@ -26,7 +26,7 @@ Verified on macOS 27.2 with gh 2.106.0 (two github.com accounts, tokens stored i
      - No accounts gives `{"hosts":{}}`, exit 0, and a notice on stderr.
      - `tokenSource` can be a hosts-file path instead of `keyring`.
      - Old gh fails with `unknown flag: --json`.
-3. **Read a token** with `gh auth token -h <host> -u <login>`; it prints to stdout. This works for inactive accounts too (~170–230 ms). For expiring credentials (`gh auth login --expiring`, gh ≥ 2.103), gh refreshes the token before printing; `--no-refresh` skips that.
+3. **Read a token** with `gh auth token -h <host> -u <login>`; it prints to stdout. This works for inactive accounts too (~170–230 ms). For expiring credentials (`gh auth login --expiring`, gh ≥ 2.103), gh refreshes a token within 10 minutes of its expiry before printing it; `--no-refresh` skips that. `auth status --json` has no expiry field, so read the token again rather than keeping it long.
 4. **Keep tokens in memory only**, in an `actor` keyed by host+login. On HTTP 401:
    - Drop the cached token, read it again once, and retry the request once.
    - If it is still 401, show "Run `gh auth login -h <host>`".

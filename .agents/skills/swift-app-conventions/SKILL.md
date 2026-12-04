@@ -31,6 +31,16 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Load view data with `.task(id:)`, which cancels automatically, and pass cancellation on to requests and child processes.
 - Don't use `Task.detached`, GCD or Combine in new code unless an Apple API requires it.
 - A cancelled task's `for try await` over an `AsyncThrowingStream` ends without throwing. Code after the loop that reports the work done (M8's search windows) must check `Task.checkCancellation()` first.
+- `.task(id:)` cancels the old task when the ID changes, but the store call it made may still finish. Give such loads a generation counter: keep a result only while its key is current, and clear the loading flag only for the latest generation (M9 reviews).
+- Swift 6.4 compiler quirks met here:
+  - `Mutex` is noncopyable: keep it in a `final class …: Sendable`. One holding `[String: Any]` fails region isolation; store `Data`.
+  - Statics read from `@Sendable` closures or a `Canvas` renderer, or passed as function values, need `nonisolated`: a View or a `@MainActor` suite isolates them. Closures captured by `@Sendable` fakes need an explicit `@Sendable` type.
+  - A `nonisolated static func … async` runs off the main actor: the package doesn't enable `NonisolatedNonsendingByDefault`.
+  - `Binding(get:set:)` needs a `@Sendable` setter; use a Button or a `@State` flag. `@Entry` with a closure type warns; wrap the closure in an `Equatable` struct.
+  - A `@MainActor` child closure in `withTaskGroup` crashed the region-isolation checker (run that work in sequence), and a long `map`-built closure crashed the type checker ("failed to produce diagnostic"; give it an explicit type).
+  - `try` and `await` can't sit in a ternary or right of `&&`: compute first. A local named like the function that sets it (`async let changes = changes(…)`) fails: rename it. A case named `none` clashes with `Optional.none`: write `RepositoryAccess.none`.
+  - `"\r\n"` is one `Character`, but `components(separatedBy: "\n")` splits it: cut patches as bytes.
+  - `NSAccessibilityElement` overrides are nonisolated: capture values, then `MainActor.assumeIsolated`.
 - Foundation Models (checked 2026-12-02 on macOS 27.2):
   - The on-device model has an 8,192-token context. It reads about 400 tokens/s and writes much more slowly, so cap answers with `maximumResponseTokens`.
   - Use a new `LanguageModelSession` per request.
@@ -49,6 +59,8 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - Put every side effect behind a protocol injected at the composition root: `CommandRunner`, `HTTPTransport`, `Clock`, `FileStore`.
 - Unit tests use fakes and recorded fixtures, with no network, gh or git. Live smoke tests are opt-in through `AGUI_LIVE=1`.
 - Use Swift Testing (`import Testing`, `@Test`, `#expect`, `#require`). Write parameterized tests for parsers.
+  - A `#require` inside a `#require` is a macro recursion error. Memberwise initializers are internal, so tests that build such models need `@testable import`.
+- Prove each bug fix's test: back the file up to `$TMPDIR`, undo the fix (with Python for regex edits; BSD `sed` has no `\b`), run that one test and see it fail, then restore.
 
 ## UI
 
@@ -84,6 +96,10 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - A row's press (VoiceOver's activate, and Computer Use's indexed click) runs its accessibility action. In a list beside a detail pane, that action selects; navigation goes in the row's menu (M8's stashes jumped away on a press).
 - A detail kept by `.id(<stable ID>)` keeps its `@State` store when its item changes: pass what can change (a stash's `stash@{n}`) as a `let`. An offscreen `NSHostingView` under `swift test` has no accessibility children, so check such identity in a real run.
 - Wrapping text (`.fixedSize(horizontal: false, vertical: true)`) outside a `ScrollView` counts toward the window's minimum height at the narrowest width, where it wraps every few characters. M8's comparison summary made the content 25,420 pt tall, off the screen. Put such text in a `ScrollView`, sized to its content up to a cap (`ComparisonSummary`), and check `NSHostingController(rootView:).sizeThatFits(in: .zero)` in a test. A short note just needs `.lineLimit(n)` without the fixed size: M9's "Since my review" note made the content 1,353 pt tall before (`SinceReviewBar`).
+- A `List` given a selection in the same update that inserts that row draws the row twice and shifts the rows below (BF-21: the restored sidebar selection, while the account groups replaced the loading row). Apply such a selection once the rows settle: the binding hides it until `settledRows`, set from a `Task` in `onChange(initial: true)`, equals the rows.
+- `NavigationSplitView` keeps a sidebar the user widened, so the window's minimum width must fit the sidebar at its widest (BF-05).
+- Tooltips: the app registers `NSInitialToolTipDelay` = 500 ms (BF-08). A segmented `Picker` has no per-segment help: use `NSSegmentedControl.setToolTip(_:forSegment:)`. `.help` on a container overrides its buttons' help. `addToolTip` doesn't retain its owner: pass a static `NSString`.
+- Pass actions through the environment as `Equatable` structs whose `==` compares only their data (`PaneControls`), so a new closure doesn't redraw every reader. `Pill` truncates in the middle: `.fixedSize()` a status chip that must stay whole. `chartXScale(domain:)` doesn't clip marks: plot only what's in the span (Timeline).
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
 - Opening a file at a line in an editor (`Editors.swift`, M8): VS Code and Cursor through their bundled CLI, `<app>/Contents/Resources/app/bin/code --goto <file>:<line>`. A `vscode://file` link makes VS Code ask first (`security.promptForLocalFileProtocolHandling`, on by default), and when VS Code isn't in front, that alert can sit unseen and hold up every later open, its CLI's included (VS Code 1.149, 2026-12-04). Run `xed` with `DEVELOPER_DIR=<the Xcode>/Contents/Developer`.
 
