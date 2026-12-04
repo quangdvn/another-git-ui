@@ -81,6 +81,8 @@ public struct RootView: View {
     @State private var confirmsLinkedFolder = false
     /// The link that asked to add `linkedFolder`, opened again once it's added: an editor's goes on to its file (M8).
     @State private var pendingLink: DeepLink?
+    /// The sidebar's rows as of the last update the list settled on (BF-21).
+    @State private var settledRows: SidebarRows?
     @State private var linkError: String?
     @State private var showsLinkError = false
     @Environment(\.openSettings) private var openSettings
@@ -93,7 +95,7 @@ public struct RootView: View {
     public var body: some View {
         @Bindable var navigation = model.navigation
         NavigationSplitView {
-            List(selection: $navigation.sidebar) {
+            List(selection: sidebarSelection) {
                 Section("Inbox") {
                     ForEach(InboxSection.allCases) { section in
                         let count = model.inbox?.inbox?[section].totalCount ?? 0
@@ -116,6 +118,7 @@ public struct RootView: View {
                         .tag(SidebarItem.setup)
                 }
             }
+            .onChange(of: sidebarRows, initial: true, settle)
             .navigationSplitViewColumnWidth(min: SplitWidths.sidebar, ideal: 220, max: SplitWidths.sidebarMax)
             // A bar, not a plain inset, so rows passing under it fade as they do under the toolbar (BF-16).
             .safeAreaBar(edge: .bottom, spacing: 0) { SidebarFooter() }
@@ -197,6 +200,36 @@ public struct RootView: View {
         .frame(minWidth: SplitWidths.window, minHeight: 540)
         .background(ToolTipsWhenInactive())
         .onAppear { uiLog.notice("window: appeared") }
+    }
+
+    private var sidebarRows: SidebarRows {
+        SidebarRows(isGrouping: model.isGroupingRepositories, pinned: model.repositories.pinned, groups: model.repositoryGroups)
+    }
+
+    /// The list's selection (BF-21). A repository selected in the update that changes the rows, as the place restored
+    /// at launch is when the groups replace the loading row, throws the outline's rows out of step: from it down,
+    /// they're drawn a row too low. So until the list has settled on the new rows, it's shown no repository selected,
+    /// and its own changes are ignored. The turn after, it gets the selection, as from a click. The content shown reads
+    /// the selection itself, so it doesn't change meanwhile.
+    private var sidebarSelection: Binding<SidebarItem?> {
+        Binding {
+            Self.shownSelection(model.navigation.sidebar, rows: sidebarRows, settled: settledRows)
+        } set: { item in
+            guard sidebarRows == settledRows else { return }
+            model.navigation.sidebar = item
+        }
+    }
+
+    /// What the list shows selected: a repository only once the rows it's among have settled; anything else at once.
+    static func shownSelection(_ selection: SidebarItem?, rows: SidebarRows, settled: SidebarRows?) -> SidebarItem? {
+        if case .repository = selection, rows != settled {
+            return nil
+        }
+        return selection
+    }
+
+    private func settle(_: SidebarRows, _ rows: SidebarRows) {
+        Task { settledRows = rows }
     }
 
     /// Pinned repositories first (CR-06), then the others grouped by the account they belong to (CR-03). Each group folds
@@ -399,6 +432,13 @@ public struct RootView: View {
         }
         model.unlink(repository)
     }
+}
+
+/// The sidebar's repository rows (BF-21): pinned ones, each group's, and whether they're still being grouped.
+struct SidebarRows: Equatable {
+    var isGrouping: Bool
+    var pinned: [Repository]
+    var groups: [RepositoryGroup]
 }
 
 /// A repository in the sidebar. Hovering shows a pin button. A pinned repository sits outside its account's group, so it
