@@ -193,6 +193,8 @@ struct PaletteRow: View {
         case .tag: "Tag"
         case .commit: "Commit"
         case .file: "File"
+        case .blame: "Blame"
+        case .lineHistory: "Line history"
         case .jumpToHead, .searchHistory: nil
         }
     }
@@ -216,6 +218,8 @@ struct PaletteRow: View {
             case .tag: "tag"
             case .commit: "smallcircle.filled.circle"
             case .file: "doc.text"
+            case .blame: "person.text.rectangle"
+            case .lineHistory: "text.line.first.and.arrowtriangle.forward"
             case .jumpToHead: "arrow.down.to.line"
             case .searchHistory: "magnifyingglass"
             }

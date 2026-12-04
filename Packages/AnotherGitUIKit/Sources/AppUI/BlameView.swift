@@ -8,7 +8,8 @@ import SwiftUI
 /// What replaces the graph in a repository's window: a file's or some lines' history, a file's blame, or a comparison.
 enum RepositoryDestination: Hashable {
     case history(HistoryScope)
-    case blame(path: String, revision: String)
+    /// A file's blame, scrolled to `line` when there's one (M8).
+    case blame(path: String, revision: String, line: Int? = nil)
     /// Two refs compared; nil for HEAD's branch and the default branch (M8).
     case compare(base: Ref?, head: Ref?)
 }
@@ -17,12 +18,17 @@ enum RepositoryDestination: Hashable {
 /// commit that last changed it; hovering over the gutter shows that commit and its pull request.
 struct BlameView: View {
     @State private var store: BlameStore
+    /// The line to scroll to and mark, from an editor's link (M8).
+    let line: Int?
     let onClose: () -> Void
     @State private var tokens: [[SyntaxToken]] = []
+    @State private var hasScrolled = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.editorOpener) private var editor
 
-    init(store: BlameStore, onClose: @escaping () -> Void) {
+    init(store: BlameStore, line: Int? = nil, onClose: @escaping () -> Void) {
         _store = State(initialValue: store)
+        self.line = line
         self.onClose = onClose
     }
 
@@ -58,9 +64,19 @@ struct BlameView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                ScrollView {
-                    BlameLines(lines: store.lines, owners: store.owners, ages: store.ages, pullRequests: store.pullRequests, tokens: tokens, currentPath: store.path) { openURL($0) }
-                        .padding(.vertical, 8)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        BlameLines(lines: store.lines, owners: store.owners, ages: store.ages, pullRequests: store.pullRequests, tokens: tokens, currentPath: store.path,
+                                   marked: line) { openURL($0) }
+                            .padding(.vertical, 8)
+                    }
+                    .environment(\.editorOpener, editor.flatMap { $0.canOpen(store.path) ? $0 : nil })
+                    // Once the file is read, its line is in the list to scroll to.
+                    .onChange(of: store.lines.count, initial: true) { _, count in
+                        guard let line, !hasScrolled, line <= count else { return }
+                        hasScrolled = true
+                        proxy.scrollTo(line - 1, anchor: .center)
+                    }
                 }
             }
         }
@@ -82,6 +98,8 @@ struct BlameLines: View {
     let pullRequests: [String: CommitPullRequest]
     let tokens: [[SyntaxToken]]
     let currentPath: String
+    /// A line marked as the one asked for, from 1.
+    var marked: Int?
     let openURL: (URL) -> Void
 
     var body: some View {
@@ -99,6 +117,7 @@ struct BlameLines: View {
                     age: owner.flatMap { ages[$0.commit.id] },
                     pullRequest: owner.flatMap { pullRequests[$0.commit.id] },
                     currentPath: currentPath,
+                    isMarked: marked == index + 1,
                     openURL: openURL
                 )
             }
@@ -117,7 +136,9 @@ struct BlameLineRow: View {
     let age: Int?
     let pullRequest: CommitPullRequest?
     let currentPath: String
+    var isMarked = false
     let openURL: (URL) -> Void
+    @Environment(\.editorOpener) private var editor
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -137,6 +158,9 @@ struct BlameLineRow: View {
                             NSPasteboard.general.setString(owner.commit.id, forType: .string)
                         }
                     }
+                    if let editor {
+                        Button(editor.title(line: number)) { editor.open(currentPath, line: number) }
+                    }
                 }
             LineNumber(number: number)
             Text(DiffText.styled(text, tokens: tokens))
@@ -152,6 +176,8 @@ struct BlameLineRow: View {
         .background(alignment: .leading) {
             (age.map(Self.color) ?? Theme.border.opacity(0.5)).frame(width: 4)
         }
+        // A style background fills the safe area, which would spread it under the sidebar.
+        .background(isMarked ? Theme.accent.opacity(0.12) : .clear, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) {
             if startsBlock, number > 1 {
                 Rectangle().fill(Theme.border).frame(height: 1)
@@ -170,6 +196,9 @@ struct BlameLineRow: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(owner.commit.id, forType: .string)
                 }
+            }
+            if let editor {
+                Button(editor.title(line: number)) { editor.open(currentPath, line: number) }
             }
         }
     }

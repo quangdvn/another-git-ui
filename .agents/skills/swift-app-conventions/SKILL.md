@@ -83,6 +83,7 @@ description: Use when writing or reviewing Swift/SwiftUI code in this repo - mod
 - A detail kept by `.id(<stable ID>)` keeps its `@State` store when its item changes: pass what can change (a stash's `stash@{n}`) as a `let`. An offscreen `NSHostingView` under `swift test` has no accessibility children, so check such identity in a real run.
 - Wrapping text (`.fixedSize(horizontal: false, vertical: true)`) outside a `ScrollView` counts toward the window's minimum height at the narrowest width, where it wraps every few characters. M8's comparison summary made the content 25,420 pt tall, off the screen. Put such text in a `ScrollView`, sized to its content up to a cap (`ComparisonSummary`), and check `NSHostingController(rootView:).sizeThatFits(in: .zero)` in a test.
 - GitHub markdown: render the API's `bodyHTML` in a SwiftUI `WebView` with JavaScript disabled, and open links in the default browser.
+- Opening a file at a line in an editor (`Editors.swift`, M8): VS Code and Cursor through their bundled CLI, `<app>/Contents/Resources/app/bin/code --goto <file>:<line>`. A `vscode://file` link makes VS Code ask first (`security.promptForLocalFileProtocolHandling`, on by default), and when VS Code isn't in front, that alert can sit unseen and hold up every later open, its CLI's included (VS Code 1.149, 2026-12-04). Run `xed` with `DEVELOPER_DIR=<the Xcode>/Contents/Developer`.
 
 ## Design (CR-01: Claude-style content on Liquid Glass)
 

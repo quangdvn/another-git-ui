@@ -135,4 +135,30 @@ import Testing
         view.setActions(onComment: nil, onHistory: nil, offersLineHistory: true)
         #expect(actions().isEmpty)
     }
+
+    /// M8: in a checkout's diff, a line the file still has opens in the editor at its new number; a removed line, a
+    /// file the checkout no longer has, and a pull request's diff have no editor item.
+    @Test func aCheckoutsDiffOpensItsLinesInTheEditor() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "agui-editor-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: root.appending(path: "a.swift"))
+        let editor = EditorOpener(root: root.path, editor: Editor(kind: .vsCode, application: URL(fileURLWithPath: "/Applications/Visual Studio Code.app")))
+        let view = DiffSegmentView()
+        view.show(path: "a.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        let text = try #require(view.textViews.first)
+        let elements = (view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+
+        view.setActions(onComment: nil, onHistory: nil, offersLineHistory: true, editor: editor)
+        // one, -two, +TWO, three, four
+        #expect((0..<5).map { text.editorLine(row: $0) } == [1, nil, 2, 3, 4])
+        #expect(elements.first?.accessibilityCustomActions()?.map(\.name) == ["Open in Visual Studio Code at Line 1"])
+        #expect(elements[1].accessibilityCustomActions()?.isEmpty == true)
+
+        view.show(path: "gone.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        #expect(view.textViews.first?.editorLine(row: 0) == nil)
+        view.show(path: "a.swift", segment: DiffSegment(layout: .unified, lines: Self.hunk.lines), tokens: [:])
+        view.setActions(onComment: nil, onHistory: nil, offersLineHistory: true, editor: nil)
+        #expect(view.textViews.first?.editorLine(row: 0) == nil)
+    }
 }

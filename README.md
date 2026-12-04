@@ -120,6 +120,8 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 
 - `another-git-ui://pr/<owner>/<repo>/<number>` opens a pull request. If it's in your inbox it's selected in its section; otherwise it's looked up with the account the app is showing.
 - `another-git-ui://repo?path=<folder>` opens a linked repository. For a folder that isn't linked yet, the app asks before it runs git there, because any app or web page can send a link.
+- `another-git-ui://blame?line=<n>&path=<file>` opens a file's blame at that line, and `another-git-ui://history?line=<n>&path=<file>` the line's history (without `line`, the file's). `path` comes last, so a file name can hold `&` or `#`. A file whose repository isn't linked yet asks first, as above.
+  - **Settings ▸ Editors** has a VS Code task and a JetBrains External Tool that send these links for the line you're on. It also picks the editor that **Open in …** uses, at the line, from a blame, a history or a diff.
 - From a terminal: `open "another-git-ui://pr/octo-org/app/42"`.
 
 ## Summaries

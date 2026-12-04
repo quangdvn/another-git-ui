@@ -64,6 +64,7 @@ public struct SettingsView: View {
             }
             UpdatesSection(updates: model.updates)
             AutolinksSection(autolinks: model.customAutolinks, save: model.setCustomAutolinks)
+            EditorsSection(installed: Editor.installed)
             Section {
                 TextField("Path", text: $ghPathOverride, prompt: Text("Find automatically"))
                     .font(Theme.code)
@@ -147,6 +148,107 @@ struct UpdatesSection: View {
             "You have \(updates.currentVersion)."
         }
         return "\(status) The check reads this app's latest release on GitHub, without your token. Nothing is downloaded or installed."
+    }
+}
+
+/// The editor that opens folders and files, and what an editor runs to open the app at its line (M8).
+struct EditorsSection: View {
+    let installed: [Editor]
+    @AppStorage(SettingsKey.editor) private var editorID = ""
+
+    var body: some View {
+        Section {
+            if installed.isEmpty {
+                LabeledContent("Open files in", value: "Finder: no editor found")
+            } else {
+                Picker("Open files in", selection: Binding(get: { Editor.chosen(editorID, among: installed)?.id ?? "" }, set: { editorID = $0 })) {
+                    ForEach(installed) { Text($0.name).tag($0.id) }
+                }
+            }
+            SnippetBox(title: "VS Code tasks", caption: "Paste into Tasks: Open User Tasks, then run one with Tasks: Run Task.", text: Self.vsCodeTasks)
+            SnippetBox(title: "JetBrains External Tools",
+                       caption: "Settings ▸ Tools ▸ External Tools ▸ +, once for each: Program open, and these Arguments.", text: Self.jetBrainsArguments)
+        } header: {
+            Text("Editors")
+        } footer: {
+            Text("Open in the editor, from a blame, a history or a diff, opens the file at that line. The tasks and tools open the app at the line you're on in your editor. Blame and history count lines as of the last commit, so lines added or removed above it and not committed shift it. Xcode can't pass the file and line.")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    static let vsCodeTasks = """
+        {
+          "version": "2.0.0",
+          "tasks": [
+            {
+              "label": "Blame in Another Git UI",
+              "type": "process",
+              "command": "open",
+              "args": ["another-git-ui://blame?line=${lineNumber}&path=${file}"],
+              "presentation": { "reveal": "never" },
+              "problemMatcher": []
+            },
+            {
+              "label": "Line History in Another Git UI",
+              "type": "process",
+              "command": "open",
+              "args": ["another-git-ui://history?line=${lineNumber}&path=${file}"],
+              "presentation": { "reveal": "never" },
+              "problemMatcher": []
+            }
+          ]
+        }
+        """
+
+    static let jetBrainsArguments = """
+        "another-git-ui://blame?line=$LineNumber$&path=$FilePath$"
+        "another-git-ui://history?line=$LineNumber$&path=$FilePath$"
+        """
+}
+
+/// Text to paste somewhere else, shown as it is, and a button that copies it.
+struct SnippetBox: View {
+    let title: String
+    let caption: String
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button(copied ? "Copied" : "Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    copied = true
+                }
+                .accessibilityLabel("Copy the \(title)")
+            }
+            ScrollView([.horizontal, .vertical]) {
+                Text(text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
+                    .fixedSize()
+                    .padding(8)
+            }
+            .defaultScrollAnchor(.topLeading)
+            .frame(height: min(CGFloat(text.split(separator: "\n").count) * 14 + 18, 160))
+            .background(Theme.sunken, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
     }
 }
 

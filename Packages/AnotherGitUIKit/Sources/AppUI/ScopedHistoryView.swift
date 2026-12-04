@@ -12,6 +12,7 @@ struct ScopedHistoryView: View {
     let onOpen: (RepositoryDestination) -> Void
     let onClose: () -> Void
     @State private var selection: String?
+    @Environment(\.editorOpener) private var editor
 
     init(store: ScopedHistoryStore, repository: RepositoryStore, onOpen: @escaping (RepositoryDestination) -> Void, onClose: @escaping () -> Void) {
         _store = State(initialValue: store)
@@ -37,6 +38,10 @@ struct ScopedHistoryView: View {
                     ProgressView().controlSize(.small)
                 }
                 Spacer()
+                if let editor, editor.canOpen(store.scope.path) {
+                    Button("Open in \(editor.name)") { editor.open(store.scope.path, line: firstLine) }
+                        .help(editor.title(line: firstLine))
+                }
                 Button("Done", action: onClose)
                     .keyboardShortcut(.cancelAction)
             }
@@ -67,6 +72,12 @@ struct ScopedHistoryView: View {
     private var isLines: Bool {
         guard case .lines = store.scope else { return false }
         return true
+    }
+
+    /// Where the editor opens the file: the first of the lines, or the top.
+    private var firstLine: Int {
+        guard case .lines(_, let lines, _) = store.scope else { return 1 }
+        return lines.lowerBound
     }
 
     private var title: String {
