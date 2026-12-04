@@ -548,6 +548,56 @@ import Testing
         #expect(store.neighbour(of: id(1), by: 1) == id(2))
     }
 
+    /// BF-22: after a commit moves HEAD and the graph reloads, the working changes' row goes on following the working
+    /// tree, whose edits are reported as before.
+    @Test func theWorkingRowFollowsEditsAfterACommitMovesHead() async throws {
+        let id: @Sendable (Int) -> String = { String(format: "%040x", $0) }
+        let status = Mutex("1 .M N... 100644 100644 100644 aaa aaa notes.txt\0? draft.md\0? probe.md\0")
+        let head = Mutex(2)
+        let runner = FakeCommandRunner { command in
+            let arguments = command.arguments
+            if arguments.contains("--show-toplevel") {
+                return .exited(0, stdout: "false\nsha1\n/work/hello/.git\n/work/hello\n")
+            }
+            if arguments.contains("symbolic-ref") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: "main\n") : .exited(1)
+            }
+            if arguments.contains("--verify") {
+                return arguments.last == "HEAD" ? .exited(0, stdout: id(head.withLock { $0 }) + "\n") : .exited(1)
+            }
+            if arguments.contains("status") {
+                return .exited(0, stdout: status.withLock { $0 })
+            }
+            if arguments.contains("log") {
+                let tip = head.withLock { $0 }
+                // HEAD's commit is `tip`; a commit made on top of it has the next number.
+                let commits = (tip == 2 ? [(2, 3, "HEAD -> refs/heads/main"), (3, 0, "")] : [(4, 2, "HEAD -> refs/heads/main"), (2, 3, ""), (3, 0, "")]).map { index, parent, refs in
+                    [id(index), parent > 0 ? id(parent) : "", "Ada", "ada@example.com", "1700000000", refs, "commit \(index)"].joined(separator: "\0")
+                }
+                return .exited(0, stdout: commits.map { $0 + "\0" }.joined())
+            }
+            return .exited(0)
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.appeared()
+        #expect(store.working?.status.untracked == 2)
+        #expect(store.working?.headID == id(2))
+
+        // A commit: HEAD moves on, and the changes it took are gone from the status.
+        head.withLock { $0 = 4 }
+        status.withLock { $0 = "? probe.md\0" }
+        await store.gitChanged()
+        #expect(store.working?.headID == id(4))
+        #expect(store.working?.status.untracked == 1)
+        #expect(store.working?.status.unstaged == 0)
+
+        // Then the probe file goes.
+        status.withLock { $0 = "? a.md\0? b.md\0" }
+        await store.workingTreeEdited(WorkingTreeEdits(touchesIndex: true))
+        #expect(store.working?.status.untracked == 2)
+        #expect(store.working?.headID == id(4))
+    }
+
     /// M7 step 5: numbers named in messages are looked up together, one query per repository, each once; one that failed
     /// is asked again. The parser has the repository's remote, the user's patterns and the repository's own.
     @Test func referencesAreLookedUpTogetherOncePerRepository() async throws {

@@ -203,8 +203,8 @@ struct RepositoryView: View {
                     let columns = max(store.graphColumns, store.working?.graph.width ?? 1)
                     ForEach(store.rows) { row in
                         let working = store.working?.headID == row.id ? store.working : nil
-                        if let working {
-                            WorkingChangesRowView(working: working, columns: columns, isSelected: selection == WorkingRow.id)
+                        if working != nil {
+                            LiveWorkingRow(store: store, headID: row.id, isSelected: selection == WorkingRow.id)
                                 .id(WorkingRow.id)
                                 .contentShape(.rect)
                                 .onTapGesture {
@@ -393,6 +393,21 @@ struct RepositoryView: View {
             Task { await store.loadMore() }
         }
         return .handled
+    }
+}
+
+/// The working changes' row, reading the store's `working` in its own `body`, so the counts it shows are the store's now.
+/// Handed `working` by the lazy list's closure, a row built while the graph reloaded kept the counts it was built with,
+/// and never heard of the fresh ones (BF-22).
+private struct LiveWorkingRow: View {
+    let store: RepositoryStore
+    let headID: String
+    let isSelected: Bool
+
+    var body: some View {
+        if let working = store.working, working.headID == headID {
+            WorkingChangesRowView(working: working, columns: max(store.graphColumns, working.graph.width), isSelected: isSelected)
+        }
     }
 }
 
