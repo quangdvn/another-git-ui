@@ -29,6 +29,7 @@ The screenshots come from the app's snapshot tests and use made-up data.
   - the uncommitted changes above HEAD, staged, not staged and untracked, read-only and with Explain;
   - links in commit messages: `#123`, `owner/repo#123`, commit IDs, URLs, and your own patterns (Settings ▸ Autolinks);
   - file and line history, and blame with the pull request behind each line;
+  - a timeline of the repository's or a file's commits, a row per person, each dot sized by its change;
   - comparing branches;
   - history and blame of a file on GitHub without a clone.
 - **Everywhere:**

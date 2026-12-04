@@ -162,6 +162,76 @@ final class GatedModel: TextModel {
         #expect(reads() == [3, 2])
     }
 
+    /// M8 step 7: the Timeline tab reads HEAD's newest commits with their sizes when first shown, and again only once
+    /// HEAD has moved, as Contributors does.
+    @Test func theTimelineIsReadWhenShownAndAgainOnceHeadMoves() async throws {
+        let head = Mutex(Self.a)
+        let timeline = "\u{1E}\(Self.a)\0Ada\0ada@example.com\01700000300\0Merge the graph\0\n3\t1\tREADME.md\0"
+            + "\u{1E}\(Self.b)\0Bo\0bo@example.com\01700000200\0Topic work\0\n2\t0\tsrc/a.swift\0-\t-\tlogo.png\0"
+        let runner = Self.runner { arguments in
+            if arguments.suffix(2) == ["--end-of-options", "HEAD"] || arguments.suffix(3) == ["-q", "--verify", "HEAD"] {
+                return .exited(0, stdout: head.withLock { $0 } + "\n")
+            }
+            return arguments.contains("--numstat") && arguments.contains("--use-mailmap") ? .exited(0, stdout: timeline) : nil
+        }
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: runner))
+        await store.load()
+        let reads = { runner.commands.count { $0.arguments.contains("--numstat") && $0.arguments.contains("--use-mailmap") } }
+        #expect(reads() == 0)
+
+        store.tab = .timeline
+        await store.loadTab()
+        #expect(store.timeline?.map(\.id) == [Self.a, Self.b])
+        #expect(store.timeline?.map(\.size) == [ChangeSize(added: 3, deleted: 1, files: 1), ChangeSize(added: 2, deleted: 0, files: 2)])
+        #expect(store.timelineIsTruncated == false)
+        #expect(runner.commands.last { $0.arguments.contains("--numstat") }?.arguments.contains(String(RepositoryStore.timelineLimit + 1)) == true)
+
+        await store.load()
+        await store.loadTab()
+        #expect(reads() == 1)
+        head.withLock { $0 = Self.b }
+        await store.load()
+        await store.loadTab()
+        #expect(reads() == 2)
+    }
+
+    /// M8 step 7: a row per person, the busiest first; past the cap, everyone else shares the last row. Two people
+    /// with one name keep a row each, told apart by their email. A dot grows with the square root of its lines.
+    @Test func theTimelineGivesTheBusiestPeopleARowEach() {
+        func commits(_ name: String, _ email: String, _ count: Int) -> [TimelineCommit] {
+            (0..<count).map { TimelineCommit(id: "\(email)-\($0)", authorName: name, authorEmail: email, date: Date(timeIntervalSince1970: Double($0)), subject: "s",
+                                             size: ChangeSize(added: 1, deleted: 0, files: 1)) }
+        }
+        let all = commits("Ada", "ada@example.com", 5) + commits("Ada", "ada@work.example", 4) + commits("Bo", "BO@example.com", 3)
+            + commits("Cy", "cy@example.com", 1) + commits("Di", "di@example.com", 1)
+        let layout = TimelineLayout(all, maxRows: 4)
+        #expect(layout.rows.map(\.title) == ["Ada <ada@example.com>", "Ada <ada@work.example>", "Bo", "2 others"])
+        #expect(layout.rows.map(\.commits) == [5, 4, 3, 2])
+        #expect(layout.row(of: all[9]) == "Bo")
+        #expect(layout.row(of: all[12]) == "2 others")
+        #expect(TimelineLayout(all).rows.count == 5)
+
+        // An author git took with an empty email keeps their own row, apart from everyone else's (review).
+        let bot = commits("Bot", "", 2)
+        let small = TimelineLayout(commits("Ada", "ada@example.com", 3) + bot + commits("Bo", "bo@example.com", 1))
+        #expect(small.rows.map(\.title) == ["Ada", "Bot", "Bo"])
+        #expect(small.rowIndex(of: bot[0]) == 1)
+
+        // A chart spans from the 1st percentile: one stray 2019 date among 200 recent ones doesn't squeeze the rest.
+        let day = 86_400.0
+        let recent = (0..<200).map { Date(timeIntervalSince1970: 1_780_000_000 + Double($0) * day) }
+        let stray = Date(timeIntervalSince1970: 1_561_000_000)
+        #expect(TimelineLayout.span(of: recent + [stray]) == recent[0]...recent[199])
+        // Without stray dates, every commit is drawn, the oldest included, however many there are (review).
+        let hourly = (0..<150).map { Date(timeIntervalSince1970: 1_780_000_000 + Double($0) * 3_600) }
+        #expect(TimelineLayout.span(of: hourly) == hourly[0]...hourly[149])
+        #expect(TimelineLayout.span(of: [recent[0]]) == recent[0].addingTimeInterval(-day)...recent[0])
+
+        #expect(TimelineLayout.dotArea(ChangeSize(added: 0, deleted: 0, files: 1)) == 20)
+        #expect(TimelineLayout.dotArea(ChangeSize(added: 60, deleted: 40, files: 3)) == 70)
+        #expect(TimelineLayout.dotArea(ChangeSize(added: 1_000_000, deleted: 0, files: 9)) == 500)
+    }
+
     /// M8 step 3: the contributors in view share one lookup of their newest commits' authors. One whose newest commit
     /// GitHub doesn't have gets BF-20's pushed commit; one without even that is asked again after the next load, which
     /// a push brings (review). Their answers, for the mapped email, stay out of CR-17's pictures for commit headers,

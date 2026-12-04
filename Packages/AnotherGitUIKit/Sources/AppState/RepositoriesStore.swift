@@ -241,6 +241,9 @@ public final class RepositoryStore {
     public internal(set) var stashList: [Stash]?
     public internal(set) var worktreeList: [Worktree]?
     public internal(set) var contributorList: [Contributor]?
+    /// HEAD's newest commits for the Timeline tab, up to `timelineLimit`, and whether it has more (M8).
+    public internal(set) var timeline: [TimelineCommit]?
+    public internal(set) var timelineIsTruncated = false
     /// Why a tab's list couldn't be read, until it's read again (M8).
     public internal(set) var tabProblems: [RepositoryTab: String] = [:]
     /// Each tag's GitHub release, looked up for the rows in view: nil once looked up when it has none (M8).
@@ -261,6 +264,8 @@ public final class RepositoryStore {
     @ObservationIgnored var avatarsUnknown: [String: Contributor] = [:]
     /// The HEAD commit the contributors were counted at; they're counted again only once it moves.
     @ObservationIgnored var contributorsHead: String?
+    /// The HEAD commit the timeline was read at; it's read again only once it moves.
+    @ObservationIgnored var timelineHead: String?
     /// The user's autolink patterns (Settings ▸ Autolinks), set by the app.
     public var userAutolinks: [CustomAutolink] = [] {
         didSet {

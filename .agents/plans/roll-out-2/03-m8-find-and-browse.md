@@ -296,12 +296,37 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - "Open in Cursor" from the history header ran `cursor --goto` and opened the file at Ln 30, Col 1, its path's space, `&`, `#` and `é` intact.
        - VS Code itself: the first test, through the old `vscode://` link, left its prompt open. It's to be answered by the owner, so `code --goto` wasn't seen from VS Code in this run; Cursor ran the same CLI.
      - The full suite: 438 tests, zero warnings.
-7. [ ] (Could) Timeline: a chart of a file's or the repository's commits over time, with one row per author. A dot's size is the change's size, and selecting a dot opens the commit. It's drawn with Swift Charts.
+7. [x] (Could) Timeline: a chart of a file's or the repository's commits over time, with one row per author. A dot's size is the change's size, and selecting a dot opens the commit. It's drawn with Swift Charts.
    - Amended after measuring (2026-12-03, git/git):
      - Sizes for the whole history take 36 s (`log --numstat`).
      - A file's whole history with sizes takes 1.4 s (`builtin/log.c`, with `--follow`), and the repository's newest 2,000 commits 1.2 s.
      - So the repository chart shows the newest 2,000 commits; a file's shows its whole history.
    → verify: snapshot, light and dark; on git/git, the repository chart measured
+   - Done 2026-12-04 (`feat/timeline`):
+     - **GitEngine:** `timeline` reads, in one `log --use-mailmap --numstat -z`, each commit's author, date, subject and size, merges against their first parent. A file's follows renames. It reads one more than asked, to say whether there are more.
+     - **Where:**
+       - the repository's new Timeline tab, HEAD's newest 2,000 commits, read when the tab is first shown and again once HEAD moves;
+       - a "Commits | Timeline" switch in a file's history, its whole history.
+       - With seven tabs, the tab bar becomes a menu where the column is too narrow for the segments, rather than widen the window.
+     - **The chart:**
+       - a row per person, after `.mailmap`, busiest first; past 12, everyone else shares a last row;
+       - a dot's area grows with the square root of its lines changed;
+       - hovering shows the commit, and a click opens it: in History from the tab, and selected and scrolled to in the file's list.
+       - A few commits whose author dates are far older than the rest aren't drawn, and the caption says how many: git/git's newest 2,000 hold one from 2019 among 2025–26 ones.
+     - **From the code review**, each with a test that fails without its fix:
+       - A file's history paged with `--skip`, which `--follow` can't do: `--skip` counts every commit git walks and skips the renames among them, so pages repeated commits, then stopped at the rename. The list now reads again from the start for more, and a commit chosen on the timeline is read up to at once.
+       - The timeline's failure hid the list. It's now its own.
+       - An unborn HEAD emptied a file's timeline opened from a commit.
+       - An author with an empty email shared the others' row ID.
+       - The date range left out the oldest 1% of every history, its first commit included. It now cuts only dates far from the rest.
+       - A row clicked while the list read back to a chosen commit was scrolled away from once the read landed. Only a target that's still the selection is scrolled to now (seen in a real run).
+     - **Measured on git/git** in the installed Release build:
+       - the Timeline tab read 2,000 commits in 1,504–1,561 ms;
+       - `builtin/log.c`'s timeline read 612 commits back to 2005 in 1,376 ms, across its two renames.
+       - A click on Linus Torvalds' 2006 dot read the list back from 500 commits to that one, then selected and scrolled to "Add "named object array" concept".
+       - `Makefile`'s 2,369 commits, back to April 2005, read in 1,575 ms. A click on its oldest dot, then on the list's second row before the read landed, left the list at the top with that row shown.
+     - **This repository:** the tab read 120 commits in 97 ms, its first commit drawn. A dot opened its commit in History. README.md's timeline showed its 16 commits, as `git log --follow` does, and a dot selected #31 in the list.
+     - Snapshots in light and dark. The full suite: 448 tests, zero warnings.
 
 ## Done when
 

@@ -8,14 +8,24 @@ struct RepositoryTabBar: View {
     let store: RepositoryStore
 
     var body: some View {
+        // The segments when the column has room for them, else a menu, so the tabs never make the window wider.
+        ViewThatFits(in: .horizontal) {
+            picker
+                .pickerStyle(.segmented)
+                .fixedSize()
+            picker
+                .pickerStyle(.menu)
+                .fixedSize()
+        }
+    }
+
+    private var picker: some View {
         Picker("Show", selection: Binding(get: { store.tab }, set: { store.tab = $0 })) {
             ForEach(RepositoryTab.allCases) { tab in
                 Text(tab.title).tag(tab)
             }
         }
-        .pickerStyle(.segmented)
         .labelsHidden()
-        .fixedSize()
     }
 }
 
