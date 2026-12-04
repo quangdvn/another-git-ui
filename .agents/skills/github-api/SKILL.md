@@ -82,6 +82,13 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.
   - Auto-merge requires the repo setting (`autoMergeAllowed`, off in this repo) and a merge that is actually blocked (`mergeStateStatus` other than `CLEAN`).
 - **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event. GitHub's error text is "Review Can not approve your own pull request".
+- **Up Next and review at scale** (checked 2026-12-04):
+  - Single fields, no connection: `PullRequest.viewerLatestReview { state submittedAt commit { oid } }`, `viewerLatestReviewRequest`, `isReadByViewer`, `viewerCanApplySuggestion`. The inbox search with these, `mergeStateStatus`, `repository { viewerPermission }` and the last 5 `REVIEW_REQUESTED_EVENT`s still costs 1 point a section.
+  - `MergeStateStatus`: CLEAN, HAS_HOOKS, UNSTABLE (non-passing checks), BLOCKED, BEHIND, DIRTY (conflicts), UNKNOWN (not worked out yet).
+  - Every app author is `__typename` `Bot` with its slug as `login`, such as `copilot-swe-agent`, `claude` or `dependabot`, never `…[bot]`.
+  - Copilot's review marks are on `PullRequestReviewComment`: `isCopilotCodeReview` and `copilotCodeReviewSeverity` (LOW, MEDIUM, HIGH). No mutation applies a PR suggestion (only issue suggestions), so commit with `createCommitOnBranch`.
+  - REST `compare` takes `base...head` only; `base..head` is a 404.
+  - The 50 most recently updated open PRs with `files(first: 100) { nodes { path } }` cost 1 point, 1.3–2.1 s on repositories with about 3,000 open PRs.
 - **Reviews, verified 2026-12-01 on a throwaway PR:**
   - `latestReviews` leaves out the PR author's own reviews.
   - REST single comments and replies each create a `COMMENTED` review with an empty body.
