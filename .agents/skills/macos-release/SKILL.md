@@ -20,7 +20,7 @@ Releases are public on GitHub (CR-14, owner decision 2026-12-03): a tag, notes, 
    - it zips with `ditto` and attaches `AnotherGitUI-X.Y.Z.zip` to a **draft** release whose notes start with the download steps and the SHA-256, then GitHub's generated list of changes.
    - Watch it with `GH_TOKEN=… gh run list --workflow release.yml --limit 1`, then `gh run view <id>`.
 4. Check the draft's zip:
-   - `gh release download vX.Y.Z -p '*.zip' -D <dir>`;
+   - `gh release download vX.Y.Z -R quangdvn/another-git-ui -p '*.zip' -D <dir>` (without `-R`, `gh` fails with "not a git repository" outside the checkout);
    - its SHA-256 equals the one in the notes;
    - after `ditto -x -k`, `codesign --verify --deep --strict` passes, `codesign -dv` shows `adhoc,runtime` and `TeamIdentifier=not set`, `lipo -archs` prints `x86_64 arm64`, `codesign -d --entitlements -` has no sandbox, and `CFBundleShortVersionString` is X.Y.Z.
 5. Install that exact app (skill `xcode-build-test`) and real-run it: the version, the icon, the main screens, and what the release adds.
