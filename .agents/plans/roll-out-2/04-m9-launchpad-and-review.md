@@ -184,6 +184,23 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
      - There's still no mutation that applies a pull request suggestion; the only one is for issues. `PullRequest.viewerCanApplySuggestion` says whether to offer the button.
      - Only suggestions in current threads, on the new side, can be applied. Two that overlap can't go in the same commit.
    → verify: grouping tests; applying on a throwaway PR in this repo, then checking the commit's diff
+   - Part one done 2026-12-04 (`feat/bot-threads`), grouping. Apply suggestions is part two.
+     - **GitHubAPI:**
+       - Each review comment says whether an app wrote it (its author's `__typename` is `Bot`), and has Copilot's marks.
+       - github.com has those fields, checked live on microsoft/vscode#351978: Bot `copilot-pull-request-reviewer`, `isCopilotCodeReview: true`, `copilotCodeReviewSeverity: MEDIUM`. Another server (GHE.com, GHES) is asked once a launch whether it has the `CopilotCodeReviewSeverity` type. A failed answer counts as no.
+     - **AppState:** `ThreadGroup.make` puts each thread in its first comment's author's group: people, Copilot (by its mark, or by its app's name where a server has no marks) or other bots. A bot's resolved and outdated threads are kept apart.
+     - **AppUI:**
+       - The overview's review threads come in groups, headed "People · 4", "Copilot · 6" and "Other bots · 1" once any bot has a thread. Each bot group's resolved and outdated threads fold under "N resolved or outdated".
+       - Copilot's threads carry a High, Medium or Low pill.
+       - In the diff, a bot's outdated thread starts folded too.
+     - **Real run** of the installed Release build, read-only:
+       - microsoft/vscode#351809 (merged, "threads=10"): "People · 4", all shown though settled, then "Copilot · 6" folded. Unfolded, the pills read Medium, Medium, High, Medium, High, Medium. In the Files tab, the Copilot threads showed "2 comments · High · Outdated · Resolved", folded behind Show.
+       - microsoft/vscode#351933 (open): "Copilot · 8", all current and unfolded: High ×3, Medium ×5.
+       - github.com asked no host features first.
+     - **From the code review** (each fix with a test that failed before it):
+       - The first version read the server's host features. They also ask `/agents/tasks`, so the first load on another server waited on two requests, and a failed read was repeated after every action. It also broke a test of the requests made on such a server. It's now the one type, once a launch.
+       - Unresolving a folded thread left it folded with no Show, as the diff keeps a thread's view by its ID. That was older than this step. A thread now unfolds when it's unresolved, and a folded one always offers Show. A test hosts the view in a window, as the app does.
+     - Snapshots in light and dark. The full suite: 520 tests, zero warnings.
 6. [ ] Better Explain (QA F22: weak summaries on real PRs).
    - On-device, each changed file gets a one-sentence summary (what, why, risk), and the PR's summary is built from those. The work is split to fit the model's context, read at run time (`contextSize`).
    - Code never leaves the Mac. The work is cancellable, shows progress, and is cached per head SHA.

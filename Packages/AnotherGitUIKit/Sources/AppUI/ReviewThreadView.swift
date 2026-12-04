@@ -14,7 +14,8 @@ struct ReviewThreadView: View {
     init(thread: PullRequestDetail.ReviewThread, store: PullRequestStore?) {
         self.thread = thread
         self.store = store
-        _isExpanded = State(initialValue: !thread.isResolved)
+        // A bot's outdated thread starts folded too (M9).
+        _isExpanded = State(initialValue: !thread.isResolved && !thread.isSettledBotThread)
     }
 
     var body: some View {
@@ -25,6 +26,9 @@ struct ReviewThreadView: View {
                 Text(thread.comments.count == 1 ? "1 comment" : "\(thread.comments.count) comments")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
+                if let severity = thread.copilotSeverity {
+                    CopilotSeverityPill(severity: severity)
+                }
                 if thread.isOutdated {
                     Pill("Outdated", color: Theme.textTertiary)
                 }
@@ -32,7 +36,8 @@ struct ReviewThreadView: View {
                     Pill("Resolved", systemImage: "checkmark", color: Theme.success)
                 }
                 Spacer()
-                if thread.isResolved {
+                // A folded thread can always be opened, whatever changed since it folded.
+                if !isExpanded || thread.isResolved || thread.isSettledBotThread {
                     Button(isExpanded ? "Hide" : "Show") { isExpanded.toggle() }
                         .buttonStyle(.plain)
                         .font(.caption)
@@ -74,6 +79,10 @@ struct ReviewThreadView: View {
         .padding(.leading, LineNumber.width * 2 + 16)
         .padding(.trailing, 16)
         .padding(.vertical, 8)
+        // The view outlives Resolve and Unresolve, as the diff keeps it by the thread's ID: it folds and unfolds with them.
+        .onChange(of: thread.isResolved) { _, isResolved in
+            isExpanded = !isResolved && !thread.isSettledBotThread
+        }
     }
 
     private func send(_ store: PullRequestStore) async {

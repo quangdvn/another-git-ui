@@ -32,6 +32,11 @@ public struct GitHubHost: Sendable, Hashable {
         self.restBase = restBase
         self.graphQLURL = graphQLURL
     }
+
+    /// github.com itself, which gets GitHub's new features first; GHE.com and GHES servers are asked (`HostFeatures`).
+    public var isGitHubCom: Bool {
+        name == "github.com"
+    }
 }
 
 /// One `x-ratelimit-*` reading. GitHub sends a separate budget per resource (`core`, `graphql`, `search`, …).

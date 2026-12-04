@@ -67,6 +67,8 @@ public actor GitHubClient {
     private var etags: [URL: (etag: String, body: Data)] = [:]
     public private(set) var rateLimits: [String: RateLimit] = [:]
     private var hostFeaturesTask: Task<HostFeatures, any Error>?
+    /// Whether the server has Copilot's marks on review comments, asked once a launch (M9).
+    private var copilotReviewFieldsTask: Task<Bool, Never>?
     /// Set when the server answered `merge-async` with 404, so later merges go straight to GraphQL.
     var asyncMergeMissing = false
 
@@ -92,6 +94,35 @@ public actor GitHubClient {
                 hostFeaturesTask = nil
             }
             throw error
+        }
+    }
+
+    /// Whether review comments have Copilot's marks (`isCopilotCodeReview`, `copilotCodeReviewSeverity`) on this server, so
+    /// the pull request query may ask for them: a query with a field the server lacks fails whole. github.com has them;
+    /// another server is asked for the one type, once a launch, and a failed answer counts as no, so a pull request's
+    /// reloads after each action don't ask again.
+    public func hasCopilotReviewFields() async -> Bool {
+        guard !host.isGitHubCom else { return true }
+        if let task = copilotReviewFieldsTask {
+            return await task.value
+        }
+        let task = Task { await self.readCopilotReviewFields() }
+        copilotReviewFieldsTask = task
+        return await task.value
+    }
+
+    private func readCopilotReviewFields() async -> Bool {
+        struct Named: Decodable { var name: String }
+        struct Types: Decodable { var copilotReview: Named? }
+        do {
+            let types = try await graphQL(
+                #"query CopilotReviewFields { copilotReview: __type(name: "CopilotCodeReviewSeverity") { name } }"#, as: Types.self
+            ).data
+            log.notice("copilot-review-fields: \(types.copilotReview != nil, privacy: .public)")
+            return types.copilotReview != nil
+        } catch {
+            log.error("copilot-review-fields: lookup failed, so none: \(String(describing: error), privacy: .private)")
+            return false
         }
     }
 
