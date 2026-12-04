@@ -53,6 +53,7 @@ description: Use when implementing, testing or debugging local git features in t
 | Stashes (M8) | `stash list -z --format=%gd%x00%H%x00%P%x00%ct%x00%gs` prints nothing and exits 0 when there are none. A stash's files: the commit-changes recipe against its first parent, plus its third parent (the untracked files, if any) as a root commit. `stash show -p` ignores `--src-prefix`/`--dst-prefix` |
 | Contributors (M8) | `log --use-mailmap -z --format=%H%x00%aN%x00%aE%x00%at HEAD --`, counted in the app (0.9 s on git/git, like `shortlog -sne`, which prints prose). The first record per person is their newest commit |
 | Commit-graph present? | `rev-parse --git-path objects/info` (relative to R in a worktree), then look for `commit-graph` or `commit-graphs/commit-graph-chain`. Treeless clone: `config --get-regexp '^remote\..+\.partialclonefilter$'` contains `tree:0` |
+| .gitattributes rules (M9) | Read with `check-attr <attr> -- <path>` locally (prints `set`, `unset`, `unspecified` or the value). Git ignores a line of 2,048 bytes or more, not counting the newline, and warns "ignoring overly long attributes line" (Apple Git 2.54, measured 2026-12-04). A pattern with a trailing `/` matches no file |
 
 ## Performance (measured on git/git: 86,479 commits, 1,020 tags, Apple Silicon)
 

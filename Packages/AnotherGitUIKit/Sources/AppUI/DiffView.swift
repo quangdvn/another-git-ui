@@ -9,6 +9,12 @@ enum DiffLayout: String, CaseIterable {
     case split
 }
 
+/// The order of a pull request's files: GitHub's, by path, or the order to review them in (M9).
+enum FileOrder: String {
+    case path
+    case review
+}
+
 /// One row of the flattened diff, so a single lazy stack virtualizes the whole pull request.
 enum DiffItem: Identifiable {
     case file(PullRequestFile, isCollapsed: Bool)
@@ -122,6 +128,11 @@ struct PullRequestFilesView: View {
     @State private var remote: RemoteFileRequest?
     /// What changed since the viewer's last review, instead of all the changes (M9).
     @State private var showsSinceReview = false
+    @AppStorage("diffOrder") private var order: FileOrder = .path
+    /// The files' paths in review order and why each is there, with what they were put in order from. Folding a file
+    /// or opening a comment box doesn't sort them again: 3,000 files took 21 ms in a Release build, and the pull
+    /// request's own .gitattributes can make it slower, so it's done off the main actor.
+    @State private var reviewOrder: (key: Int, paths: [String], reasons: [String: String])?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -132,6 +143,14 @@ struct PullRequestFilesView: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
+                Picker("Order", selection: $order) {
+                    Text("By path").tag(FileOrder.path)
+                    Text("Review order").tag(FileOrder.review)
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .help("Review order puts code first, the most changed first, then tests, then generated files, vendored code and lockfiles")
                 Picker("Layout", selection: $layout) {
                     Text("Unified").tag(DiffLayout.unified)
                     Text("Split").tag(DiffLayout.split)
@@ -165,6 +184,7 @@ struct PullRequestFilesView: View {
                         onComment: { composer = $0 },
                         commentsOnNewSideOnly: isSinceReview,
                         syntax: syntax,
+                        reasons: order == .review ? reviewOrder?.reasons ?? [:] : [:],
                         onHistory: store.detail.map { detail in { request in remote = RemoteFileRequest(request, head: detail.headOid) } },
                         offersLineHistory: false,
                         thread: { ReviewThreadView(thread: $0, store: store) },
@@ -197,10 +217,35 @@ struct PullRequestFilesView: View {
         .onChange(of: showsSinceReview) {
             composer = nil
         }
+        .task(id: "\(order)|\(store.detail?.headOid ?? "")") {
+            if order == .review {
+                await store.loadReviewOrder()
+            }
+        }
         .task(id: itemsKey) {
             // In "Since my review" the old side is the reviewed commit, so threads on the base's side don't belong there.
             let threads = (store.detail?.threads ?? []).filter { !isSinceReview || $0.side == "RIGHT" }
-            items = DiffItem.make(shownFiles ?? [], layout: layout, toggled: toggled, threads: threads, composer: composer)
+            var files = shownFiles ?? []
+            if order == .review {
+                var hasher = Hasher()
+                for file in files {
+                    hasher.combine(file.path)
+                    hasher.combine(file.previousPath)
+                    hasher.combine(file.additions + file.deletions)
+                }
+                hasher.combine(store.reviewOrderKey)
+                let key = hasher.finalize()
+                if reviewOrder?.key != key {
+                    guard let entries = await ReviewOrder.ordered(
+                        files, attributes: store.gitAttributes, openPullRequests: store.openPullRequests, excluding: store.summary.number
+                    ), !Task.isCancelled else { return }
+                    let reasons = Dictionary(entries.compactMap { entry in entry.reason.map { (entry.file.path, $0) } }) { first, _ in first }
+                    reviewOrder = (key, entries.map(\.file.path), reasons)
+                }
+                let byPath = Dictionary(files.map { ($0.path, $0) }) { first, _ in first }
+                files = (reviewOrder?.paths ?? []).compactMap { byPath[$0] }
+            }
+            items = DiffItem.make(files, layout: layout, toggled: toggled, threads: threads, composer: composer)
         }
         .task(id: "\(isSinceReview)|\(shownFiles?.count ?? -1)") {
             syntax = [:]
@@ -232,7 +277,8 @@ struct PullRequestFilesView: View {
     private var itemsKey: String {
         let threads = (store.detail?.threads ?? []).map { "\($0.id)\($0.isResolved)\($0.comments.count)" }.joined()
         let composer = composer.map { "\($0.path):\($0.lineID):\($0.side)" } ?? ""
-        return "\(isSinceReview)|\(shownFiles?.count ?? -1)|\(layout)|\(toggled.sorted())|\(threads)|\(composer)"
+        let order = order == .review ? "review|\(store.reviewOrderKey)" : "path"
+        return "\(isSinceReview)|\(shownFiles?.count ?? -1)|\(order)|\(layout)|\(toggled.sorted())|\(threads)|\(composer)"
     }
 
     private func toggle(_ path: String) {
@@ -352,6 +398,8 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var commentsOnNewSideOnly = false
     /// Syntax tokens by file path, then by `DiffLine.id`; lines without any stay plain.
     var syntax: [String: [Int: [SyntaxToken]]] = [:]
+    /// Why each file is where it is, by path, in a pull request's review order (M9).
+    var reasons: [String: String] = [:]
     /// Nil leaves out the "Show … History" and "Blame" items.
     var onHistory: ((HistoryRequest) -> Void)?
     /// GitHub has no line-range history, so a pull request's diff offers only the file items.
@@ -371,7 +419,10 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
         ForEach(items) { item in
             switch item {
             case .file(let file, let isCollapsed):
-                FileHeaderRow(file: file, isCollapsed: isCollapsed, isViewed: viewed(file.path), setViewed: { setViewed(file.path, $0) }) {
+                FileHeaderRow(
+                    file: file, isCollapsed: isCollapsed, reason: reasons[file.path], isViewed: viewed(file.path),
+                    setViewed: { setViewed(file.path, $0) }
+                ) {
                     toggle(file.path)
                 }
                 .modifier(HistoryMenu(items: [("Show File History", .file(file.path)), ("Blame File", .blame(file.path))], onHistory: onHistory))
@@ -440,6 +491,8 @@ struct HistoryMenu: ViewModifier {
 struct FileHeaderRow: View {
     let file: PullRequestFile
     let isCollapsed: Bool
+    /// Why the file is where it is in review order, such as "lockfile" or "touched by 3 open PRs" (M9).
+    var reason: String?
     /// Nil when GitHub didn't report it (files past the first 100); the checkbox is hidden then.
     let isViewed: Bool?
     let setViewed: (Bool) -> Void
@@ -465,6 +518,11 @@ struct FileHeaderRow: View {
                             Text("renamed from \(previous)")
                                 .font(.caption)
                                 .foregroundStyle(Theme.textTertiary)
+                        }
+                        if let reason {
+                            Text(reason)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                     }
                     Spacer(minLength: 8)
