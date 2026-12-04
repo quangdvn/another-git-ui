@@ -16,6 +16,7 @@ The screenshots come from the app's snapshot tests and use made-up data.
 ## What it does
 
 - **Inbox:** review requests, your pull requests, assignments and mentions for the gh account you choose, with a count in the menu bar and optional notifications.
+  - **Up Next** ranks them by what's blocking someone: ready to merge, blocked (and why), your reviews (oldest request first), replies to you, then the rest waiting. Pin a pull request to the top, or snooze it for a day, a week or until its next push.
 - **Pull requests:**
   - the description, reviewers and checks;
   - each GitHub Actions run as a live job graph, with every job's steps and its log cut by step;

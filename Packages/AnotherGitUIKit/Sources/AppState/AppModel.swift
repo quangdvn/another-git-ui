@@ -379,7 +379,7 @@ public final class AppModel {
             }
             return try await tokens.token(for: account)
         }
-        let inbox = InboxStore(account: account, files: files) { try await client.inbox() }
+        let inbox = InboxStore(account: account, files: files, fetch: { try await client.inbox() }, lookUp: { try await client.openPullRequestSummaries($0) })
         inbox.showSnapshot()
         let session = Session(client: client, inbox: inbox, poller: NotificationsPoller { try await client.notifications() })
         sessions[account] = session
@@ -430,6 +430,7 @@ public final class AppModel {
                     interval = result.interval
                     let remaining = await session.client.rateLimits["core"]?.remaining ?? -1
                     log.notice("notifications: \(result.isNotModified ? "304" : "200", privacy: .public) new=\(result.candidates.count, privacy: .public) remaining=\(remaining, privacy: .public) next=\(Int(interval / .seconds(1)), privacy: .public)s")
+                    await session.inbox.takeNotifications(result.threads)
                     if !result.candidates.isEmpty {
                         await session.inbox.refresh()
                         let requests = NotificationsPoller.reviewRequests(result.candidates, in: session.inbox.inbox?[.reviewRequested] ?? .init(totalCount: 0, pullRequests: []))

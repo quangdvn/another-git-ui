@@ -19,16 +19,23 @@ struct InboxSplitView: View {
                 PullRequestDetailView(store: pullRequest, model: model)
                     .id(summary.id)
             } else {
-                Text("Select a pull request")
-                    .font(Theme.heading(18))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.canvas)
-                    .overlay(alignment: .topTrailing) {
-                        PaneButtons().padding(12)
-                    }
+                NoPullRequestSelected()
             }
         }
+    }
+}
+
+/// The detail side of an inbox list with nothing selected.
+struct NoPullRequestSelected: View {
+    var body: some View {
+        Text("Select a pull request")
+            .font(Theme.heading(18))
+            .foregroundStyle(Theme.textTertiary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.canvas)
+            .overlay(alignment: .topTrailing) {
+                PaneButtons().padding(12)
+            }
     }
 }
 
@@ -114,19 +121,33 @@ struct InboxView: View {
 }
 
 struct InboxHeader: View {
-    let section: InboxSection
-    let content: Inbox.Section?
+    let title: String
+    let count: Int?
+    /// How many are listed, said when fewer than `count`.
+    var listed: Int?
     let fetchedAt: Date?
     let isRefreshing: Bool
+
+    init(title: String, count: Int?, listed: Int? = nil, fetchedAt: Date?, isRefreshing: Bool) {
+        self.title = title
+        self.count = count
+        self.listed = listed
+        self.fetchedAt = fetchedAt
+        self.isRefreshing = isRefreshing
+    }
+
+    init(section: InboxSection, content: Inbox.Section?, fetchedAt: Date?, isRefreshing: Bool) {
+        self.init(title: section.title, count: content?.totalCount, listed: content?.pullRequests.count, fetchedAt: fetchedAt, isRefreshing: isRefreshing)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(section.title)
+                Text(title)
                     .font(Theme.display(24))
                     .foregroundStyle(Theme.text)
-                if let content {
-                    Text("\(content.totalCount)")
+                if let count {
+                    Text("\(count)")
                         .font(Theme.heading())
                         .foregroundStyle(Theme.textTertiary)
                 }
@@ -149,8 +170,8 @@ struct InboxHeader: View {
             // Formatted against the current date as it passes, so it keeps up while the screen is shown (BF-14).
             parts.append(Text("Updated \(.currentDate, format: Self.updated(fetchedAt))"))
         }
-        if let content, content.totalCount > content.pullRequests.count {
-            parts.append(Text("showing the latest \(content.pullRequests.count)"))
+        if let count, let listed, count > listed {
+            parts.append(Text("showing the latest \(listed)"))
         }
         guard let first = parts.first else { return nil }
         return parts.dropFirst().reduce(first) { Text("\($0) · \($1)") }

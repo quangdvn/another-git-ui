@@ -205,6 +205,7 @@ struct PaletteRow: View {
         case .repository(let repository): repository.isBare ? "shippingbox" : "folder"
         case .command(let command):
             switch command {
+            case .showUpNext: UpNextView.systemImage
             case .showSection(let section): section.systemImage
             case .addRepository: "plus"
             case .refresh: "arrow.clockwise"

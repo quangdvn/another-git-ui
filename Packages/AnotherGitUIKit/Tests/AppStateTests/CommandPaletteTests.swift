@@ -162,6 +162,6 @@ import Testing
 
         #expect(items.prefix(3).map(\.id) == ["pr:PR_shared", "pr:PR_mention", "repo:/work/app"])
         #expect(items[0].action == .pullRequest(shared, .reviewRequested))
-        #expect(items.dropFirst(3).map(\.title) == ["Review requests", "My pull requests", "Assigned to me", "Mentions", "Add Repository…", "Refresh", "Setup", "Settings…"])
+        #expect(items.dropFirst(3).map(\.title) == ["Up Next", "Review requests", "My pull requests", "Assigned to me", "Mentions", "Add Repository…", "Refresh", "Setup", "Settings…"])
     }
 }

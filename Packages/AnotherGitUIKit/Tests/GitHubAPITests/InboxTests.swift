@@ -47,6 +47,85 @@ import Testing
         #expect((body?["query"] as? String)?.contains("statusCheckRollup { state }") == true)
     }
 
+    /// M9: what Up Next ranks by, in the shape checked live on 2026-12-04.
+    @Test func decodesWhatUpNextRanksBy() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{"repository":{"pullRequest":{"id":"PR_9","number":9,"title":"Fix the graph","url":"https://github.com/octo-org/app/pull/9",
+             "isDraft":false,"createdAt":"2026-11-28T09:00:00Z","updatedAt":"2026-11-30T10:00:00Z",
+             "repository":{"nameWithOwner":"octo-org/app","viewerPermission":"MAINTAIN"},
+             "author":{"login":"octo-one","avatarUrl":null},"reviewDecision":null,"statusCheckRollup":null,
+             "additions":3,"deletions":1,"comments":{"totalCount":2},
+             "baseRefName":"main","headRefOid":"abc123","mergeable":"CONFLICTING","mergeStateStatus":"DIRTY",
+             "viewerLatestReview":{"state":"COMMENTED","submittedAt":"2026-11-29T12:00:00Z","commit":{"oid":"def456"}},
+             "timelineItems":{"nodes":[
+               {"createdAt":"2026-11-28T10:00:00Z","requestedReviewer":{"__typename":"Team","slug":"core"}},
+               {"createdAt":"2026-11-29T10:00:00Z","requestedReviewer":{"__typename":"User","login":"octo-two"}},
+               {"createdAt":"2026-11-29T11:00:00Z","requestedReviewer":null}]}}}}}
+            """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let summary = try await github.pullRequestSummary(repository: "octo-org/app", number: 9)
+
+        let date = { (text: String) in try Date(text, strategy: .iso8601) }
+        #expect(summary.createdAt == (try date("2026-11-28T09:00:00Z")))
+        #expect(summary.baseRefName == "main")
+        #expect(summary.headRefOid == "abc123")
+        #expect(summary.mergeable == .conflicting)
+        #expect(summary.mergeState == .dirty)
+        #expect(summary.viewerPermission == .maintain)
+        #expect(summary.viewerLatestReview == .init(state: "COMMENTED", submittedAt: try date("2026-11-29T12:00:00Z"), commit: "def456"))
+        #expect(summary.reviewRequestEvents == [
+            .init(date: try date("2026-11-28T10:00:00Z"), reviewer: "core", isTeam: true),
+            .init(date: try date("2026-11-29T10:00:00Z"), reviewer: "octo-two", isTeam: false),
+            .init(date: try date("2026-11-29T11:00:00Z"), reviewer: nil, isTeam: false),
+        ], "a reviewer deleted since still leaves when someone was asked")
+    }
+
+    /// An inbox saved before M9 has none of Up Next's fields, and still shows at launch.
+    @Test func aSnapshotSavedBeforeUpNextStillDecodes() throws {
+        let saved = #"{"id":"PR_1","number":1,"title":"Old","url":"https://github.com/o/r/pull/1","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":"o/r","author":"octo","additions":1,"deletions":0,"commentCount":0}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let summary = try decoder.decode(PullRequestSummary.self, from: Data(saved.utf8))
+
+        #expect(summary.title == "Old")
+        #expect(summary.mergeState == nil)
+        #expect(summary.reviewRequestEvents == nil)
+    }
+
+    /// M9's replies: pull requests no section lists are read in one query, with names as variables.
+    @Test func repliedToPullRequestsAreReadInOneQueryKeepingTheOpenOnes() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{
+              "p0":{"pullRequest":{"state":"OPEN","id":"PR_3","number":3,"title":"Open","url":"https://github.com/octo-org/app/pull/3","isDraft":true,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"octo-org/app"}}},
+              "p1":{"pullRequest":{"state":"MERGED","id":"PR_4","number":4,"title":"Merged","url":"https://github.com/octo-org/app/pull/4","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"octo-org/app"}}},
+              "p2":null},
+             "errors":[{"type":"NOT_FOUND","path":["p2"],"message":"Could not resolve to a Repository with the name 'octo-org/gone'."}]}
+            """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let found = try await github.openPullRequestSummaries([
+            PullRequestReference(repository: "octo-org/app", number: 3),
+            PullRequestReference(repository: "octo-org/app", number: 4),
+            PullRequestReference(repository: "octo-org/gone", number: 1),
+        ])
+
+        #expect(found.map(\.id) == ["PR_3"], "drafts are open; merged and missing ones aren't")
+        #expect(transport.requests.count == 1)
+        let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
+        let query = try #require(body?["query"] as? String)
+        #expect(!query.contains("octo-org"), "names never become part of the query")
+        let variables = body?["variables"] as? [String: Any]
+        #expect(variables?["o2"] as? String == "octo-org")
+        #expect(variables?["n2"] as? String == "gone")
+        #expect(variables?["p1"] as? Int == 4)
+    }
+
     @Test func aPullRequestThatIsntThereIsAnError() async throws {
         let transport = FakeHTTPTransport { request in
             HTTPURLResponse.reply(200, #"{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'octo-org/gone'."}]}"#, to: request)

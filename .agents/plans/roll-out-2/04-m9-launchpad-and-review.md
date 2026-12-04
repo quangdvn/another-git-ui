@@ -18,7 +18,7 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
 
 ## Steps
 
-1. [ ] Up Next: a section at the top of the inbox that ranks every open PR the viewer is part of, per account, into groups:
+1. [x] Up Next: a section at the top of the inbox that ranks every open PR the viewer is part of, per account, into groups:
    - **Ready to merge:** the viewer's, approved, checks passing, mergeable;
    - **Blocked:** the viewer's, with failing checks, conflicts, a branch behind its base, or changes requested. Each says why.
    - **Needs your review:** review requested from the viewer or their team, including re-review after new commits, oldest request first;
@@ -42,6 +42,32 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
      - The sidebar count is the PRs that wait on the viewer: Ready to merge, Blocked, Needs your review and Replies for you.
      - Up Next ranks what the four sections list, the newest 50 of each.
    → verify: ranking tests from fixtures, one per group and edge case; snapshots, light and dark; a real run on the owner's accounts
+   - Done 2026-12-04 (`feat/up-next`):
+     - **GitHubAPI:** the inbox query reads what Up Next ranks by. The summary keeps those fields as optionals, so an inbox saved by an older build still shows. `openPullRequestSummaries` reads the replied-to PRs that no section lists in one query, passing their names as variables, and keeps the open ones.
+     - **AppState:**
+       - `UpNext.rank` places each PR in a group with its reasons.
+       - `UpNextMarks` holds the pins and snoozes, per account, in `up-next.json`.
+       - `InboxStore` takes the poller's unread threads every minute. It reads the replied-to PRs outside the sections once between refreshes, and all of them again after each refresh.
+     - **Where:**
+       - Up Next is at the top of the sidebar's Inbox, with a count of the PRs waiting on the viewer, and it's in ⌘K.
+       - The app opens there when no place was saved, and goes back there when the shown repository is removed.
+     - **Rows:** each row says why it's there, in its group's color. Its menu, also its VoiceOver actions, pins, snoozes (for a day, a week or until the next push), unsnoozes, and opens the PR on GitHub. Snoozed PRs are behind "Snoozed N · Show".
+     - **From the code review**, each with a test that fails without its fix:
+       - A snooze until the next push on a reply's PR was dropped at every launch: the first refresh pruned it before the replies were read. Such a snooze is now kept until its PR has gone 30 days without being listed. The 30 days count from when it was last listed, for pinned PRs too, after the review's second and third looks.
+       - Also: once a pinned PR's snooze is over, its mark keeps only the pin. The row menu offers Unsnooze only while a snooze is on.
+       - The viewer's own PRs never reached Replies for you. One that would otherwise wait, or is a draft, now goes there.
+       - A reply lookup still running when a refresh read everything again replaced what the refresh found, bringing back a merged PR. An answer now changes the list as it is, and one older than the refresh's is dropped.
+     - **From the real run:** a selected row's reason was hard to read in its group's color on the accent fill. It now takes the title's color.
+     - **Real run** in the installed Release build, on the owner's three accounts:
+       - quangdvn: Up Next 0, with three PRs in other people's repositories under "Waiting for reviewers", each "Waiting for a maintainer".
+         - Pin to Top moved one to Pinned, keeping its reason. "Snooze for a Day" hid another behind "Snoozed 1".
+         - Both survived a relaunch through `up-next.json`. Unsnooze and Unpin then put them back.
+       - A second account: Up Next 3. Two of its PRs were under Ready to merge ("No review required"), and a review request from 11 months ago under Needs your review.
+       - A third account: Up Next 2, two review requests, oldest first (6 months, then 2 weeks ago). Selecting one opened its detail.
+       - The unified log read "inbox: replies looked up=3 open=0" for an account's three unread comments on merged PRs.
+       - Switching accounts in the app left gh's active account as it was. Settings ▸ Accounts' gh switch was off for the run, then turned back on.
+       - With the review's fixes in: ⌘K ▸ "Up Next" went there from a repository's page.
+     - Snapshots in light and dark. The full suite: 468 tests, zero warnings.
 2. [ ] Agent-aware inbox: PRs by agents get a badge, from a `Bot` author type or a known agent login. A filter chip shows only them, with a count of those waiting longer than a day.
    - Amended after measuring (2026-12-04): GraphQL gives every app author the type `Bot`, coding agents and dependency bots alike. The agents seen were `copilot-swe-agent`, `claude`, `devin-ai-integration`, `cursor`, `google-labs-jules` and `chatgpt-codex-connector`; the dependency bots `dependabot`, `renovate` and `github-actions`.
      - So the badge names the agent from a list in the code: Copilot, Claude, Devin, Cursor, Jules, Codex. Other `Bot` authors get a plain "Bot" badge, and the Agents chip shows only the named agents.

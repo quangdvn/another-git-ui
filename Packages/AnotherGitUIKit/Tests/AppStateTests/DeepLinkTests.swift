@@ -118,7 +118,7 @@ import Testing
             return
         }
         #expect(message.contains("octo-org/gone"))
-        #expect(model.navigation.sidebar == .inbox(.reviewRequested))
+        #expect(model.navigation.sidebar == .upNext)
     }
 
     @Test func withoutAnAccountThereIsNothingToLookUpWith() async throws {
