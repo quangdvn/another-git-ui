@@ -39,6 +39,18 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         /// GitHub's rendered (and sanitized) HTML.
         public var bodyHTML: String
         public var createdAt: Date
+        /// An app wrote it: every app's author is a `Bot` (M9).
+        public var authorIsBot = false
+        /// Copilot's code review wrote it; only read where the server has the field (`HostFeatures.copilotReview`).
+        public var isCopilotReview = false
+        public var copilotSeverity: CopilotSeverity? = nil
+    }
+
+    /// How much Copilot's code review thinks a comment matters (`CopilotCodeReviewSeverity`).
+    public enum CopilotSeverity: String, Sendable, CaseIterable {
+        case low = "LOW"
+        case medium = "MEDIUM"
+        case high = "HIGH"
     }
 
     public struct ReviewThread: Sendable, Equatable, Identifiable {
@@ -159,7 +171,8 @@ extension GitHubClient {
             throw GitHubError.decoding("expected owner/name, got \(repository)")
         }
         let variables: [String: GraphQLValue] = ["owner": .string(parts[0]), "name": .string(parts[1]), "number": .int(number)]
-        let response = try await graphQL(PullRequestQuery.document, variables: variables, as: PullRequestQuery.Data.self)
+        let document = PullRequestQuery.document(copilotReview: await hasCopilotReviewFields())
+        let response = try await graphQL(document, variables: variables, as: PullRequestQuery.Data.self)
         guard let pullRequest = response.data.repository?.pullRequest else {
             throw GitHubError.graphQL(response.errors.isEmpty ? [GraphQLError(message: "Pull request \(repository)#\(number) wasn't found.")] : response.errors)
         }
@@ -188,7 +201,11 @@ extension GitHubClient {
 }
 
 enum PullRequestQuery {
-    static let document = """
+    static func document(copilotReview: Bool) -> String {
+        template.replacingOccurrences(of: "COPILOT_FIELDS", with: copilotReview ? " isCopilotCodeReview copilotCodeReviewSeverity" : "")
+    }
+
+    private static let template = """
     query PullRequestDetail($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
@@ -208,7 +225,7 @@ enum PullRequestQuery {
             totalCount
             nodes {
               id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanReply
-              comments(first: 50) { nodes { id author { login avatarUrl(size: 48) } body bodyHTML createdAt } }
+              comments(first: 50) { nodes { id author { __typename login avatarUrl(size: 48) } body bodyHTML createdAtCOPILOT_FIELDS } }
             }
           }
           reviews(states: PENDING, first: 1) { nodes { id comments { totalCount } } }
@@ -267,6 +284,7 @@ enum PullRequestQuery {
     }
 
     struct Actor: Decodable, Sendable {
+        var __typename: String?
         var login: String
         var avatarUrl: URL?
     }
@@ -278,7 +296,15 @@ enum PullRequestQuery {
         }
         struct Review: Decodable, Sendable { var author: Actor?; var state: String; var submittedAt: Date? }
         struct File: Decodable, Sendable { var path: String; var additions: Int; var deletions: Int; var changeType: String; var viewerViewedState: String }
-        struct Comment: Decodable, Sendable { var id: String; var author: Actor?; var body: String; var bodyHTML: String; var createdAt: Date }
+        struct Comment: Decodable, Sendable {
+            var id: String
+            var author: Actor?
+            var body: String
+            var bodyHTML: String
+            var createdAt: Date
+            var isCopilotCodeReview: Bool?
+            var copilotCodeReviewSeverity: String?
+        }
         struct Thread: Decodable, Sendable {
             var id: String
             var isResolved: Bool
@@ -396,7 +422,11 @@ enum PullRequestQuery {
                         side: thread.diffSide ?? "RIGHT", isResolved: thread.isResolved, isOutdated: thread.isOutdated,
                         viewerCanResolve: thread.viewerCanResolve, viewerCanReply: thread.viewerCanReply,
                         comments: thread.comments.items.map {
-                            .init(id: $0.id, author: $0.author?.login, authorAvatarURL: $0.author?.avatarUrl, body: $0.body, bodyHTML: $0.bodyHTML, createdAt: $0.createdAt)
+                            .init(
+                                id: $0.id, author: $0.author?.login, authorAvatarURL: $0.author?.avatarUrl, body: $0.body, bodyHTML: $0.bodyHTML,
+                                createdAt: $0.createdAt, authorIsBot: $0.author?.__typename == "Bot", isCopilotReview: $0.isCopilotCodeReview ?? false,
+                                copilotSeverity: $0.copilotCodeReviewSeverity.flatMap(PullRequestDetail.CopilotSeverity.init(rawValue:))
+                            )
                         }
                     )
                 },

@@ -277,41 +277,7 @@ struct PullRequestDetailContent: View {
     }
 
     private func threads(_ detail: PullRequestDetail) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Review threads").font(Theme.heading(17)).foregroundStyle(Theme.text)
-                    Text("\(detail.threadCount)").font(Theme.heading(17)).foregroundStyle(Theme.textTertiary)
-                    Spacer()
-                    let open = detail.threads.filter { !$0.isResolved }.count
-                    Text("\(open) unresolved").font(.caption).foregroundStyle(Theme.textTertiary)
-                }
-                ForEach(detail.threads) { thread in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                            if thread.isResolved { Pill("Resolved", color: Theme.success) }
-                            if thread.isOutdated { Pill("Outdated", color: Theme.textTertiary) }
-                        }
-                        if let first = thread.comments.first {
-                            Text("@\(first.author ?? "ghost"): \(first.body)")
-                                .font(.callout)
-                                .foregroundStyle(Theme.text)
-                                .lineLimit(2)
-                        }
-                        if thread.comments.count > 1 {
-                            Text("\(thread.comments.count - 1) more \(thread.comments.count == 2 ? "reply" : "replies")")
-                                .font(.caption)
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                    }
-                }
-            }
-        }
+        ReviewThreadsCard(detail: detail)
     }
 
     private func checks(_ detail: PullRequestDetail) -> some View {
@@ -445,5 +411,119 @@ struct CheckOutcomeIcon: View {
         Image(systemName: symbol)
             .foregroundStyle(color)
             .accessibilityLabel(label)
+    }
+}
+
+/// The review threads, by who started them (M9): people's, then Copilot's, then other apps'. A bot's resolved and
+/// outdated threads start folded, and Copilot's show how much it thinks they matter.
+struct ReviewThreadsCard: View {
+    let detail: PullRequestDetail
+    /// The groups whose settled threads are unfolded.
+    @State private var unfolded: Set<ThreadAuthor> = []
+
+    var body: some View {
+        let groups = ThreadGroup.make(detail.threads)
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Review threads").font(Theme.heading(17)).foregroundStyle(Theme.text)
+                    Text("\(detail.threadCount)").font(Theme.heading(17)).foregroundStyle(Theme.textTertiary)
+                    Spacer()
+                    let open = detail.threads.filter { !$0.isResolved }.count
+                    Text("\(open) unresolved").font(.caption).foregroundStyle(Theme.textTertiary)
+                }
+                // People's threads alone need no heading.
+                let titled = groups.contains { $0.author != .people }
+                ForEach(groups) { group in
+                    if titled {
+                        Text("\(Self.title(group.author)) · \(group.threads.count + group.settled.count)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.top, 4)
+                    }
+                    ForEach(group.threads) { thread in
+                        ThreadSummaryRow(thread: thread)
+                    }
+                    if !group.settled.isEmpty {
+                        let isUnfolded = unfolded.contains(group.author)
+                        Button {
+                            if isUnfolded {
+                                unfolded.remove(group.author)
+                            } else {
+                                unfolded.insert(group.author)
+                            }
+                        } label: {
+                            Label(
+                                "\(group.settled.count) resolved or outdated",
+                                systemImage: isUnfolded ? "chevron.down" : "chevron.right"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(Theme.accentStrong)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(isUnfolded ? "Expanded" : "Collapsed")
+                        if isUnfolded {
+                            ForEach(group.settled) { thread in
+                                ThreadSummaryRow(thread: thread)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func title(_ author: ThreadAuthor) -> String {
+        switch author {
+        case .people: "People"
+        case .copilot: "Copilot"
+        case .bots: "Other bots"
+        }
+    }
+}
+
+/// One review thread in the overview: where it is, its state, and its first comment.
+struct ThreadSummaryRow: View {
+    let thread: PullRequestDetail.ReviewThread
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(thread.line.map { "\(thread.path):\($0)" } ?? thread.path)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                if let severity = thread.copilotSeverity {
+                    CopilotSeverityPill(severity: severity)
+                }
+                if thread.isResolved { Pill("Resolved", color: Theme.success) }
+                if thread.isOutdated { Pill("Outdated", color: Theme.textTertiary) }
+            }
+            if let first = thread.comments.first {
+                Text("@\(first.author ?? "ghost"): \(first.body)")
+                    .font(.callout)
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+            }
+            if thread.comments.count > 1 {
+                Text("\(thread.comments.count - 1) more \(thread.comments.count == 2 ? "reply" : "replies")")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+}
+
+/// How much Copilot's code review thinks its comment matters.
+struct CopilotSeverityPill: View {
+    let severity: PullRequestDetail.CopilotSeverity
+
+    var body: some View {
+        switch severity {
+        case .high: Pill("High", color: Theme.danger).help("Copilot rates this high severity")
+        case .medium: Pill("Medium", color: Theme.warning).help("Copilot rates this medium severity")
+        case .low: Pill("Low", color: Theme.textTertiary).help("Copilot rates this low severity")
+        }
     }
 }

@@ -80,7 +80,9 @@ import Testing
         #expect(await model.open(.pullRequest(owner: "eng", name: "app", number: 5, host: "acme.ghe.com")) == .opened)
 
         let sent = transport.requests.map { "\($0.url?.absoluteString ?? "") \($0.value(forHTTPHeaderField: "Authorization") ?? "")" }
+        // The server is asked once whether it has Copilot's review fields before its first detail query (M9).
         #expect(sent == [
+            "https://git.example.com/api/graphql Bearer gho_git_example_com",
             "https://git.example.com/api/graphql Bearer gho_git_example_com",
             "https://git.example.com/api/graphql Bearer gho_git_example_com",
             "https://api.acme.ghe.com/graphql Bearer gho_acme_ghe_com",

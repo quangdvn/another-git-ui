@@ -120,6 +120,63 @@ import Testing
         #expect(page.contains(#""after":"MTAw""#))
     }
 
+    /// M9 step 5: a comment says whether an app wrote it, and Copilot's code review its marks. github.com has the fields,
+    /// so they're always asked for there; a server is asked first whether it has them, as a query with an unknown field
+    /// fails whole (Copilot's marks checked live on microsoft/vscode#351978, 2026-12-04).
+    @Test func commentsSayWhichAreBotsAndCopilotsMarksWhereTheServerHasThem() async throws {
+        let response = Self.response.replacingOccurrences(
+            of: #""comments":{"nodes":[{"id":"C_1","author":{"login":"octo-three","avatarUrl":null}"#,
+            with: #""comments":{"nodes":[{"id":"C_0","author":{"__typename":"Bot","login":"copilot-pull-request-reviewer","avatarUrl":null},"body":"Off by one.","bodyHTML":"","createdAt":"2026-11-29T11:00:00Z","isCopilotCodeReview":true,"copilotCodeReviewSeverity":"HIGH"},{"id":"C_1","author":{"__typename":"User","login":"octo-three","avatarUrl":null}"#
+        )
+        let (github, transport) = client(response)
+
+        let detail = try await github.pullRequest(repository: "octo-org/app", number: 42)
+
+        let comments = try #require(detail.threads.first?.comments)
+        #expect(comments.map(\.authorIsBot) == [true, false])
+        #expect(comments.map(\.isCopilotReview) == [true, false])
+        #expect(comments.map(\.copilotSeverity) == [.high, nil])
+        #expect(transport.requests.count == 1, "github.com isn't asked")
+        #expect(Self.query(transport.requests[0]).contains("isCopilotCodeReview copilotCodeReviewSeverity"))
+
+        for (lookup, expected) in [(#"{"data":{"copilotReview":null}}"#, false), (#"{"data":{"copilotReview":{"name":"CopilotCodeReviewSeverity"}}}"#, true)] {
+            let server = FakeHTTPTransport { request in
+                HTTPURLResponse.reply(200, Self.query(request).contains("query CopilotReviewFields") ? lookup : Self.response, to: request)
+            }
+            let enterprise = GitHubClient(host: GitHubHost("git.example.com")!, transport: server) { _ in "gho_TEST" }
+            _ = try await enterprise.pullRequest(repository: "octo-org/app", number: 42)
+            _ = try await enterprise.pullRequest(repository: "octo-org/app", number: 42)
+            let queries = server.requests.map(Self.query)
+            #expect(queries.filter { $0.contains("query CopilotReviewFields") }.count == 1, "asked once a launch")
+            #expect(queries.filter { $0.contains("query PullRequestDetail") }.allSatisfy { $0.contains("isCopilotCodeReview") == expected })
+            #expect(server.requests.count == 3, "and nothing else, such as host features' /agents/tasks")
+        }
+    }
+
+    /// From the code review: a server that fails the lookup gets the query without Copilot's fields, and isn't asked again
+    /// on every reload after an action.
+    @Test func aFailedCopilotLookupCountsAsNoForTheSession() async throws {
+        let server = FakeHTTPTransport { request in
+            Self.query(request).contains("query CopilotReviewFields")
+                ? HTTPURLResponse.reply(502, #"{"message":"Server Error"}"#, to: request)
+                : HTTPURLResponse.reply(200, Self.response, to: request)
+        }
+        let enterprise = GitHubClient(host: GitHubHost("git.example.com")!, transport: server) { _ in "gho_TEST" }
+
+        _ = try await enterprise.pullRequest(repository: "octo-org/app", number: 42)
+        _ = try await enterprise.pullRequest(repository: "octo-org/app", number: 42)
+
+        let queries = server.requests.map(Self.query)
+        #expect(queries.filter { $0.contains("query CopilotReviewFields") }.count == 1)
+        #expect(!queries.contains { $0.contains("isCopilotCodeReview") })
+    }
+
+    /// A GraphQL request's document; empty for a REST request, which has no body.
+    static func query(_ request: URLRequest) -> String {
+        let body = (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any]
+        return body?["query"] as? String ?? ""
+    }
+
     @Test func missingPullRequestIsAnError() async {
         let (github, _) = client(#"{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 9."}]}"#)
         await #expect(throws: GitHubError.graphQL([GraphQLError(message: "Could not resolve to a PullRequest with the number of 9.", type: "NOT_FOUND")])) {
