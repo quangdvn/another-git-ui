@@ -9,7 +9,8 @@ import SwiftUI
 enum RepositoryDestination: Hashable {
     case history(HistoryScope)
     case blame(path: String, revision: String)
-    case compare
+    /// Two refs compared; nil for HEAD's branch and the default branch (M8).
+    case compare(base: Ref?, head: Ref?)
 }
 
 /// A file's blame at a revision. Beside each block of lines: an age bar (GitHub's 10 steps, oldest faintest) and the

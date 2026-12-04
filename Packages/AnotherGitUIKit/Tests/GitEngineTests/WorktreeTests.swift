@@ -41,6 +41,25 @@ import Testing
         #expect(try await git.worktrees(in: repository).count == 1)
     }
 
+    /// M8 review: a bare repository lists itself first, with no files and no HEAD, so the Worktrees tab can't jump to it.
+    @Test func aBareRepositoryListsItselfAsBare() async throws {
+        let repo = try Fixture()
+        try repo.commit("one", date: 1_700_000_000)
+        let bare = repo.root.deletingLastPathComponent().appending(path: "hello.git")
+        let linked = repo.root.deletingLastPathComponent().appending(path: "linked")
+        try repo.git("clone", "-q", "--bare", repo.root.path, bare.path)
+        try repo.git("--git-dir=\(bare.path)", "worktree", "add", "-q", linked.path, "main")
+        let repository = try await git.inspect(bare).repository
+
+        let worktrees = try await git.worktrees(in: repository)
+
+        #expect(worktrees.map(\.path) == [Git.resolved(bare.path), Git.resolved(linked.path)])
+        #expect(worktrees.map(\.isBare) == [true, false])
+        #expect(worktrees.first?.head == "")
+        #expect(worktrees.last?.branch == "main")
+        #expect(worktrees.last?.head == (try repo.git("rev-parse", "HEAD")))
+    }
+
     /// Opt-in (`AGUI_LIVE=1`): the same commands against GitHub, on a blobless clone of this SHA-256 repository.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["AGUI_LIVE"] == "1"))
     func aRealPullRequestChecksOutFromGitHub() async throws {

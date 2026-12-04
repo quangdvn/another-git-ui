@@ -690,6 +690,113 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    /// `Self.info`'s repository, for the tabs (M8 step 3): branches in every state, annotated and lightweight tags,
+    /// and worktrees, one of them the app's for a pull request.
+    static func tabsRunner(now: Int) -> FakeCommandRunner {
+        let path = Self.info.repository.path
+        let id: @Sendable (String) -> String = { String(repeating: $0, count: 64) }
+        let branches: [(ref: String, head: String, upstream: String, track: String, worktree: String, commit: String, age: Int, author: String, subject: String)] = [
+            ("refs/heads/main", "*", "origin/main", "", path, "a", 3_600, "Ada", "Merge pull request #42 from octo/feat/tabs"),
+            ("refs/heads/feat/tabs", " ", "origin/feat/tabs", "ahead 2, behind 1", "", "b", 7_200, "Ada", "feat: repository tabs"),
+            ("refs/heads/fix/blame", " ", "", "", path + "-blame", "c", 86_400, "Grace", "fix: blame a renamed file"),
+            ("refs/heads/spike", " ", "origin/spike", "gone", "", "d", 86_400 * 9, "Linus", "wip: try a treemap"),
+            ("refs/remotes/origin/HEAD", " ", "", "", "", "a", 3_600, "Ada", "Merge pull request #42 from octo/feat/tabs"),
+            ("refs/remotes/origin/main", " ", "", "", "", "a", 3_600, "Ada", "Merge pull request #42 from octo/feat/tabs"),
+            ("refs/remotes/origin/feat/tabs", " ", "", "", "", "f", 10_800, "Ada", "feat: repository tabs"),
+            ("refs/remotes/origin/feat/releases", " ", "", "", "", "e", 86_400 * 2, "Grace", "feat: release notes for a range"),
+        ]
+        let infos = branches.map { [$0.ref, $0.head, $0.upstream, $0.track, $0.worktree, id($0.commit), String(now - $0.age), $0.author, $0.subject].joined(separator: "\0") + "\n" }
+        let list = branches.map { [$0.ref, $0.head, $0.upstream.isEmpty ? "" : "refs/remotes/\($0.upstream)"].joined(separator: "\0") + "\n" }
+        let tracking = branches.filter { $0.ref.hasPrefix("refs/heads/") }.map { [$0.ref, $0.upstream, $0.track].joined(separator: "\0") + "\n" }
+        let tags = [
+            "v0.6.0-rc.1\0tag\0\(id("1"))\0commit\0\(id("b"))\0\(now - 1_800)\0Another Git UI 0.6.0-rc.1",
+            "v0.5.0\0tag\0\(id("2"))\0commit\0\(id("a"))\0\(now - 86_400 * 2)\0Another Git UI 0.5.0",
+            "v0.4.0\0tag\0\(id("3"))\0commit\0\(id("c"))\0\(now - 86_400 * 6)\0Another Git UI 0.4.0",
+            "first-light\0commit\0\(id("d"))\0\0\0\(now - 86_400 * 40)\0chore: initial commit",
+        ].map { $0 + "\n" }
+        let worktrees = "worktree \(path)\0HEAD \(id("a"))\0branch refs/heads/main\0\0" +
+            "worktree \(path)-blame\0HEAD \(id("c"))\0branch refs/heads/fix/blame\0\0" +
+            "worktree /Users/octo/Library/Application Support/AnotherGitUI/Worktrees/another-git-ui/pr-44\0HEAD \(id("e"))\0detached\0\0"
+        return FakeCommandRunner { command in
+            let arguments = command.arguments
+            let output: String = switch true {
+            case arguments.contains("--show-toplevel"): "false\nsha256\n\(path)/.git\n\(path)\n"
+            case arguments.contains("refs/remotes/origin/HEAD"): "refs/remotes/origin/main\n"
+            case arguments.contains("symbolic-ref"): "main\n"
+            case arguments.contains("--verify"): id("a") + "\n"
+            case arguments.contains(#"^remote\..+\.url$"#): "remote.origin.url\nhttps://github.com/octo/another-git-ui.git\0"
+            case arguments.contains { $0.contains("%(authorname)") }: infos.joined()
+            case arguments.contains("--format=%(refname)%00%(HEAD)%00%(upstream)"): list.joined()
+            case arguments.contains("--format=%(refname)%00%(upstream:short)%00%(upstream:track,nobracket)"): tracking.joined()
+            case arguments.contains { $0.contains("%(contents:subject)") }: tags.joined()
+            case arguments.contains("worktree"): worktrees
+            default: ""
+            }
+            return .exited(0, stdout: output)
+        }
+    }
+
+    /// M8 step 3: the tab bar over the Branches, Tags and Worktrees tabs, with pull requests and releases looked up.
+    @Test func repositoryTabsRenderInLightAndDark() async throws {
+        let url = { (number: Int) in URL(string: "https://github.com/octo/another-git-ui/pull/\(number)")! }
+        let pullRequests: [String: BranchPullRequests.Branch] = [
+            "feat/tabs": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 42, title: "Repository tabs", url: url(42), state: .open, base: "main")),
+            "feat/releases": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 44, title: "Release notes", url: url(44), state: .draft, base: "main")),
+            "spike": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 31, title: "Treemap", url: url(31), state: .closed, base: "main")),
+        ]
+        let release = { (tag: String) in URL(string: "https://github.com/octo/another-git-ui/releases/tag/\(tag)")! }
+        let releases = [
+            "v0.6.0-rc.1": ReleaseSummary(name: "0.6.0-rc.1", url: release("v0.6.0-rc.1"), isPrerelease: true),
+            "v0.5.0": ReleaseSummary(name: "0.5.0", url: release("v0.5.0"), isLatest: true),
+            "v0.4.0": ReleaseSummary(name: "0.4.0", url: release("v0.4.0")),
+        ]
+        let store = RepositoryStore(
+            repository: Self.info.repository, git: Git(runner: Self.tabsRunner(now: Int(Date.now.timeIntervalSince1970))),
+            lookUpBranchPullRequests: { _, names in BranchPullRequests(defaultBranch: "main", branches: pullRequests.filter { names.contains($0.key) }) },
+            lookUpReleases: { _, tags in releases.filter { tags.contains($0.key) } },
+            worktreeRoot: URL(fileURLWithPath: "/Users/octo/Library/Application Support/AnotherGitUI/Worktrees")
+        )
+        await store.load()
+        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+            store.tab = tab
+            await store.loadTab()
+        }
+        let infos = try #require(store.branchInfos)
+        infos.forEach { store.branchAppeared($0.ref) }
+        try #require(store.tagList).forEach { store.tagAppeared($0.name) }
+        for _ in 0..<200 where store.releases.count < 4 || store.pullRequest(of: Ref(kind: .remoteBranch, name: "origin/feat/releases")) == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(BranchesTabView.sections(infos, hiding: store.branches).map { $0.items.map(\.ref.name) } == [
+            ["main", "feat/tabs", "fix/blame", "spike"], ["origin/feat/releases"],
+        ])
+        #expect(store.compareBase(of: Ref(kind: .branch, name: "feat/tabs")) == nil)
+
+        for tab in [RepositoryTab.branches, .tags, .worktrees] {
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                store.tab = tab
+                let view = VStack(alignment: .leading, spacing: 0) {
+                    RepositoryTabBar(store: store)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                    Group {
+                        switch tab {
+                        case .branches: BranchesTabView(store: store, showInGraph: { _ in }, compare: { _, _ in }, openPullRequest: { _ in })
+                        case .tags: TagsTabView(store: store) { _ in }
+                        default: WorktreesTabView(store: store) { _ in }
+                        }
+                    }
+                    .frame(height: 330)
+                }
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                let file = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "repository-tab-\(tab.rawValue)-\(suffix)")
+                #expect(FileManager.default.fileExists(atPath: file.path))
+            }
+        }
+    }
 }
 
 /// A Mac with Apple Intelligence, for the field's button.

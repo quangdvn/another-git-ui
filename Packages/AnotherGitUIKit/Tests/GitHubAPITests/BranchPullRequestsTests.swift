@@ -14,7 +14,7 @@ import Testing
               "p0":{"nodes":[
                 {"number":9,"title":"From a fork","url":"https://github.com/octo/app/pull/9","state":"OPEN","isDraft":false,"isCrossRepository":true},
                 {"number":7,"title":"Old try","url":"https://github.com/octo/app/pull/7","state":"CLOSED","isDraft":false,"isCrossRepository":false},
-                {"number":8,"title":"Graph","url":"https://github.com/octo/app/pull/8","state":"OPEN","isDraft":true,"isCrossRepository":false}]},
+                {"number":8,"title":"Graph","url":"https://github.com/octo/app/pull/8","state":"OPEN","isDraft":true,"isCrossRepository":false,"baseRefName":"feat/layout"}]},
               "r1":null,
               "p1":{"nodes":[{"number":5,"title":"Done","url":"https://github.com/octo/app/pull/5","state":"MERGED","isDraft":false,"isCrossRepository":false}]},
               "r2":{"name":"pushed"},
@@ -31,7 +31,7 @@ import Testing
         #expect(found.defaultBranch == "main")
         #expect(found.cost == 1)
         #expect(found.branches == [
-            "feat/graph": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 8, title: "Graph", url: URL(string: "https://github.com/octo/app/pull/8")!, state: .draft)),
+            "feat/graph": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 8, title: "Graph", url: URL(string: "https://github.com/octo/app/pull/8")!, state: .draft, base: "feat/layout")),
             "merged\"){ evil }": .init(isOnGitHub: false, pullRequest: BranchPullRequest(number: 5, title: "Done", url: URL(string: "https://github.com/octo/app/pull/5")!, state: .merged)),
             "pushed": .init(isOnGitHub: true),
             "local-only": .init(isOnGitHub: false),

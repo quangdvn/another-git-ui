@@ -66,3 +66,53 @@ extension Git {
         return String(remoteBranch.name[remoteBranch.name.index(after: slash)...])
     }
 }
+
+/// A branch as the repository's Branches tab shows it (M8).
+public struct BranchInfo: Sendable, Equatable, Identifiable {
+    /// A local branch, with the checked-out one marked, or a remote branch.
+    public var ref: Ref
+    /// A local branch's upstream and how far apart they are; nil for a remote branch.
+    public var tracking: BranchTracking?
+    /// The worktree it's checked out in, if any.
+    public var worktree: String?
+    public var commit: String
+    /// When its last commit was made.
+    public var date: Date
+    public var author: String
+    public var subject: String
+
+    public init(ref: Ref, tracking: BranchTracking? = nil, worktree: String? = nil, commit: String, date: Date, author: String, subject: String) {
+        self.ref = ref
+        self.tracking = tracking
+        self.worktree = worktree
+        self.commit = commit
+        self.date = date
+        self.author = author
+        self.subject = subject
+    }
+
+    public var id: String { ref.fullName }
+}
+
+extension Git {
+    /// Every local and remote branch, most recently committed first, from one `for-each-ref` (56 ms on git/git): its
+    /// upstream and ahead/behind (`LC_ALL=C`, as git builds with gettext translate them), the worktree it's checked out
+    /// in, and its last commit. A remote's `HEAD` is left out.
+    public func branchInfos(in repository: Repository) async throws -> [BranchInfo] {
+        let format = ["%(refname)", "%(HEAD)", "%(upstream:short)", "%(upstream:track,nobracket)", "%(worktreepath)", "%(objectname)",
+                      "%(committerdate:unix)", "%(authorname)", "%(subject)"].joined(separator: "%00")
+        let output = try await run(["for-each-ref", "--sort=-committerdate", "--format=\(format)", "refs/heads", "refs/remotes"], in: repository,
+                                   environment: ["LC_ALL": "C"])
+        return output.stdoutText.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+            guard fields.count == 9, let ref = Ref.parse(fields[1] == "*" ? "HEAD -> \(fields[0])" : String(fields[0])).first,
+                  ref.kind == .branch || ref.kind == .remoteBranch
+            else {
+                return nil
+            }
+            return BranchInfo(ref: ref, tracking: ref.kind == .branch ? Self.tracking(upstream: String(fields[2]), track: fields[3]) : nil,
+                              worktree: fields[4].isEmpty ? nil : String(fields[4]), commit: String(fields[5]),
+                              date: Date(timeIntervalSince1970: TimeInterval(fields[6]) ?? 0), author: String(fields[7]), subject: String(fields[8]))
+        }
+    }
+}

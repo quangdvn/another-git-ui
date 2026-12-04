@@ -18,6 +18,8 @@ public struct Change: Sendable, Equatable {
         case pullRequest = "pull request"
         case commit
         case workingChanges = "work in progress"
+        /// A branch's changes against its base (M8).
+        case branch
     }
 
     public struct File: Sendable, Equatable {
