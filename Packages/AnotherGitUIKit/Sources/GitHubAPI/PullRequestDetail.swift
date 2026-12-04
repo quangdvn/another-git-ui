@@ -44,6 +44,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         /// Copilot's code review wrote it; only read where the server has the field (`HostFeatures.copilotReview`).
         public var isCopilotReview = false
         public var copilotSeverity: CopilotSeverity? = nil
+        /// Hidden on GitHub, as spam, off-topic or outdated, so its suggestion isn't offered (M9).
+        public var isMinimized = false
     }
 
     /// How much Copilot's code review thinks a comment matters (`CopilotCodeReviewSeverity`).
@@ -66,6 +68,8 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
         public var viewerCanResolve: Bool
         public var viewerCanReply: Bool
         public var comments: [Comment]
+        /// The side of a multi-line comment's first line, when it has one (M9).
+        public var startSide: String? = nil
     }
 
     public struct Review: Sendable, Equatable {
@@ -145,6 +149,10 @@ public struct PullRequestDetail: Sendable, Equatable, Identifiable {
     public var nextFilesCursor: String? = nil
     /// The viewer's latest review, and the commit it reviewed: what "Since my review" compares with (M9).
     public var viewerLatestReview: PullRequestSummary.ViewerReview? = nil
+    /// Whether the viewer can commit review suggestions to the pull request's branch (M9).
+    public var viewerCanApplySuggestion = false
+    /// The repository holding the branch, `owner/name`: a fork's for a fork's pull request. Nil once the fork is deleted.
+    public var headRepository: String? = nil
 }
 
 extension PullRequestDetail {
@@ -211,7 +219,7 @@ enum PullRequestQuery {
         pullRequest(number: $number) {
           id number title url state isDraft createdAt updatedAt
           author { login avatarUrl(size: 64) }
-          baseRefName headRefName headRefOid
+          baseRefName headRefName headRefOid headRepository { nameWithOwner } viewerCanApplySuggestion
           mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate viewerCanEnableAutoMerge viewerCanDisableAutoMerge viewerCanMergeAsAdmin
           autoMergeRequest { enabledAt }
           repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission }
@@ -224,8 +232,8 @@ enum PullRequestQuery {
           reviewThreads(first: 100) {
             totalCount
             nodes {
-              id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanReply
-              comments(first: 50) { nodes { id author { __typename login avatarUrl(size: 48) } body bodyHTML createdAtCOPILOT_FIELDS } }
+              id isResolved isOutdated path line startLine diffSide startDiffSide viewerCanResolve viewerCanReply
+              comments(first: 50) { nodes { id author { __typename login avatarUrl(size: 48) } body bodyHTML createdAt isMinimizedCOPILOT_FIELDS } }
             }
           }
           reviews(states: PENDING, first: 1) { nodes { id comments { totalCount } } }
@@ -304,6 +312,7 @@ enum PullRequestQuery {
             var createdAt: Date
             var isCopilotCodeReview: Bool?
             var copilotCodeReviewSeverity: String?
+            var isMinimized: Bool?
         }
         struct Thread: Decodable, Sendable {
             var id: String
@@ -313,6 +322,7 @@ enum PullRequestQuery {
             var line: Int?
             var startLine: Int?
             var diffSide: String?
+            var startDiffSide: String?
             var viewerCanResolve: Bool
             var viewerCanReply: Bool
             var comments: Nodes<Comment>
@@ -364,6 +374,7 @@ enum PullRequestQuery {
             var viewerPermission: String?
         }
         struct AutoMerge: Decodable, Sendable { var enabledAt: Date? }
+        struct HeadRepository: Decodable, Sendable { var nameWithOwner: String }
 
         var mergeable: String
         var mergeStateStatus: String?
@@ -383,6 +394,8 @@ enum PullRequestQuery {
         var reviewRequests: Nodes<Reviewer>
         var latestReviews: Nodes<Review>
         var viewerLatestReview: InboxQuery.Node.Review?
+        var viewerCanApplySuggestion: Bool?
+        var headRepository: HeadRepository?
         var files: Nodes<File>?
         var reviewThreads: Nodes<Thread>
         var reviews: Nodes<PendingReview>?
@@ -425,9 +438,11 @@ enum PullRequestQuery {
                             .init(
                                 id: $0.id, author: $0.author?.login, authorAvatarURL: $0.author?.avatarUrl, body: $0.body, bodyHTML: $0.bodyHTML,
                                 createdAt: $0.createdAt, authorIsBot: $0.author?.__typename == "Bot", isCopilotReview: $0.isCopilotCodeReview ?? false,
-                                copilotSeverity: $0.copilotCodeReviewSeverity.flatMap(PullRequestDetail.CopilotSeverity.init(rawValue:))
+                                copilotSeverity: $0.copilotCodeReviewSeverity.flatMap(PullRequestDetail.CopilotSeverity.init(rawValue:)),
+                                isMinimized: $0.isMinimized ?? false
                             )
-                        }
+                        },
+                        startSide: thread.startDiffSide
                     )
                 },
                 threadCount: reviewThreads.totalCount ?? reviewThreads.items.count,
@@ -440,7 +455,9 @@ enum PullRequestQuery {
                 nextFilesCursor: self.files?.pageInfo.flatMap { $0.hasNextPage ? $0.endCursor : nil },
                 viewerLatestReview: viewerLatestReview.map {
                     PullRequestSummary.ViewerReview(state: $0.state, submittedAt: $0.submittedAt, commit: $0.commit?.oid)
-                }
+                },
+                viewerCanApplySuggestion: viewerCanApplySuggestion ?? false,
+                headRepository: headRepository?.nameWithOwner
             )
         }
 

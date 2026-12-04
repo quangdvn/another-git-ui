@@ -277,7 +277,7 @@ struct PullRequestDetailContent: View {
     }
 
     private func threads(_ detail: PullRequestDetail) -> some View {
-        ReviewThreadsCard(detail: detail)
+        ReviewThreadsCard(detail: detail, store: store)
     }
 
     private func checks(_ detail: PullRequestDetail) -> some View {
@@ -418,11 +418,15 @@ struct CheckOutcomeIcon: View {
 /// outdated threads start folded, and Copilot's show how much it thinks they matter.
 struct ReviewThreadsCard: View {
     let detail: PullRequestDetail
+    /// Nil in snapshots, which hides Apply Suggestions.
+    var store: PullRequestStore?
     /// The groups whose settled threads are unfolded.
     @State private var unfolded: Set<ThreadAuthor> = []
+    @State private var showsApply = false
 
     var body: some View {
         let groups = ThreadGroup.make(detail.threads)
+        let suggestions = detail.viewerCanApplySuggestion ? ReviewSuggestion.applicable(in: detail.threads) : []
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -431,6 +435,14 @@ struct ReviewThreadsCard: View {
                     Spacer()
                     let open = detail.threads.filter { !$0.isResolved }.count
                     Text("\(open) unresolved").font(.caption).foregroundStyle(Theme.textTertiary)
+                    if store != nil, !suggestions.isEmpty {
+                        Button(suggestions.count == 1 ? "Apply Suggestion…" : "Apply \(suggestions.count) Suggestions…") {
+                            showsApply = true
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help("Commit review suggestions to the pull request's branch")
+                    }
                 }
                 // People's threads alone need no heading.
                 let titled = groups.contains { $0.author != .people }
@@ -469,6 +481,11 @@ struct ReviewThreadsCard: View {
                         }
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showsApply) {
+            if let store {
+                ApplySuggestionsSheet(store: store, suggestions: suggestions) { showsApply = false }
             }
         }
     }
