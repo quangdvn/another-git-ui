@@ -116,3 +116,40 @@ extension Git {
         }
     }
 }
+
+/// Removing branches whose pull requests are done (M8). Deleting runs only after the user confirms the command.
+extension Git {
+    /// Whether `commit` is `descendant` or one of its ancestors; nil when `descendant` isn't in the repository, such as
+    /// a pull request's last commit that was never fetched.
+    public func isAncestor(_ commit: String, of descendant: String, in repository: Repository) async throws -> Bool? {
+        guard [commit, descendant].allSatisfy(Self.isObjectID), try await verify("\(descendant)^{commit}", in: repository) != nil else { return nil }
+        let output = try await run(["merge-base", "--is-ancestor", commit, descendant], in: repository, allowedExits: [1])
+        guard case .exited(let code) = output.termination else { return nil }
+        return code == 0
+    }
+
+    /// `git branch -D`: `-d` would refuse a branch squash-merged into another, since its commits aren't there.
+    public static func deleteBranchesArguments(_ names: [String]) -> [String] {
+        ["branch", "-D"] + endOfOptions(names) + names
+    }
+
+    /// Makes a deleted branch again, at the commit it had.
+    public static func restoreBranchArguments(_ name: String, at commit: String) -> [String] {
+        ["branch"] + endOfOptions([name]) + [name, commit]
+    }
+
+    /// Deletes local branches and their settings, such as their upstream.
+    public func deleteBranches(_ names: [String], in repository: Repository) async throws {
+        guard !names.isEmpty else { return }
+        _ = try await run(Self.deleteBranchesArguments(names), in: repository)
+    }
+
+    /// A branch git didn't make can start with `-`, which would read as an option; the command shows the marker only then.
+    static func endOfOptions(_ names: [String]) -> [String] {
+        names.contains { $0.hasPrefix("-") } ? ["--end-of-options"] : []
+    }
+
+    static func isObjectID(_ text: String) -> Bool {
+        (text.count == 40 || text.count == 64) && text.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    }
+}

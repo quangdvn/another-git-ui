@@ -16,7 +16,7 @@ import Testing
                 {"number":7,"title":"Old try","url":"https://github.com/octo/app/pull/7","state":"CLOSED","isDraft":false,"isCrossRepository":false},
                 {"number":8,"title":"Graph","url":"https://github.com/octo/app/pull/8","state":"OPEN","isDraft":true,"isCrossRepository":false,"baseRefName":"feat/layout"}]},
               "r1":null,
-              "p1":{"nodes":[{"number":5,"title":"Done","url":"https://github.com/octo/app/pull/5","state":"MERGED","isDraft":false,"isCrossRepository":false}]},
+              "p1":{"nodes":[{"number":5,"title":"Done","url":"https://github.com/octo/app/pull/5","state":"MERGED","isDraft":false,"isCrossRepository":false,"headRefOid":"5555555555555555555555555555555555555555"}]},
               "r2":{"name":"pushed"},
               "p2":{"nodes":[]},
               "r3":null,
@@ -32,7 +32,8 @@ import Testing
         #expect(found.cost == 1)
         #expect(found.branches == [
             "feat/graph": .init(isOnGitHub: true, pullRequest: BranchPullRequest(number: 8, title: "Graph", url: URL(string: "https://github.com/octo/app/pull/8")!, state: .draft, base: "feat/layout")),
-            "merged\"){ evil }": .init(isOnGitHub: false, pullRequest: BranchPullRequest(number: 5, title: "Done", url: URL(string: "https://github.com/octo/app/pull/5")!, state: .merged)),
+            "merged\"){ evil }": .init(isOnGitHub: false, pullRequest: BranchPullRequest(number: 5, title: "Done", url: URL(string: "https://github.com/octo/app/pull/5")!, state: .merged,
+                                                                                      head: String(repeating: "5", count: 40))),
             "pushed": .init(isOnGitHub: true),
             "local-only": .init(isOnGitHub: false),
         ])
@@ -41,7 +42,7 @@ import Testing
         let query = body?["query"] as? String ?? ""
         let variables = body?["variables"] as? [String: Any] ?? [:]
         #expect(!query.contains("evil") && !query.contains("feat/graph"))
-        #expect(query.contains("p3: pullRequests(headRefName: $h3") && !query.contains("$h4"))
+        #expect(query.contains("p3: pullRequests(headRefName: $h3") && !query.contains("$h4") && query.contains("headRefOid"))
         #expect(variables["h1"] as? String == "merged\"){ evil }")
         #expect(variables["q0"] as? String == "refs/heads/feat/graph")
     }

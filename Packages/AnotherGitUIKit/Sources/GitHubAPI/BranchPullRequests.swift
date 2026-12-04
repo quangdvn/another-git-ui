@@ -12,13 +12,16 @@ public struct BranchPullRequest: Sendable, Equatable {
     public var state: State
     /// The branch it merges into (M8).
     public var base: String?
+    /// Its head branch's last commit, as GitHub has it (M8's branch clean-up).
+    public var head: String?
 
-    public init(number: Int, title: String, url: URL, state: State, base: String? = nil) {
+    public init(number: Int, title: String, url: URL, state: State, base: String? = nil, head: String? = nil) {
         self.number = number
         self.title = title
         self.url = url
         self.state = state
         self.base = base
+        self.head = head
     }
 }
 
@@ -83,7 +86,7 @@ enum BranchPullRequestsQuery {
         let fields = (0..<count).map { index in
             "r\(index): ref(qualifiedName: $q\(index)) { name } " +
                 "p\(index): pullRequests(headRefName: $h\(index), states: [OPEN, MERGED, CLOSED], first: 5, orderBy: {field: UPDATED_AT, direction: DESC}) " +
-                "{ nodes { number title url state isDraft isCrossRepository baseRefName } }"
+                "{ nodes { number title url state isDraft isCrossRepository baseRefName headRefOid } }"
         }
         return "query BranchPullRequests($owner: String!, $name: String!\(parameters)) { " +
             "repository(owner: $owner, name: $name) { defaultBranchRef { name } \(fields.joined(separator: " ")) } " +
@@ -108,7 +111,7 @@ enum BranchPullRequestsQuery {
         case "MERGED": .merged
         default: .closed
         }
-        return BranchPullRequest(number: node.number, title: node.title, url: node.url, state: state, base: node.baseRefName)
+        return BranchPullRequest(number: node.number, title: node.title, url: node.url, state: state, base: node.baseRefName, head: node.headRefOid)
     }
 
     struct Node: Decodable, Sendable {
@@ -119,6 +122,7 @@ enum BranchPullRequestsQuery {
         var isDraft: Bool
         var isCrossRepository: Bool
         var baseRefName: String?
+        var headRefOid: String?
     }
 
     /// `defaultBranchRef` and each `r<i>` have a name; each `p<i>` has nodes.

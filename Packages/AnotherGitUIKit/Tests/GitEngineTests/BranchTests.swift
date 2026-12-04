@@ -83,4 +83,30 @@ import Testing
         #expect(message.contains("'feature'") && message.contains("worktree"))
         #expect(try await git.inspect(repo.root).head == .branch("main"))
     }
+
+    /// M8 step 4: a branch's tip against its pull request's last commit, which may not be in the clone, and deleting
+    /// branches, settings and all, even one whose name reads as an option.
+    @Test func branchTipsAreCheckedAgainstACommitAndDeleted() async throws {
+        let repo = try Fixture()
+        try repo.commit("one", date: 1_700_000_000)
+        let one = try repo.git("rev-parse", "HEAD")
+        try repo.commit("two", date: 1_700_000_100)
+        let two = try repo.git("rev-parse", "HEAD")
+        try repo.git("branch", "topic", one)
+        try repo.git("config", "branch.topic.remote", "origin")
+        try repo.git("config", "branch.topic.merge", "refs/heads/topic")
+        try repo.git("update-ref", "refs/heads/-x", one)
+        let repository = try await git.inspect(repo.root).repository
+
+        #expect(try await git.isAncestor(one, of: two, in: repository) == true)
+        #expect(try await git.isAncestor(two, of: two, in: repository) == true)
+        #expect(try await git.isAncestor(two, of: one, in: repository) == false)
+        #expect(try await git.isAncestor(one, of: String(repeating: "0", count: 40), in: repository) == nil)
+        #expect(try await git.isAncestor(one, of: "HEAD", in: repository) == nil)
+
+        #expect(Git.deleteBranchesArguments(["topic"]) == ["branch", "-D", "topic"])
+        try await git.deleteBranches(["-x", "topic"], in: repository)
+        #expect(try Fixture.refs(in: repo.root) == ["refs/heads/main"])
+        #expect(try repo.git("config", "--default", "", "branch.topic.merge") == "")
+    }
 }

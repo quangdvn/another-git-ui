@@ -217,7 +217,7 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - A blobless clone of a public repository with 21 contributors: one query looked up 20 pictures in 1.16 s, the 21st coming from History's header. The main thing on a contributor searched `author:<…>` and found their 2 commits.
      - **Measured on git/git** through the store, Debug build: Stashes 20 ms (none), Contributors 1.08 s for 2,522 people, about as long as git's walk itself.
      - The full suite: 421 tests, zero warnings.
-4. [ ] Branch clean-up. Local branches whose PR was merged (by squash, rebase or merge) or closed are listed, using PR state rather than git ancestry.
+4. [x] Branch clean-up. Local branches whose PR was merged (by squash, rebase or merge) or closed are listed, using PR state rather than git ancestry.
    - One action deletes them, after a confirmation that lists them.
    - It never deletes the current branch, a branch checked out in a worktree, or one with commits its PR doesn't have.
    - A deleted branch's SHA is shown afterwards, to restore it.
@@ -230,6 +230,24 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
      - **Deleting** is `git branch -D <names>`: `-d` refuses a squash-merged branch, since its commits aren't in the base. The confirmation shows the command.
      - Afterwards each branch's SHA shows, with `git branch <name> <sha>` to restore it.
    → verify: a fixture with fake PR data, covering each refusal; a real run on this repo's squash-merged branches
+   - Done 2026-12-04 (`feat/branch-cleanup`):
+     - **GitHubAPI:** CR-13's lookup also reads each pull request's `headRefOid`.
+     - **GitEngine:**
+       - `isAncestor(_:of:in:)` checks with `rev-parse --verify` first, since `merge-base --is-ancestor` exits 128 when a commit is missing; nil then.
+       - `deleteBranches`: `git branch -D`, which also removes the branch's settings. `--end-of-options` is added only before a name that starts with `-`, which `update-ref` can make; the shown command is the one that runs.
+     - **AppState:** `BranchCleanupStore` maps each local branch to its name on GitHub (its upstream's, else its own) and gives it a verdict: deletable, HEAD's, checked out elsewhere, has newer commits, or its last commit isn't in the clone.
+     - **Views:** Branches ▸ Clean Up Branches… opens a sheet with what can go and what's kept, with why, the command, and Delete; afterwards, `git branch <name> <id>` for each branch deleted.
+     - **From the code review**, each with a test that fails without its fix:
+       - With no gh account for the host, the lookup throws on purpose, and the sheet spun forever. It now says so, and Cancel shows while looking.
+       - Git deletes the others when it refuses one, such as a branch being rebased, but the error threw away what it had deleted. Delete reads the branches again first, and leaves one that moved or was checked out since. After a refusal, it reads them once more, and reports what went, with their restore commands, next to git's message.
+       - A long-lived branch, such as `develop` after a release, was offered. Deletable rows are now ticked, and the command follows the ticks. One GitHub still has starts unticked.
+     - **Real run** in the installed Release build, on this repository:
+       - Setup: local branches at the last commits of the squash-merged #118 and #119. Also #120's, plus a commit its pull request doesn't have (`commit-tree`), and #121's, checked out in a worktree.
+       - The sheet listed #118 and #119 as deletable. It kept #120's branch ("Has commits its pull request doesn't have") and #121's ("Checked out in …"); `cleanup: 4 branches with a finished pull request, 2 deletable, in 983 ms`.
+       - Unticking one made the command and the button "git branch -D feat/stashes-contributors" and "Delete 1 Branch". Ticking it again restored both.
+       - Delete removed exactly those two (`cleanup: deleted 2 branches, left 0`). Running one restore command made the branch again at its commit.
+       - The test branches and the worktree were then removed by hand.
+     - The full suite: 426 tests, zero warnings.
 5. [ ] Release notes for a range, such as the last tag to HEAD. Commits are grouped by Conventional Commit type, with their PR links and authors, ready to copy as Markdown. An on-device summary paragraph is optional. Nothing is published.
    → verify: tests with a fixture history; a real run comparing this repo's v0.1.0 and v0.2.0
 6. [ ] Links with editors.
