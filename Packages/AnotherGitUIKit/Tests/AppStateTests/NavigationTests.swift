@@ -27,7 +27,7 @@ import Testing
     @Test func reopensOnAnInboxSectionWithEachSectionsPullRequest() throws {
         let defaults = try defaults(#function)
         let first = reopened(defaults)
-        #expect(first.sidebar == .inbox(.reviewRequested))
+        #expect(first.sidebar == .upNext, "Up Next when nothing was saved (M9)")
         first.pullRequests[.reviewRequested] = "PR_1"
         first.show("PR_2", in: .authored)
 
@@ -46,7 +46,20 @@ import Testing
                              notifier: CheckOutPlanTests.SilentNotifier(), defaults: defaults) { FakeHTTPTransport { HTTPURLResponse.reply(500, "{}", to: $0) } }
         #expect(model.navigation.sidebar == .repository(Self.tool))
 
-        #expect(reopened(defaults, repositories: []).sidebar == .inbox(.reviewRequested), "no longer linked")
+        #expect(reopened(defaults, repositories: []).sidebar == .upNext, "no longer linked")
+    }
+
+    @Test func reopensOnUpNextWithItsPullRequest() throws {
+        let defaults = try defaults(#function)
+        let first = reopened(defaults)
+        first.show("PR_1", in: .authored)
+        first.sidebar = .upNext
+        first.upNextPullRequest = "PR_2"
+
+        let next = reopened(defaults)
+        #expect(next.sidebar == .upNext)
+        #expect(next.upNextPullRequest == "PR_2")
+        #expect(next.pullRequests == [.authored: "PR_1"], "Up Next's selection isn't taken for a section's")
     }
 
     @Test func setupAndLinkedPullRequestsKeepThePlaceBeforeThem() throws {

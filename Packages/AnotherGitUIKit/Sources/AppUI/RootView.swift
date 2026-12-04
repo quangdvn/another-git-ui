@@ -97,6 +97,7 @@ public struct RootView: View {
         NavigationSplitView {
             List(selection: sidebarSelection) {
                 Section("Inbox") {
+                    upNextRow
                     ForEach(InboxSection.allCases) { section in
                         let count = model.inbox?.inbox?[section].totalCount ?? 0
                         Label(section.title, systemImage: section.systemImage)
@@ -299,6 +300,18 @@ public struct RootView: View {
             .draggable(RepositoryDrag(path: repository.path))
     }
 
+    /// Up Next's row, counting what waits on the viewer (M9).
+    private var upNextRow: some View {
+        let count = model.inbox?.upNext.waitingOnViewer ?? 0
+        return Label(UpNextView.title, systemImage: UpNextView.systemImage)
+            .badge(count)
+            .accessibilityRepresentation {
+                Text(verbatim: count > 0 ? "\(UpNextView.title), \(count)" : UpNextView.title)
+            }
+            .help("Your open pull requests and review requests, ranked by what's blocking someone")
+            .tag(SidebarItem.upNext)
+    }
+
     private var addRepositoryButton: some View {
         Button {
             isAddingRepository = true
@@ -313,6 +326,12 @@ public struct RootView: View {
 
     @ViewBuilder private var detail: some View {
         switch model.navigation.sidebar {
+        case .upNext:
+            if let store = model.inbox {
+                UpNextSplitView(model: model, store: store)
+            } else {
+                NoAccountView { model.navigation.sidebar = .setup }
+            }
         case .inbox(let section):
             if let store = model.inbox {
                 InboxSplitView(model: model, store: store, section: section)
@@ -350,6 +369,8 @@ public struct RootView: View {
             navigation.show(pullRequest.id, in: section)
         case .repository(let repository):
             navigation.sidebar = .repository(repository)
+        case .command(.showUpNext):
+            navigation.sidebar = .upNext
         case .command(.showSection(let section)):
             navigation.sidebar = .inbox(section)
         case .command(.addRepository):
@@ -371,7 +392,7 @@ public struct RootView: View {
     private func refresh() {
         Task {
             switch model.navigation.sidebar {
-            case .inbox where model.inbox != nil:
+            case .upNext where model.inbox != nil, .inbox where model.inbox != nil:
                 await model.inbox?.refresh()
             case .repository(let repository):
                 await model.repository(repository).load()
@@ -428,7 +449,7 @@ public struct RootView: View {
 
     private func unlink(_ repository: Repository) {
         if model.navigation.sidebar == .repository(repository) {
-            model.navigation.sidebar = .inbox(.reviewRequested)
+            model.navigation.sidebar = .upNext
         }
         model.unlink(repository)
     }

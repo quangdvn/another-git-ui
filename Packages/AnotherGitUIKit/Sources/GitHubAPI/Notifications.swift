@@ -46,6 +46,11 @@ public struct NotificationThread: Sendable, Hashable, Decodable, Identifiable {
         return Int(parts[parts.count - 1])
     }
 
+    /// The pull request it's about, if it's about one.
+    public var pullRequest: PullRequestReference? {
+        pullRequestNumber.map { PullRequestReference(repository: repository.fullName, number: $0) }
+    }
+
     /// The page to open in a browser: `/repos/o/r/pulls/1` (github.com or `/api/v3` on GHES) becomes `/o/r/pull/1`.
     public var webURL: URL? {
         guard let url = subject.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false),

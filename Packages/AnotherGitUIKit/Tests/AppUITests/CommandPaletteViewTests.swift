@@ -109,7 +109,7 @@ import Testing
         let runner = FakeCommandRunner { _ in .exited(1) }
         let model = AppModel(runner: runner, setupCheck: SetupCheck(locator: GhLocator(runner: runner), runner: runner), files: files,
                              notifier: SilentNotifier(), defaults: defaults) { FakeHTTPTransport { _ in throw URLError(.notConnectedToInternet) } }
-        #expect(model.navigation.sidebar == .inbox(.reviewRequested))
+        #expect(model.navigation.sidebar == .upNext)
 
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1040, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

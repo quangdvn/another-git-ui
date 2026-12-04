@@ -27,9 +27,9 @@ public enum SettingsKey {
     public static let paletteRecents = "paletteRecents"
     /// The system-wide show/hide shortcut: a dictionary of `keyCode`, `modifiers` (Carbon bits) and `display`.
     public static let globalHotKey = "globalHotKey"
-    /// Where the window was: `inbox:<section>` or `repository:<path>` (CR-16).
+    /// Where the window was: `upNext`, `inbox:<section>` or `repository:<path>` (CR-16).
     public static let place = "place"
-    /// The pull request selected in each inbox section: section → pull request ID (CR-16).
+    /// The pull request selected in each inbox section, and in Up Next under `upNext`: → pull request ID (CR-16).
     public static let selectedPullRequests = "selectedPullRequests"
     /// The user's own autolink patterns, such as a tracker's issue keys, as JSON (M7).
     public static let autolinks = "autolinks"

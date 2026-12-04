@@ -117,6 +117,7 @@ public enum RepositoryPaletteTarget: Sendable, Hashable {
 }
 
 public enum PaletteCommand: Sendable, Hashable {
+    case showUpNext
     case showSection(InboxSection)
     case addRepository
     case refresh
@@ -124,14 +125,15 @@ public enum PaletteCommand: Sendable, Hashable {
     case settings
     case switchAccount(AccountID)
 
-    /// The inbox sections, the window's commands, then a switch to each account that isn't shown.
+    /// Up Next and the inbox sections, the window's commands, then a switch to each account that isn't shown.
     public static func all(accounts: [AccountID], selected: AccountID?) -> [PaletteCommand] {
-        InboxSection.allCases.map(PaletteCommand.showSection) + [.addRepository, .refresh, .setup, .settings]
+        [.showUpNext] + InboxSection.allCases.map(PaletteCommand.showSection) + [.addRepository, .refresh, .setup, .settings]
             + accounts.filter { $0 != selected }.map(PaletteCommand.switchAccount)
     }
 
     var id: String {
         switch self {
+        case .showUpNext: "up-next"
         case .showSection(let section): "section-\(section.rawValue)"
         case .addRepository: "add-repository"
         case .refresh: "refresh"
@@ -143,6 +145,7 @@ public enum PaletteCommand: Sendable, Hashable {
 
     public var title: String {
         switch self {
+        case .showUpNext: "Up Next"
         case .showSection(let section): section.title
         case .addRepository: "Add Repository…"
         case .refresh: "Refresh"
@@ -154,7 +157,7 @@ public enum PaletteCommand: Sendable, Hashable {
 
     public var subtitle: String {
         switch self {
-        case .showSection: "Inbox"
+        case .showUpNext, .showSection: "Inbox"
         case .addRepository: "Link a local clone"
         case .refresh: "Reload what's shown"
         case .setup: "Check gh and its accounts"

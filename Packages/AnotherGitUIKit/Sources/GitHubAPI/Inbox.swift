@@ -16,6 +16,67 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
         case expected = "EXPECTED"
     }
 
+    public enum Mergeable: String, Sendable, Codable {
+        case mergeable = "MERGEABLE"
+        case conflicting = "CONFLICTING"
+        case unknown = "UNKNOWN"
+    }
+
+    /// GitHub's `mergeStateStatus`. `unknown` means GitHub hasn't worked it out yet; it does once asked.
+    public enum MergeState: String, Sendable, Codable {
+        case clean = "CLEAN"
+        case hasHooks = "HAS_HOOKS"
+        /// Mergeable, with checks that haven't passed.
+        case unstable = "UNSTABLE"
+        case blocked = "BLOCKED"
+        case behind = "BEHIND"
+        /// Conflicts with the base.
+        case dirty = "DIRTY"
+        case unknown = "UNKNOWN"
+        case draft = "DRAFT"
+    }
+
+    /// The viewer's permission on the pull request's repository.
+    public enum Permission: String, Sendable, Codable {
+        case admin = "ADMIN"
+        case maintain = "MAINTAIN"
+        case write = "WRITE"
+        case triage = "TRIAGE"
+        case read = "READ"
+
+        public var canMerge: Bool {
+            self == .admin || self == .maintain || self == .write
+        }
+    }
+
+    /// The viewer's latest review of the pull request.
+    public struct ViewerReview: Sendable, Hashable, Codable {
+        /// `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED` or `PENDING`.
+        public var state: String
+        public var submittedAt: Date?
+        /// The commit it reviewed.
+        public var commit: String?
+
+        public init(state: String, submittedAt: Date?, commit: String?) {
+            self.state = state
+            self.submittedAt = submittedAt
+            self.commit = commit
+        }
+    }
+
+    /// When someone was asked to review: a user's or bot's login, or a team's slug.
+    public struct ReviewRequestEvent: Sendable, Hashable, Codable {
+        public var date: Date
+        public var reviewer: String?
+        public var isTeam: Bool
+
+        public init(date: Date, reviewer: String?, isTeam: Bool) {
+            self.date = date
+            self.reviewer = reviewer
+            self.isTeam = isTeam
+        }
+    }
+
     public var id: String
     public var number: Int
     public var title: String
@@ -33,11 +94,24 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
     public var additions: Int
     public var deletions: Int
     public var commentCount: Int
+    // Up Next's fields (M9). Optional, so a snapshot saved before them still decodes.
+    public var createdAt: Date?
+    public var baseRefName: String?
+    public var headRefOid: String?
+    public var mergeable: Mergeable?
+    public var mergeState: MergeState?
+    public var viewerPermission: Permission?
+    public var viewerLatestReview: ViewerReview?
+    /// The latest review requests, oldest first.
+    public var reviewRequestEvents: [ReviewRequestEvent]?
 
     public init(
         id: String, number: Int, title: String, url: URL, isDraft: Bool, updatedAt: Date, repository: String,
         author: String?, authorAvatarURL: URL?, reviewDecision: ReviewDecision?, checkState: CheckState?,
-        additions: Int, deletions: Int, commentCount: Int
+        additions: Int, deletions: Int, commentCount: Int,
+        createdAt: Date? = nil, baseRefName: String? = nil, headRefOid: String? = nil, mergeable: Mergeable? = nil,
+        mergeState: MergeState? = nil, viewerPermission: Permission? = nil, viewerLatestReview: ViewerReview? = nil,
+        reviewRequestEvents: [ReviewRequestEvent]? = nil
     ) {
         self.id = id
         self.number = number
@@ -53,6 +127,14 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
         self.additions = additions
         self.deletions = deletions
         self.commentCount = commentCount
+        self.createdAt = createdAt
+        self.baseRefName = baseRefName
+        self.headRefOid = headRefOid
+        self.mergeable = mergeable
+        self.mergeState = mergeState
+        self.viewerPermission = viewerPermission
+        self.viewerLatestReview = viewerLatestReview
+        self.reviewRequestEvents = reviewRequestEvents
     }
 }
 
@@ -181,15 +263,21 @@ extension GitHubClient {
 }
 
 enum InboxQuery {
-    /// What an inbox row shows, decoded by `Node`.
+    /// What an inbox row shows, decoded by `Node`. The fields after `comments` rank Up Next (M9); with them, a section
+    /// still costs 1 point (measured 2026-12-04).
     static let pullRequestFields = """
-    id number title url isDraft updatedAt
-    repository { nameWithOwner }
+    id number title url isDraft createdAt updatedAt
+    repository { nameWithOwner viewerPermission }
     author { login avatarUrl(size: 64) }
     reviewDecision
     statusCheckRollup { state }
     additions deletions
     comments { totalCount }
+    baseRefName headRefOid mergeable mergeStateStatus
+    viewerLatestReview { state submittedAt commit { oid } }
+    timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 5) {
+      nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug } } } }
+    }
     """
 
     static let document = """
@@ -227,16 +315,35 @@ enum InboxQuery {
 
     /// Every field is optional: a non-PR search hit decodes as an empty object and is skipped.
     struct Node: Decodable, Sendable {
-        struct Repository: Decodable, Sendable { var nameWithOwner: String }
+        struct Repository: Decodable, Sendable { var nameWithOwner: String; var viewerPermission: String? }
         struct Author: Decodable, Sendable { var login: String; var avatarUrl: URL? }
         struct Rollup: Decodable, Sendable { var state: String }
         struct Count: Decodable, Sendable { var totalCount: Int }
+        struct Review: Decodable, Sendable {
+            struct Commit: Decodable, Sendable { var oid: String }
+            var state: String
+            var submittedAt: Date?
+            var commit: Commit?
+        }
+        struct Timeline: Decodable, Sendable {
+            struct Event: Decodable, Sendable {
+                struct Reviewer: Decodable, Sendable {
+                    var __typename: String
+                    var login: String?
+                    var slug: String?
+                }
+                var createdAt: Date?
+                var requestedReviewer: Reviewer?
+            }
+            var nodes: [Event?]
+        }
 
         var id: String?
         var number: Int?
         var title: String?
         var url: URL?
         var isDraft: Bool?
+        var createdAt: Date?
         var updatedAt: Date?
         var repository: Repository?
         var author: Author?
@@ -245,19 +352,104 @@ enum InboxQuery {
         var additions: Int?
         var deletions: Int?
         var comments: Count?
+        var baseRefName: String?
+        var headRefOid: String?
+        var mergeable: String?
+        var mergeStateStatus: String?
+        var viewerLatestReview: Review?
+        var timelineItems: Timeline?
+        /// Asked for only by `openPullRequestSummaries`: `OPEN`, `CLOSED` or `MERGED`.
+        var state: String?
 
         var summary: PullRequestSummary? {
             guard let id, let number, let title, let url, let updatedAt, let repository else {
                 return nil
+            }
+            // An event for a reviewer deleted since has no reviewer, but still says when someone was asked.
+            let events = timelineItems?.nodes.compactMap { event -> PullRequestSummary.ReviewRequestEvent? in
+                guard let event, let date = event.createdAt else { return nil }
+                let reviewer = event.requestedReviewer
+                return PullRequestSummary.ReviewRequestEvent(
+                    date: date, reviewer: reviewer?.login ?? reviewer?.slug, isTeam: reviewer?.__typename == "Team"
+                )
             }
             return PullRequestSummary(
                 id: id, number: number, title: title, url: url, isDraft: isDraft ?? false, updatedAt: updatedAt,
                 repository: repository.nameWithOwner, author: author?.login, authorAvatarURL: author?.avatarUrl,
                 reviewDecision: reviewDecision.flatMap(PullRequestSummary.ReviewDecision.init(rawValue:)),
                 checkState: statusCheckRollup.flatMap { PullRequestSummary.CheckState(rawValue: $0.state) },
-                additions: additions ?? 0, deletions: deletions ?? 0, commentCount: comments?.totalCount ?? 0
+                additions: additions ?? 0, deletions: deletions ?? 0, commentCount: comments?.totalCount ?? 0,
+                createdAt: createdAt, baseRefName: baseRefName, headRefOid: headRefOid,
+                mergeable: mergeable.flatMap(PullRequestSummary.Mergeable.init(rawValue:)),
+                mergeState: mergeStateStatus.flatMap(PullRequestSummary.MergeState.init(rawValue:)),
+                viewerPermission: repository.viewerPermission.flatMap(PullRequestSummary.Permission.init(rawValue:)),
+                viewerLatestReview: viewerLatestReview.map {
+                    PullRequestSummary.ViewerReview(state: $0.state, submittedAt: $0.submittedAt, commit: $0.commit?.oid)
+                },
+                reviewRequestEvents: events
             )
         }
+    }
+}
+
+/// A pull request named by its repository and number, as a notification names it.
+public struct PullRequestReference: Sendable, Hashable {
+    /// `owner/name`.
+    public var repository: String
+    public var number: Int
+
+    public init(repository: String, number: Int) {
+        self.repository = repository
+        self.number = number
+    }
+
+    /// `owner/name#12` in lower case, which matches a notification to an inbox row whatever the case of its names.
+    public var key: String {
+        "\(repository.lowercased())#\(number)"
+    }
+}
+
+extension PullRequestSummary {
+    public var reference: PullRequestReference {
+        PullRequestReference(repository: repository, number: number)
+    }
+}
+
+extension GitHubClient {
+    /// The open ones among these pull requests, read in one query of up to 100 aliases: 1 point (measured
+    /// 2026-12-04). Names go in as variables, so a notification's text never becomes part of the query. A pull request
+    /// that's gone or out of reach comes back null beside an error, and is left out.
+    public func openPullRequestSummaries(_ references: [PullRequestReference]) async throws -> [PullRequestSummary] {
+        var summaries: [PullRequestSummary] = []
+        for start in stride(from: 0, to: references.count, by: 100) {
+            let chunk = references[start..<min(start + 100, references.count)]
+            var declarations: [String] = []
+            var fields: [String] = []
+            var variables: [String: GraphQLValue] = [:]
+            for (index, reference) in chunk.enumerated() {
+                let parts = reference.repository.split(separator: "/", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                declarations.append("$o\(index): String!, $n\(index): String!, $p\(index): Int!")
+                fields.append("p\(index): repository(owner: $o\(index), name: $n\(index)) { pullRequest(number: $p\(index)) { state \(InboxQuery.pullRequestFields) } }")
+                variables["o\(index)"] = .string(parts[0])
+                variables["n\(index)"] = .string(parts[1])
+                variables["p\(index)"] = .int(reference.number)
+            }
+            guard !fields.isEmpty else { continue }
+            let document = "query OpenPullRequests(\(declarations.joined(separator: ", "))) {\n\(fields.joined(separator: "\n"))\n}"
+            let response = try await graphQL(document, variables: variables, as: [String: OpenPullRequestsQuery.Repository?].self)
+            summaries += response.data.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.compactMap { alias in
+                guard let node = response.data[alias]??.pullRequest, node.state == "OPEN" else { return nil }
+                return node.summary
+            }
+        }
+        return summaries
+    }
+}
+
+enum OpenPullRequestsQuery {
+    struct Repository: Decodable, Sendable {
+        var pullRequest: InboxQuery.Node?
     }
 }
 

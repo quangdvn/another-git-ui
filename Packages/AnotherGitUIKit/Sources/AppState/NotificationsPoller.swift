@@ -17,6 +17,8 @@ public actor NotificationsPoller {
     public struct Result: Sendable {
         /// Check these against the inbox's Review requested section before telling the user; see `reviewRequests(_:in:)`.
         public var candidates: [NotificationThread]
+        /// Every unread thread the poll read, for Up Next's replies.
+        public var threads: [NotificationThread]
         /// When to poll next: at least 60 s and never faster than GitHub's `X-Poll-Interval`.
         public var interval: Duration
         public var isNotModified: Bool
@@ -41,7 +43,7 @@ public actor NotificationsPoller {
             updated[thread.id] = thread.updatedAt
         }
         seen = updated
-        return Result(candidates: new, interval: max(.seconds(60), page.pollInterval), isNotModified: page.isNotModified)
+        return Result(candidates: new, threads: page.threads, interval: max(.seconds(60), page.pollInterval), isNotModified: page.isNotModified)
     }
 
     /// The candidates whose pull request is in the Review requested section, so a plain mention doesn't pose as a

@@ -4,6 +4,12 @@ import SwiftUI
 /// One inbox row: what, where and who, with review and CI state at a glance.
 struct PullRequestRow: View {
     let pullRequest: PullRequestSummary
+    /// Why it's in Up Next, under the subtitle (M9).
+    var note: String? = nil
+    var noteColor: Color = Theme.textSecondary
+    var isPinned = false
+    /// A selected row's accent fill would hide the note's and the pin's colors, so they take the title's.
+    var isSelected = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -17,6 +23,21 @@ struct PullRequestRow: View {
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
+                if note != nil || isPinned {
+                    HStack(spacing: 4) {
+                        if isPinned {
+                            Image(systemName: "pin.fill")
+                                .foregroundStyle(isSelected ? Theme.text : Theme.accent)
+                                .accessibilityLabel("Pinned")
+                        }
+                        if let note {
+                            Text(note)
+                                .foregroundStyle(isSelected ? Theme.text : noteColor)
+                                .lineLimit(2)
+                        }
+                    }
+                    .font(.caption.weight(.medium))
+                }
                 HStack(spacing: 6) {
                     if pullRequest.isDraft {
                         Pill("Draft", color: Theme.textTertiary)
