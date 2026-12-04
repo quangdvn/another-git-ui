@@ -588,7 +588,9 @@ import Testing
                         number: index + 1, text: lines[index], tokens: tokens[index],
                         owner: BlameRun(commit: owners[index], lines: (index + 1)..<(index + 2), path: index == 0 ? "Lanes.swift" : "GraphLayout.swift"),
                         startsBlock: index == 0 || owners[index].id != owners[index - 1].id,
-                        age: ages[owners[index].id], pullRequest: pullRequests[owners[index].id], currentPath: "GraphLayout.swift"
+                        age: ages[owners[index].id], pullRequest: pullRequests[owners[index].id], currentPath: "GraphLayout.swift",
+                        // The line an editor's link asked for (M8).
+                        isMarked: index == 4
                     ) { _ in }
                 }
             }

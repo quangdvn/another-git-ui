@@ -89,6 +89,9 @@ public enum RepositoryPaletteTarget: Sendable, Hashable {
     case file(path: String)
     case jumpToHead
     case searchHistory
+    /// From an editor's link (M8): a file's blame, at a line when the link names one, and a line's history.
+    case blame(path: String, line: Int?)
+    case lineHistory(path: String, line: Int)
 
     var id: String {
         switch self {
@@ -98,6 +101,8 @@ public enum RepositoryPaletteTarget: Sendable, Hashable {
         case .file(let path): "file:\(path)"
         case .jumpToHead: "jump-to-head"
         case .searchHistory: "search-history"
+        case .blame(let path, let line): "blame:\(path):\(line ?? 0)"
+        case .lineHistory(let path, let line): "line-history:\(path):\(line)"
         }
     }
 

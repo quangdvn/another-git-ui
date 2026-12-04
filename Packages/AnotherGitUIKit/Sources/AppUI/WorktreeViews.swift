@@ -4,34 +4,6 @@ import GitEngine
 import GitHubAPI
 import SwiftUI
 
-/// The first editor found among the usual ones; Finder when there's none.
-enum Editor {
-    static let bundleIDs = ["com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.sublimetext.4", "com.apple.dt.Xcode"]
-
-    static var installed: (name: String, url: URL)? {
-        for id in bundleIDs {
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-                return (url.deletingPathExtension().lastPathComponent, url)
-            }
-        }
-        return nil
-    }
-
-    static var name: String { installed?.name ?? "Finder" }
-
-    static func open(_ folder: URL) {
-        if let editor = installed {
-            NSWorkspace.shared.open([folder], withApplicationAt: editor.url, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            reveal(folder)
-        }
-    }
-
-    static func reveal(_ folder: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([folder])
-    }
-}
-
 /// Checks a pull request out into a detached worktree, after showing the commands it will run.
 struct CheckOutSheet: View {
     let model: AppModel
@@ -54,7 +26,7 @@ struct CheckOutSheet: View {
                 HStack {
                     Button("Reveal in Finder") { Editor.reveal(result) }
                         .buttonStyle(.glass)
-                    Button("Open in \(Editor.name)") { Editor.open(result) }
+                    Button("Open in \(Editor.chosenName)") { Editor.open(result) }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accentStrong)
                     Spacer()
@@ -149,7 +121,7 @@ struct RepositoryNotices: View {
                         ForEach(store.worktrees) { worktree in
                             Menu(URL(fileURLWithPath: worktree.path).lastPathComponent) {
                                 Button("Reveal in Finder") { Editor.reveal(URL(fileURLWithPath: worktree.path)) }
-                                Button("Open in \(Editor.name)") { Editor.open(URL(fileURLWithPath: worktree.path)) }
+                                Button("Open in \(Editor.chosenName)") { Editor.open(URL(fileURLWithPath: worktree.path)) }
                                 Divider()
                                 Button("Remove…", role: .destructive) {
                                     removing = worktree

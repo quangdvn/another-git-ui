@@ -73,14 +73,19 @@ import Testing
         #expect(palette.selection == selected)
     }
 
-    /// The view acts on each request once, even for the same place twice.
-    @Test func requestsAreTakenOnce() {
-        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: FakeCommandRunner { _ in .exited(0) }))
+    /// The view acts on each request once, even for the same place twice, and only once the repository is read: an
+    /// editor's link can ask before then (M8), and a blame made earlier wouldn't know its GitHub repository.
+    @Test func requestsAreTakenOnceTheRepositoryIsRead() async {
+        let store = RepositoryStore(repository: Repository(path: "/work/hello"), git: Git(runner: Self.runner()))
         store.request(.searchHistory)
         let first = store.paletteRequest
-        store.request(.searchHistory)
+        store.request(.blame(path: "README.md", line: 3))
         #expect(store.paletteRequest != first)
-        #expect(store.takePaletteRequest() == .searchHistory)
+        #expect(store.takePaletteRequest() == nil)
+        #expect(store.paletteRequest != nil)
+
+        await store.appeared()
+        #expect(store.takePaletteRequest() == .blame(path: "README.md", line: 3))
         #expect(store.takePaletteRequest() == nil)
         #expect(store.paletteRequest == nil)
     }

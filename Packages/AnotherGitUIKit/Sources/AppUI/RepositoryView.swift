@@ -19,6 +19,7 @@ struct RepositoryView: View {
     /// The search's selected commit (M8), apart from the graph's, so clearing the search goes back to where the graph was.
     @State private var searchSelection: Commit.ID?
     @FocusState private var isSearchFocused: Bool
+    @AppStorage(SettingsKey.editor) private var editorID = ""
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -46,8 +47,8 @@ struct RepositoryView: View {
                     destination = nil
                 }
                 .id(destination)
-            case .blame(let path, let revision):
-                BlameView(store: store.blameStore(path: path, revision: revision)) {
+            case .blame(let path, let revision, let line):
+                BlameView(store: store.blameStore(path: path, revision: revision), line: line) {
                     destination = nil
                 }
                 .id(destination)
@@ -95,6 +96,7 @@ struct RepositoryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
         .environment(\.autolinks, AutolinkContext(store: store, linker: store.autolinker, openCommit: openCommit, openReference: open))
+        .environment(\.editorOpener, editorOpener)
         .navigationTitle(store.repository.name)
         .alert(Self.title(store.switchProblem), isPresented: Binding(get: { store.switchProblem != nil }, set: { if !$0 { store.switchProblem = nil } }),
                presenting: store.switchProblem) { _ in
@@ -132,11 +134,21 @@ struct RepositoryView: View {
             }
         }
         .focusedSceneValue(\.searchHistory, searchHistoryAction)
-        // What ⌘K chose here (M8), once, even when this view was made again after the choice.
-        .onChange(of: store.paletteRequest, initial: true) { _, request in
-            if request != nil, let target = store.takePaletteRequest() {
-                perform(target)
-            }
+        // What ⌘K or an editor's link chose here (M8), once, even when this view was made again after the choice, and
+        // once the repository is read.
+        .onChange(of: store.paletteRequest, initial: true) { takePaletteRequest() }
+        .onChange(of: store.info == nil) { takePaletteRequest() }
+    }
+
+    /// Opens this checkout's files in the chosen editor (M8); a bare repository has no files to open.
+    private var editorOpener: EditorOpener? {
+        guard !store.repository.isBare, let editor = Editor.chosen(editorID) else { return nil }
+        return EditorOpener(root: store.repository.path, editor: editor)
+    }
+
+    private func takePaletteRequest() {
+        if let target = store.takePaletteRequest() {
+            perform(target)
         }
     }
 
@@ -287,6 +299,8 @@ struct RepositoryView: View {
         case .commit(let id): go(to: .revision(id))
         case .jumpToHead: go(to: .head)
         case .file(let path): destination = .history(.file(path: path, revision: "HEAD"))
+        case .blame(let path, let line): destination = .blame(path: path, revision: "HEAD", line: line)
+        case .lineHistory(let path, let line): destination = .history(.lines(path: path, lines: line...line, revision: "HEAD"))
         case .searchHistory:
             focusSearch()
         }

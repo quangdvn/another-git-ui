@@ -79,6 +79,8 @@ public struct RootView: View {
     /// A folder from an `another-git-ui://repo` link that isn't linked yet.
     @State private var linkedFolder: String?
     @State private var confirmsLinkedFolder = false
+    /// The link that asked to add `linkedFolder`, opened again once it's added: an editor's goes on to its file (M8).
+    @State private var pendingLink: DeepLink?
     @State private var linkError: String?
     @State private var showsLinkError = false
     @Environment(\.openSettings) private var openSettings
@@ -118,7 +120,7 @@ public struct RootView: View {
             // A bar, not a plain inset, so rows passing under it fade as they do under the toolbar (BF-16).
             .safeAreaBar(edge: .bottom, spacing: 0) { SidebarFooter() }
             .dropDestination(for: URL.self) { urls, _ in
-                urls.forEach(add)
+                urls.forEach { add($0) }
                 return !urls.isEmpty
             }
         } detail: {
@@ -175,10 +177,7 @@ public struct RootView: View {
         } message: {
             Text(model.repositories.addError ?? "")
         }
-        .alert("Add this repository?", isPresented: $confirmsLinkedFolder, presenting: linkedFolder) { folder in
-            Button("Add Repository") { add(URL(fileURLWithPath: folder)) }
-            Button("Cancel", role: .cancel) {}
-        } message: { folder in
+        .alert("Add this repository?", isPresented: $confirmsLinkedFolder, presenting: linkedFolder, actions: linkedFolderActions) { folder in
             Text("A link asked to open \(folder). Another Git UI will read its history with git.")
         }
         .alert("gh didn't switch accounts", isPresented: Binding(get: { model.accountSwitchError != nil }, set: { if !$0 { model.clearAccountSwitchError() } })) {
@@ -364,6 +363,7 @@ public struct RootView: View {
                 break
             case .confirmRepository(let path):
                 linkedFolder = path
+                pendingLink = link
                 confirmsLinkedFolder = true
             case .failed(let message):
                 linkError = message
@@ -372,10 +372,20 @@ public struct RootView: View {
         }
     }
 
-    private func add(_ url: URL) {
+    @ViewBuilder private func linkedFolderActions(_ folder: String) -> some View {
+        Button("Add Repository") { add(URL(fileURLWithPath: folder), then: pendingLink) }
+        Button("Cancel", role: .cancel) { pendingLink = nil }
+    }
+
+    private func add(_ url: URL, then link: DeepLink? = nil) {
+        pendingLink = nil
         Task {
             if let repository = await model.repositories.add(url) {
                 model.navigation.sidebar = .repository(repository)
+                if let link, case .failed(let message) = await model.open(link) {
+                    linkError = message
+                    showsLinkError = true
+                }
                 await model.refreshRepositoryAccounts([repository])
             } else {
                 showsAddError = true

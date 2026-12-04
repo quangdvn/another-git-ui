@@ -277,6 +277,25 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - Sublime Text: its bundled `subl <path>:<line>`.
      - Settings ▸ Editors also chooses the editor, among those installed. This Mac has VS Code, Cursor, Zed, Xcode and IntelliJ IDEA.
    → verify: `DeepLink` tests, including a path with spaces and non-ASCII characters; a real run from VS Code's task, and back into VS Code at the line
+   - Done 2026-12-04 (`feat/editor-links`):
+     - **Links:** `blame` and `history` links read the path as everything after `path=`, decoding what `open` percent-encodes. A `line`, when there is one, must be a whole number from 1. A history link without one opens the file's history.
+     - **Finding the repository, before git runs:** the nearest folder above the file with a `.git` folder or file, so a submodule's or a nested repository's file belongs to it. Git runs there only once the folder is linked, as with `repo` links. After the user adds it, the link carries on to the file.
+     - **The request waits for the repository:** ⌘K and links send the place through the same request, which the view now takes only once the repository is read. A blame made earlier missed its pull requests (from the code review).
+     - **Blame** scrolls to the line and tints it.
+     - **Open in the editor:** a diff line's menu and a blame line's menu (also their VoiceOver actions) show "Open in <editor> at Line N", as does the history's header. This applies only in a local repository, and only when the checkout has the file. Line numbers are the shown revision's.
+     - **Settings ▸ Editors:** the editor picker, among those installed, plus the VS Code tasks and JetBrains tool arguments, each with Copy.
+     - **The editors' forms, changed after the real run:**
+       - VS Code and Cursor now run their bundled CLI, `code --goto <file>:<line>`. A `vscode://file` link makes VS Code 1.149 ask first (`security.promptForLocalFileProtocolHandling`, on by default). When VS Code isn't in front, that alert sat where Computer Use couldn't see it and held up every later open, the CLI's included.
+       - `xed` runs with `DEVELOPER_DIR` set to the chosen Xcode, since xcode-select can point at the Command Line Tools, where it fails (from the code review).
+       - When a tool fails, the editor opens the file at the top.
+     - **Real run** in the installed Release build:
+       - VS Code's task, pasted from Settings into a throwaway repository's `.vscode/tasks.json`, ran on `sub dir/café & co #1.txt` at line 30. The app asked to add the folder, naming the nested repository, not the linked one around it. Add Repository went on to that file's blame at line 30, its row tinted, with its commit, "fix: change line 30".
+       - A history link for this repository's `Stashes.swift` at line 20 opened its line history straight away: one commit, #119. The header offered "Open in Visual Studio Code", and the diff line's menu "Open in Visual Studio Code at Line 20".
+       - With the app quit, a blame link launched it, waited for the repository, then opened the blame with #119 on each line.
+       - Settings ▸ Editors listed this Mac's five editors.
+       - "Open in Cursor" from the history header ran `cursor --goto` and opened the file at Ln 30, Col 1, its path's space, `&`, `#` and `é` intact.
+       - VS Code itself: the first test, through the old `vscode://` link, left its prompt open. It's to be answered by the owner, so `code --goto` wasn't seen from VS Code in this run; Cursor ran the same CLI.
+     - The full suite: 438 tests, zero warnings.
 7. [ ] (Could) Timeline: a chart of a file's or the repository's commits over time, with one row per author. A dot's size is the change's size, and selecting a dot opens the commit. It's drawn with Swift Charts.
    - Amended after measuring (2026-12-03, git/git):
      - Sizes for the whole history take 36 s (`log --numstat`).

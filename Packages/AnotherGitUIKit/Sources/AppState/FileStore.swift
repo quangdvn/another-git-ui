@@ -33,6 +33,8 @@ public enum SettingsKey {
     public static let selectedPullRequests = "selectedPullRequests"
     /// The user's own autolink patterns, such as a tracker's issue keys, as JSON (M7).
     public static let autolinks = "autolinks"
+    /// The editor that opens folders and files, by bundle ID (M8). Unset: the first one installed.
+    public static let editor = "editor"
 
     /// Which panes a kind of list-and-detail screen shows: both, the list or the detail (CR-10).
     public static func paneFocus(_ screen: String) -> String {

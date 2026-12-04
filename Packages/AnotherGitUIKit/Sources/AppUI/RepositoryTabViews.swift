@@ -348,7 +348,7 @@ struct WorktreesTabView: View {
         let graph = worktree.isBare ? [] : [RowMenuItem(title: "Show in Graph") { showInGraph(worktree) }]
         return graph + [
             RowMenuItem(title: "Reveal in Finder") { Editor.reveal(folder) },
-            RowMenuItem(title: "Open in \(Editor.name)") { Editor.open(folder) },
+            RowMenuItem(title: "Open in \(Editor.chosenName)") { Editor.open(folder) },
         ]
     }
 }

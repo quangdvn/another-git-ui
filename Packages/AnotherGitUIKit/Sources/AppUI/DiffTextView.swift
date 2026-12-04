@@ -41,7 +41,7 @@ struct DiffSegmentRows: NSViewRepresentable {
 
     func updateNSView(_ view: DiffSegmentView, context: Context) {
         view.show(path: path, segment: segment, tokens: tokens)
-        view.setActions(onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory)
+        view.setActions(onComment: onComment, onHistory: onHistory, offersLineHistory: offersLineHistory, editor: context.environment.editorOpener)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: DiffSegmentView, context: Context) -> CGSize? {
@@ -109,11 +109,12 @@ final class DiffSegmentView: NSView {
         needsLayout = true
     }
 
-    func setActions(onComment: ((ComposerTarget) -> Void)?, onHistory: ((HistoryRequest) -> Void)?, offersLineHistory: Bool) {
+    func setActions(onComment: ((ComposerTarget) -> Void)?, onHistory: ((HistoryRequest) -> Void)?, offersLineHistory: Bool, editor: EditorOpener? = nil) {
         for view in textViews {
             view.onComment = onComment
             view.onHistory = onHistory
             view.offersLineHistory = offersLineHistory
+            view.editor = editor
         }
     }
 
@@ -181,8 +182,9 @@ final class DiffLineElement: NSAccessibilityElement {
         let textView = textView
         let row = row
         // Accessibility calls arrive on the main thread.
-        let (comments, history) = MainActor.assumeIsolated {
-            (textView?.commentTarget(row: row) != nil, textView?.historyRequest(row: row) != nil)
+        let (comments, history, editor) = MainActor.assumeIsolated {
+            (textView?.commentTarget(row: row) != nil, textView?.historyRequest(row: row) != nil,
+             textView.flatMap { view in view.editorLine(row: row).flatMap { view.editor?.title(line: $0) } })
         }
         var actions: [NSAccessibilityCustomAction] = []
         if comments {
@@ -193,6 +195,11 @@ final class DiffLineElement: NSAccessibilityElement {
         if history {
             actions.append(NSAccessibilityCustomAction(name: DiffTextView.lineHistoryTitle) { [weak textView] in
                 MainActor.assumeIsolated { textView?.showHistory(ofRow: row) ?? false }
+            })
+        }
+        if let editor {
+            actions.append(NSAccessibilityCustomAction(name: editor) { [weak textView] in
+                MainActor.assumeIsolated { textView?.openInEditor(row: row) ?? false }
             })
         }
         return actions
@@ -232,6 +239,8 @@ final class DiffTextView: NSTextView {
     }
     var onHistory: ((HistoryRequest) -> Void)?
     var offersLineHistory = true
+    /// Opens the checkout's file at a line (M8); nil where there's no checkout, as in a pull request.
+    var editor: EditorOpener?
 
     /// Each row's characters, including its line break.
     private var rowRanges: [NSRange] = []
@@ -505,6 +514,20 @@ final class DiffTextView: NSTextView {
         return true
     }
 
+    /// Where the editor opens `row`: its number on the new side, when the checkout has the file (M8).
+    func editorLine(row: Int) -> Int? {
+        guard let editor, row < rows.count, let line = rows[row]?.newLine, editor.canOpen(path) else { return nil }
+        return line
+    }
+
+    /// Opens `row`'s line in the editor; false when it has no line there.
+    @discardableResult
+    func openInEditor(row: Int) -> Bool {
+        guard let editor, let line = editorLine(row: row) else { return false }
+        editor.open(path, line: line)
+        return true
+    }
+
     func commentButtonRect(row: Int) -> NSRect {
         let x = (side == .unified ? LineNumber.width * 2 : LineNumber.width) - 18
         return NSRect(x: x, y: firstLineRects[row].midY - 8, width: 16, height: 16)
@@ -573,6 +596,9 @@ final class DiffTextView: NSTextView {
             }
             if let request = historyRequest(row: row), let onHistory {
                 menu.addItem(ClosureMenuItem(Self.lineHistoryTitle) { onHistory(request) })
+            }
+            if let editor, let line = editorLine(row: row) {
+                menu.addItem(ClosureMenuItem(editor.title(line: line)) { [weak self] in self?.openInEditor(row: row) })
             }
         }
         return menu.items.isEmpty ? nil : menu

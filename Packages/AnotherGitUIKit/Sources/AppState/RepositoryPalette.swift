@@ -54,9 +54,12 @@ extension RepositoryStore {
         paletteRequest = PaletteRequest(target: target, serial: paletteRequests)
     }
 
-    /// The place asked for, once: the view takes it when it's shown, even if it was made again since the request.
+    /// The place asked for, once: the view takes it when it's shown, even if it was made again since the request. It
+    /// waits until the repository is read, since an editor's link can ask before then (M8), and a blame or a history
+    /// made earlier wouldn't know the repository on GitHub.
     public func takePaletteRequest() -> RepositoryPaletteTarget? {
-        defer { paletteRequest = nil }
-        return paletteRequest?.target
+        guard info != nil, let request = paletteRequest else { return nil }
+        paletteRequest = nil
+        return request.target
     }
 }
