@@ -7,14 +7,11 @@ Drafted on 2026-12-02 from three research passes. Revised on 2026-12-03, after v
 - Each milestone gets one branch per feature, as in roll-out 1: plan, pull request, tests, a real run, a code review (each finding fixed with a test that fails without the fix), the plan ticked, a squash merge.
 - Bug fixes and change requests found along the way go to `../bug-fix/` and `../change-request/`.
 
-## Status (2026-12-05, for whoever resumes)
+## Status (2026-12-05)
 
 - **Released:** v0.3.0 (M6, with BF-19), v0.4.0 (CR-20), v0.5.0 (M7), v0.6.0 (M8), v0.7.0 (M9, with BF-22).
 - **M9 is done:** steps 1–6 are merged and ticked. Step 6 (#146) is the file-by-file Explain; its build log in `04-m9…md` has the old-beside-new timings.
-- **Next:** M10, stacked pull requests (`05-m10-stacked-pull-requests.md`), then M11 → M13 with one release each (skill `macos-release`). M14 stays parked. Wait for the owner's go-ahead before starting.
-- **Nothing in flight:** no open PRs, branches or worktrees, and no open bug fixes.
-- **To resume:** read `AGENTS.md`, this file, the next step's plan and the skills it names, then follow the loop above.
-- **Open with the owner:** the MIT license and the name "Another Git UI" (defaults from M0, never confirmed); remembering each repository's tab across launches (noticed in M8, not planned).
+- **Next:** M10, stacked pull requests (`05-m10-stacked-pull-requests.md`), then M11 → M13 with one release each (skill `macos-release`). M14 stays parked.
 
 ## Where v0.2 stands
 
@@ -145,6 +142,7 @@ Already shipped from the 2026-12-02 drafts:
 ## Later / parked
 
 - **Insight:** Files and Commits Treemaps.
+- **Repositories:** remembering each repository's tab across launches (noticed in M8).
 - **Agents:**
   - Agent Kanban, and session state read from the agents' own logs;
   - terminal links;
