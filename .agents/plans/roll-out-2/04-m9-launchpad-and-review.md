@@ -106,6 +106,15 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
      - When the branch was rewritten (`status` "diverged"), it would start where the two histories meet, showing reviewed work again. The switch then says the branch was rewritten since the review, and stays on All changes.
      - The commit comes from `viewerLatestReview`, which the PR detail reads too.
      - GitHub keeps a file viewed until it changes, then reports it `DISMISSED`. So the marks should carry over by themselves; the live test checks that.
+   - Amended after measuring (2026-12-04, before building it):
+     - **Merging the base:** a branch that merged its base since the review makes `reviewed...head` show everything the merge brought in. GitHub's Update branch button makes such a merge. On a vscode fork PR, a merge of main brought 300 files, the API's cap on a comparison's files.
+     - **So the PR's commits since the review are read** (`GET …/pulls/{n}/commits`, up to 250), each with its parents:
+       - No merges among them: the comparison is what changed since.
+       - Some merges: only the files the other commits changed are shown, each other commit's files being one request (`GET …/commits/{sha}`). A note says the base's own changes to those files show too.
+     - **When it stays on All changes,** the switch says why:
+       - the reviewed commit isn't among the PR's commits, so the branch was rewritten (or the review is more than 250 commits back);
+       - the comparison was cut at 300 files and misses one of those files.
+     - **Comments** in Since my review go only on the new side, whose line numbers are the head's. Threads on the old side aren't placed there.
    → verify: tests with a two-review history; live on a throwaway PR in this repo
 4. [ ] Risk-ordered files. A "Review order" sort puts generated files and lockfiles last (`.gitattributes` `linguist-generated`, known names), then tests, and the rest by churn and size. Each file gets a short reason, such as "lockfile", "generated" or "touched by 3 open PRs".
    - Amended after measuring (2026-12-04):
