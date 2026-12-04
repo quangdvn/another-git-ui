@@ -81,6 +81,11 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
   - `mergePullRequest` takes `expectedHeadOid`, so a push made after the user confirms fails the merge instead of merging unseen commits.
   - Offer only the methods the repository allows (`mergeCommitAllowed`, `squashMergeAllowed`, `rebaseMergeAllowed`), and pre-select `viewerDefaultMergeMethod`.
   - Auto-merge requires the repo setting (`autoMergeAllowed`, off in this repo) and a merge that is actually blocked (`mergeStateStatus` other than `CLEAN`).
+- **Applying review suggestions** (M9, verified live 2026-12-04). No API applies one, so write the files:
+  - `createCommitOnBranch(input: {branch: {repositoryNameWithOwner, branchName}, message: {headline}, fileChanges: {additions: [{path, contents: <base64>}]}, expectedHeadOid})` returns `commit { oid }`. A branch that moved fails with a GraphQL error of `type: "STALE_DATA"` ("Expected branch to point to …").
+  - It writes plain files only (mode `100644`), so an executable or a link would change. Read each file as `object(expression: <head>) { ... on Commit { f0: file(path: $p0) { mode object { ... on Blob { oid text } } } } }`: `mode` is 33188, 33261 (executable) or 40960 (link). A missing path comes back null beside a `NOT_FOUND` error.
+  - `Blob.text` is GitHub's conversion to UTF-8: a Latin-1 file comes back converted, with `isBinary: false`. Write a text back only when git's hash of its UTF-8 bytes (`blob <n>\0…`, SHA-1 or SHA-256 by the ID's length) equals `oid`.
+  - Offer suggestions only where `PullRequest.viewerCanApplySuggestion` is true, and skip comments with `isMinimized` (hidden as spam, off-topic, outdated…). A REST single-line review comment gets `startLine == line`, with `startDiffSide` null.
 - **You cannot approve your own PR.** Test the approve flow on someone else's PR; on your own, use the `COMMENT` event. GitHub's error text is "Review Can not approve your own pull request".
 - **Up Next and review at scale** (checked 2026-12-04):
   - Single fields, no connection: `PullRequest.viewerLatestReview { state submittedAt commit { oid } }`, `viewerLatestReviewRequest`, `isReadByViewer`, `viewerCanApplySuggestion`. The inbox search with these, `mergeStateStatus`, `repository { viewerPermission }` and the last 5 `REVIEW_REQUESTED_EVENT`s still costs 1 point a section.

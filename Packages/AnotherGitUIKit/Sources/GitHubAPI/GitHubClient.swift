@@ -36,6 +36,9 @@ public enum GraphQLValue: Sendable, Encodable, ExpressibleByStringLiteral, Expre
     case int(Int)
     case bool(Bool)
     case null
+    /// For an input object such as `createCommitOnBranch`'s, whose values stay out of the document like any other.
+    case list([GraphQLValue])
+    case object([String: GraphQLValue])
 
     public init(stringLiteral value: String) { self = .string(value) }
     public init(integerLiteral value: Int) { self = .int(value) }
@@ -48,6 +51,8 @@ public enum GraphQLValue: Sendable, Encodable, ExpressibleByStringLiteral, Expre
         case .int(let value): try container.encode(value)
         case .bool(let value): try container.encode(value)
         case .null: try container.encodeNil()
+        case .list(let values): try container.encode(values)
+        case .object(let fields): try container.encode(fields)
         }
     }
 }

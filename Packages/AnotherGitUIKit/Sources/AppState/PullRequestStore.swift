@@ -378,6 +378,48 @@ public final class PullRequestStore {
         }
     }
 
+    /// Commits the chosen suggestions to the pull request's branch in one commit, then resolves their threads, as
+    /// github.com does. The commit is refused if the branch moved since the pull request loaded; the detail is then read
+    /// again, so the next try commits on the new head.
+    @discardableResult
+    public func applySuggestions(_ suggestions: [ReviewSuggestion], headline: String) async -> Bool {
+        guard let detail, !suggestions.isEmpty else { return false }
+        guard let branchRepository = detail.headRepository else {
+            actionError = "The pull request's branch is in a repository that no longer exists."
+            return false
+        }
+        let client = client
+        let repository = summary.repository
+        let paths = Set(suggestions.map(\.path)).sorted()
+        return await perform("apply \(suggestions.count) suggestions") {
+            let commit: String
+            let changed: [String: String]
+            do {
+                let texts = try await client.fileTexts(repository: repository, commit: detail.headOid, paths: paths)
+                changed = try ReviewSuggestion.apply(suggestions, to: texts)
+                commit = try await client.createCommit(
+                    onBranch: detail.headRef, repository: branchRepository, expectedHeadOid: detail.headOid, headline: headline, files: changed
+                )
+            } catch GitHubError.graphQL(let errors) where errors.contains(where: { $0.type == "STALE_DATA" }) {
+                await load()
+                throw ReviewSuggestion.ApplyError.branchMoved(detail.headRef)
+            } catch let error as ReviewSuggestion.ApplyError {
+                if case .changed = error {
+                    await load()
+                }
+                throw error
+            }
+            log.notice("pull-request: committed \(suggestions.count, privacy: .public) suggestions to \(changed.count, privacy: .public) files as \(commit.prefix(12), privacy: .public)")
+            for threadID in Set(suggestions.filter(\.canResolveThread).map(\.threadID)) {
+                do {
+                    try await client.setThreadResolved(threadID, true)
+                } catch {
+                    log.error("pull-request: resolving an applied suggestion's thread failed: \(String(describing: error), privacy: .private)")
+                }
+            }
+        }
+    }
+
     /// Runs a mutation, then reloads the detail so threads show GitHub's state.
     @discardableResult
     private func perform(_ name: String, _ mutation: () async throws -> Void) async -> Bool {

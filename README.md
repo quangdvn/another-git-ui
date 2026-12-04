@@ -24,6 +24,7 @@ The screenshots come from the app's snapshot tests and use made-up data.
   - the diff, unified or split, with syntax highlighting, or only what changed since your last review;
   - the files in review order: code first, the most changed first, then tests, then generated files, vendored code and lockfiles, each with why, and how many other open pull requests change it;
   - review threads (reply, resolve, mark files viewed), grouped into people's, Copilot's (with its severity) and other bots', and a pending review with comments and suggestions;
+  - reviewers' suggestions, applied to the branch in one commit;
   - merge and auto-merge, and checking a pull request out into a worktree.
 - **Local history:**
   - a commit graph for any clone, opening at HEAD, and each commit's changes;

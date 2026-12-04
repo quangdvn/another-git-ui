@@ -175,7 +175,7 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - The order is worked out off the main actor, and a superseded order stops. Kubernetes's 7 rules against 3,000 files take about 20 ms.
        - The new matcher gave the old one's answers on 377,490 random patterns and paths (the review's own check).
      - Snapshots in light and dark. The full suite: 514 tests, zero warnings.
-5. [ ] Bot-thread triage.
+5. [x] Bot-thread triage.
    - Review threads are grouped by author: people, Copilot, other bots. Resolved and outdated bot threads collapse, and Copilot's severity shows.
    - "Apply suggestions" commits the selected suggestions to the PR's branch in one commit. GitHub has no API to apply a suggestion, so the app writes the files with `createCommitOnBranch`, guarded by `expectedHeadOid`.
    - Amended after checking the schema (2026-12-04):
@@ -201,6 +201,44 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - The first version read the server's host features. They also ask `/agents/tasks`, so the first load on another server waited on two requests, and a failed read was repeated after every action. It also broke a test of the requests made on such a server. It's now the one type, once a launch.
        - Unresolving a folded thread left it folded with no Show, as the diff keeps a thread's view by its ID. That was older than this step. A thread now unfolds when it's unresolved, and a folded one always offers Show. A test hosts the view in a window, as the app does.
      - Snapshots in light and dark. The full suite: 520 tests, zero warnings.
+   - Part two done 2026-12-04 (`feat/apply-suggestions`), Apply suggestions.
+     - **GitHubAPI:**
+       - The detail asks for `viewerCanApplySuggestion`, the head's repository (`headRepository { nameWithOwner }`, for a fork), each thread's `startDiffSide` and each comment's `isMinimized`.
+       - `fileTexts` reads the files at the head in one query, `object(expression: <head>) { ... on Commit { fN: file(path: $pN) { mode object { ... on Blob { oid text … } } } } }`, with the paths in variables.
+       - `createCommit` runs `createCommitOnBranch` with `expectedHeadOid`, and the files as base64.
+     - **AppState:**
+       - A comment's suggestion is its one `suggestion` block, read as CommonMark reads fences. A block inside another fenced block is only an example, and the block's lines lose its fence's indent.
+       - Suggestions are offered from unresolved, current threads on the new side, but not from comments hidden on GitHub.
+       - Applying works from the end of each file up, keeping every line's ending and the file's last newline, and refuses suggestions that overlap.
+       - `PullRequestStore.applySuggestions` commits on the loaded head, resolves the threads, and reads the detail again.
+     - **AppUI:**
+       - "Apply N Suggestions…" on the review threads opens a sheet listing each suggestion: where it goes, who wrote it, Copilot's pill, and its whole new text.
+       - Nothing starts ticked. Select All ticks every suggestion that changes lines no other one does. Ticking one blocks the others on its lines.
+       - The commit message defaults to "Apply suggestions from code review".
+     - **Real run** of the installed Release build, on throwaway PRs #139, #140 and #141 in this repository (closed, with their branches deleted):
+       - **#139.** Three suggestions went into one commit, `160b427`, "Apply suggestions from code review" (verified):
+         - LF file: a one-line fix, and two lines joined into one.
+         - CRLF file without a final newline: a line deleted, leaving the bytes `alpha\r\nbeta\r\ndelta`.
+         - Their threads were resolved. A fourth suggestion, on the same line as the first, was held back.
+       - **#139, the branch moved:** I pushed outside the app after it loaded. GitHub refused the commit (`STALE_DATA`), and the sheet said why. The app read the pull request again, and the retry committed `076e259` on the new head.
+       - **#139, a line changed:** after a push that changed a suggestion's line, the suggestion dropped out of the sheet, and the button read "Commit 0 Suggestions", disabled.
+       - **#140:** an executable script, a Latin-1 file, a suggestion fence inside an example, and an indented fence.
+         - The example wasn't offered, and the indented one read "ONE".
+         - Committing all of them was refused, naming the script, then the Latin-1 file.
+         - The other two went into `25c3245`. The script kept `100755` and the Latin-1 file kept its bytes.
+       - **#141:** a suggestion, its revision in a reply, another suggestion, and one hidden as spam.
+         - The hidden one wasn't offered, and the sheet opened with nothing ticked.
+         - Select All ticked only the third. Ticking the revision blocked the original.
+         - `e30b06e` held exactly those two.
+       - The 5a fix, seen live: a folded thread that someone else unresolved unfolded at the next reload, with its reply box.
+     - **From the real runs and the code reviews** (each fix with a test that failed before it):
+       - When the branch moved, the sheet showed GitHub's "Pull and try again", and a retry failed the same way. The app now reads the pull request again and says so. It does the same when a suggestion's lines are gone.
+       - A chosen suggestion that dropped out on reload still counted on the button. The sheet now counts only listed suggestions.
+       - `createCommitOnBranch` writes plain files only, so a suggestion on an executable would drop its `x` bit, and one on a link would turn it into a file. Only mode `100644` files are now written.
+       - `Blob.text` is GitHub's conversion to UTF-8: committing it would rewrite a Latin-1 file whole. A file is now written only when its text hashes to its blob ID (SHA-1 or SHA-256, by the ID's length). Checked live: this SHA-256 repository's UTF-8 file matched, and the Latin-1 file didn't.
+       - The parser took a `suggestion` fence inside another fenced block, such as an example, for a real one. Committing an empty example would have deleted the lines. It also kept the fence's indent on each line, which GitHub drops.
+       - The sheet showed only six lines of each suggestion but committed them all, and it ticked every suggestion, including hidden ones, and the older of a suggestion and its revision.
+     - Snapshots in light and dark. The full suite: 531 tests, zero warnings.
 6. [ ] Better Explain (QA F22: weak summaries on real PRs).
    - On-device, each changed file gets a one-sentence summary (what, why, risk), and the PR's summary is built from those. The work is split to fit the model's context, read at run time (`contextSize`).
    - Code never leaves the Mac. The work is cancellable, shows progress, and is cached per head SHA.
