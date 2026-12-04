@@ -3,4 +3,4 @@ line 2 has a typo: the
 line 3
 line 4
 line 5 and 6, new
-line 7
+line seven
