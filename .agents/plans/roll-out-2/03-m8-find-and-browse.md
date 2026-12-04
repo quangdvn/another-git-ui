@@ -173,6 +173,25 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - The filter is step 1's `author:` on their mapped email.
        - Their pictures use CR-17's lookup with that newest commit. It's batched with aliases, 50 a query, for the rows in view.
    → verify: GitEngine fixtures per tab; snapshots, light and dark; on git/git, each tab's first load measured and logged
+   - Part one done 2026-12-04 (`feat/repository-tabs`): History, Branches, Tags and Worktrees. Stashes and Contributors come next, and this step is ticked after them.
+     - **GitEngine:** `branchInfos(in:)`, one `for-each-ref` with 9 fields (`LC_ALL=C`), leaving out a remote's `HEAD`; an annotated tag's message; `Worktree.isBare`.
+     - **GitHubAPI:** `releases(forTags:)`, 50 aliases a query; a branch's pull request now has its base (`baseRefName`).
+     - **AppState:**
+       - `RepositoryTab`: a tab's list is read when the tab first shows, and again after each reload. A list that can't be read says why in its tab.
+       - Pull requests and releases are looked up for the rows shown, in 30 ms batches.
+       - Compare opens with a base and a head: an open pull request's base, or else the default branch. Explain works on a comparison (`Change.Kind.branch`).
+     - **Views:** a click selects a row; a double-click or Return shows it in History, and a branch focuses the graph on itself. A branch's menu has Show in Graph, Compare with its base, and Open Pull Request; a tag's has Open the Release on GitHub; a worktree's has Reveal in Finder and Open in the editor.
+     - **From the code review**, each with a test that fails without its fix:
+       - A git change made while a reload read the tabs' lists again was lost (BF-11). The lists are now read inside the reload's loop.
+       - A bare repository lists itself as a worktree with no HEAD, so its row read "Detached at" and Show in Graph went nowhere. It now reads "Bare repository", with no graph action.
+     - **Real run** in the installed Release build, on this repository:
+       - Branches listed feat/repository-tabs and main. Tags listed v0.1.0 to v0.5.0 with their messages and releases ("Release · Latest" on v0.5.0). Worktrees showed "This folder".
+       - Double-clicking v0.4.0 selected its commit in History; double-clicking main focused History on main.
+       - A right-click on a row's blank area opened no menu. The whole row now takes it, and the menu then opened there.
+       - Compare with origin/main from feat/repository-tabs: 1 ahead, 0 behind, 23 files. Explain read 5 parts in 122–128 s (`summary: branch files=23`). Its summary made the window's content 25,420 pt tall, off the screen. It now scrolls in a box of at most 240 pt, which a test measures, and the commit list showed below it.
+       - A bare clone of this repository with a linked worktree, added for the run and removed after: its Worktrees tab read "This folder, Bare repository", its menu had no Show in Graph, and a double-click stayed on the tab. The linked worktree's row read main, and a double-click opened its commit in History.
+     - **Measured on git/git** through the store, warm medians: Branches 13 ms (9 branches), Tags 26 ms (1,019), Worktrees 12 ms.
+     - The full suite: 412 tests, zero warnings.
 4. [ ] Branch clean-up. Local branches whose PR was merged (by squash, rebase or merge) or closed are listed, using PR state rather than git ancestry.
    - One action deletes them, after a confirmation that lists them.
    - It never deletes the current branch, a branch checked out in a worktree, or one with commits its PR doesn't have.
