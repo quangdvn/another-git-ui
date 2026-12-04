@@ -262,7 +262,7 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
      - **This repository's v0.1.0 to v0.2.0**, through the same code (`AGUI_NOTES_REPO=… swift test --filter ReleaseNotesLiveTests`): 54 commits, 54 entries, each with its pull request: 16 features, 18 fixes, 17 docs, 1 test, 2 chores.
      - **Real run** in the installed Release build: Compare's pickers don't open from Computer Use's background clicks, so the range came from a branch's menu. A throwaway branch at v0.5.0 ▸ Compare with origin/main, then Swap, gave "origin/main is 9 commits ahead". Release Notes listed those 9: 5 features (#116 to #122) and 4 docs, each linked. Copy wasn't pressed, to leave the clipboard as it was.
      - The full suite: 431 tests, zero warnings.
-6. [ ] Links with editors.
+6. [x] Links with editors.
    - **Editor → app:** `another-git-ui://blame?path=<file>&line=<n>` and `…/history?path=<file>&line=<n>` open the file's blame or line history in its linked repository. A folder that isn't linked asks first, as `repo` links do.
    - Settings ▸ Editors shows ready-made snippets: a VS Code task (`${file}`, `${lineNumber}`) and a JetBrains External Tool (`$FilePath$`, `$LineNumber$`). Xcode isn't covered, since it can't pass the file and line.
    - **App → editor:** "Open in <editor>" at the line, from blame, history and diffs. It extends the `Editor` helper, which opens folders only today, using each editor's documented file-and-line form, such as `vscode://file/<path>:<line>`.
@@ -294,7 +294,8 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - With the app quit, a blame link launched it, waited for the repository, then opened the blame with #119 on each line.
        - Settings ▸ Editors listed this Mac's five editors.
        - "Open in Cursor" from the history header ran `cursor --goto` and opened the file at Ln 30, Col 1, its path's space, `&`, `#` and `é` intact.
-       - VS Code itself: the first test, through the old `vscode://` link, left its prompt open. It's to be answered by the owner, so `code --goto` wasn't seen from VS Code in this run; Cursor ran the same CLI.
+       - VS Code itself: the first test, through the old `vscode://` link, left its prompt open in the running VS Code, which holds up its opens until it's answered.
+       - So, on 2026-12-04, the app was launched with `open --env VSCODE_PORTABLE=<empty temporary folder>`, which the `code` it runs inherits. "Open in Visual Studio Code" started a separate VS Code, which opened `café & co #1.txt` at Ln 30, Col 1.
      - The full suite: 438 tests, zero warnings.
 7. [x] (Could) Timeline: a chart of a file's or the repository's commits over time, with one row per author. A dot's size is the change's size, and selecting a dot opens the commit. It's drawn with Swift Charts.
    - Amended after measuring (2026-12-03, git/git):
@@ -334,6 +335,19 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
 - Branches, tags, stashes, worktrees and contributors each take one click to see.
 - Merged branches can be cleaned up safely in one step.
 - An editor can open the app at the line being read, and the app can send it back.
+
+## Release
+
+- **v0.6.0**, published 2026-12-04:
+  - Tag `v0.6.0` on `5fea6e3` (#128: version 0.6.0, build 6, and M8's features, ⌘K's git items and ⌘F in the README). `release.yml` run 47284194043 drafted it.
+  - `AnotherGitUI-0.6.0.zip`: 9,921,099 bytes, SHA-256 `acd9cbf3f26a1a9ae6661f80c05cae409d6ccd5f329fa92b06506278da332a60`, CDHash `bcc6ec4a55b6af33658a4dabedccb5f9d5426b84`. Signed `adhoc,runtime`, `x86_64 arm64`, no sandbox, version 0.6.0 (6).
+  - **Real run of that exact app**, on this repository:
+    - It opened on this repository, where it was quit. The tabs ran from History to Timeline, and HEAD's row read "Current branch main, up to date with origin/main, Tag v0.6.0", on #128's commit.
+    - Timeline read "HEAD's 124 commits, Dec 1–4, 2026", one row. A dot opened #126's commit in History.
+    - `release file:project.yml` found 7 commits, the same as `git log -i --grep=release -- project.yml`.
+    - Settings ▸ Editors showed the picker on Visual Studio Code and both snippets. Settings ▸ Updates read "You have the newest release, 0.6.0."
+    - The icon is in the bundle (`AppIcon`).
+  - The published asset's SHA-256 and CDHash equal the tested app's.
 
 ## Open questions
 
