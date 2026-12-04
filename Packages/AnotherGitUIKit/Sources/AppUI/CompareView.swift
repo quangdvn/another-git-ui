@@ -16,6 +16,7 @@ struct CompareView: View {
     @State private var toggled: Set<String> = []
     @State private var syntax: [String: [Int: [SyntaxToken]]] = [:]
     @AppStorage("diffLayout") private var layout: DiffLayout = .unified
+    @State private var showsReleaseNotes = false
 
     init(store: CompareStore, repository: RepositoryStore, onOpen: @escaping (RepositoryDestination) -> Void, onClose: @escaping () -> Void) {
         _store = State(initialValue: store)
@@ -49,6 +50,11 @@ struct CompareView: View {
                     ProgressView().controlSize(.small)
                 }
                 Spacer()
+                // The head's commits the base lacks, as Markdown (M8).
+                Button("Release Notes", systemImage: "list.bullet.rectangle") { showsReleaseNotes = true }
+                    .buttonStyle(.glass)
+                    .disabled((store.comparison?.ahead ?? 0) == 0)
+                    .help("Write release notes for the head's commits the base lacks, grouped by Conventional Commit type")
                 // The head's changes against the base, as a branch's (M8).
                 Button("Explain", systemImage: "sparkles", action: store.explanation.start)
                     .buttonStyle(.glass)
@@ -90,6 +96,9 @@ struct CompareView: View {
             }
         }
         .background(Theme.canvas)
+        .sheet(isPresented: $showsReleaseNotes) {
+            ReleaseNotesSheet(store: store, gitHub: repository.info?.gitHub) { showsReleaseNotes = false }
+        }
         .task { await store.load() }
         // A comparison that's no longer shown would only keep git busy.
         .onDisappear {

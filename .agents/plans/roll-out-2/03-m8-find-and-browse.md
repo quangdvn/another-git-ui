@@ -248,8 +248,20 @@ Branches: `feat/history-search`, `feat/palette-git`, `feat/repository-tabs`, `fe
        - Delete removed exactly those two (`cleanup: deleted 2 branches, left 0`). Running one restore command made the branch again at its commit.
        - The test branches and the worktree were then removed by hand.
      - The full suite: 426 tests, zero warnings.
-5. [ ] Release notes for a range, such as the last tag to HEAD. Commits are grouped by Conventional Commit type, with their PR links and authors, ready to copy as Markdown. An on-device summary paragraph is optional. Nothing is published.
+5. [x] Release notes for a range, such as the last tag to HEAD. Commits are grouped by Conventional Commit type, with their PR links and authors, ready to copy as Markdown. An on-device summary paragraph is optional. Nothing is published.
    → verify: tests with a fixture history; a real run comparing this repo's v0.1.0 and v0.2.0
+   - Done 2026-12-04 (`feat/release-notes`):
+     - **Where:** Compare ▸ Release Notes, for the head's commits the base lacks. It opens a sheet with the Markdown to copy.
+     - **GitEngine:** `releaseCommits(base:head:)` reads the head's first-parent line, `log --first-parent`, so each pull request comes once, as its squash commit or its merge. It stops at 2,000 and says so. Two more calls, for all merges at once, read the merged branches' authors and which of their tips the base already has.
+     - **AppState:** `ReleaseNotes` groups by Conventional Commit type, breaking changes first: `!`, `BREAKING:`, or a `BREAKING CHANGE:` footer. A pull request comes from GitHub's "Merge pull request #N" with the title from the body, or from a trailing `(#N)`. Each line has its link and author, or the commit's link without a pull request.
+     - **Left out:** the optional summary paragraph. Compare's Explain already summarizes the range on device.
+     - **From the code review**, each with a test that fails without its fix:
+       - Merges other than "Merge pull request #N" were dropped, GitHub's "pull request title" merges included, and with them their branches' work. Only a merge that brings in the base is left out now; any other merge is listed.
+       - A merge was credited to whoever merged it. It now goes to its branch's author.
+       - Any `word:` prefix was taken off, `BREAKING:` and `http:` alike. Only a known type, `!` or `BREAKING:` is taken off now.
+     - **This repository's v0.1.0 to v0.2.0**, through the same code (`AGUI_NOTES_REPO=… swift test --filter ReleaseNotesLiveTests`): 54 commits, 54 entries, each with its pull request: 16 features, 18 fixes, 17 docs, 1 test, 2 chores.
+     - **Real run** in the installed Release build: Compare's pickers don't open from Computer Use's background clicks, so the range came from a branch's menu. A throwaway branch at v0.5.0 ▸ Compare with origin/main, then Swap, gave "origin/main is 9 commits ahead". Release Notes listed those 9: 5 features (#116 to #122) and 4 docs, each linked. Copy wasn't pressed, to leave the clipboard as it was.
+     - The full suite: 431 tests, zero warnings.
 6. [ ] Links with editors.
    - **Editor → app:** `another-git-ui://blame?path=<file>&line=<n>` and `…/history?path=<file>&line=<n>` open the file's blame or line history in its linked repository. A folder that isn't linked asks first, as `repo` links do.
    - Settings ▸ Editors shows ready-made snippets: a VS Code task (`${file}`, `${lineNumber}`) and a JetBrains External Tool (`$FilePath$`, `$LineNumber$`). Xcode isn't covered, since it can't pass the file and line.

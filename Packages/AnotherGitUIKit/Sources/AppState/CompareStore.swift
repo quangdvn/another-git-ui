@@ -37,7 +37,7 @@ public final class CompareStore {
         return try await self.changeToExplain()
     }
 
-    @ObservationIgnored private let git: Git
+    @ObservationIgnored let git: Git
     @ObservationIgnored private var comparing: Task<Void, Never>?
     @ObservationIgnored private let makeTextModel: @Sendable () throws -> any TextModel
     /// What to compare first, such as a branch chosen in the Branches tab and its base (M8); else HEAD's branch and the

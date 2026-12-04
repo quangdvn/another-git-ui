@@ -758,6 +758,38 @@ import Testing
         }
     }
 
+    /// M8 step 5: release notes for a range, as the sheet shows them before they're copied.
+    @Test func releaseNotesRenderInLightAndDark() async throws {
+        let records = [
+            ("1", "", "feat: repository tabs for branches, tags and worktrees (M8 step 3a) (#118)", ""),
+            ("2", "", "fix: a long comparison summary scrolls in its box (#118)", ""),
+            ("3", " p", "Merge pull request #42 from octo/feat/search", "feat(search): find commits by author"),
+            ("4", "", "docs: record M8 step 4, branch clean-up (#122)", ""),
+            ("5", "", "Update the README", ""),
+        ].map { id, merge, subject, body in "\u{1E}\(String(repeating: id, count: 64))\0\(String(repeating: "a", count: 64))\(merge)\0Ada\0\(subject)\0\(body)\n" }.joined()
+        let runner = FakeCommandRunner { command in
+            if command.arguments.contains("--first-parent") {
+                return .exited(0, stdout: records)
+            }
+            if command.arguments.contains("for-each-ref") {
+                return .exited(0, stdout: "refs/tags/v0.6.0\0 \nrefs/tags/v0.5.0\0 \n")
+            }
+            return .exited(0)
+        }
+        let store = CompareStore(repository: Self.info.repository, git: Git(runner: runner), base: Ref(kind: .tag, name: "v0.5.0"), head: Ref(kind: .tag, name: "v0.6.0"))
+        await store.load()
+        let gitHub = GitHubRepository(host: "github.com", owner: "octo", name: "another-git-ui")
+        let notes = try await store.releaseNotes(gitHub: gitHub)
+        #expect(notes.entries.count == 5)
+
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = ReleaseNotesSheet(store: store, gitHub: gitHub, notes: notes) {}
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let file = try Snapshot.writeHosted(view, width: 680, appearance: appearance, name: "release-notes-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
     /// M8 step 4: branch clean-up's sheet, listing what can go and what's kept with why, then after deleting.
     @Test func branchCleanupRendersInLightAndDark() async throws {
         let id: @Sendable (String) -> String = { String(repeating: $0, count: 64) }
