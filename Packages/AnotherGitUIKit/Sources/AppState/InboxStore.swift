@@ -19,15 +19,26 @@ public final class InboxStore {
     }
 
     public let account: AccountID
-    public private(set) var inbox: Inbox?
+    public private(set) var inbox: Inbox? {
+        didSet { keepAgentsOnlyWhereThereAreAgents() }
+    }
     public private(set) var banner: Banner?
     public private(set) var isRefreshing = false
     /// Pins and snoozes in Up Next (M9).
-    public private(set) var marks: UpNextMarks
+    public private(set) var marks: UpNextMarks {
+        didSet { keepAgentsOnlyWhereThereAreAgents() }
+    }
     /// Unread notifications that reply to the viewer, about pull requests (M9).
-    public private(set) var replies: [NotificationThread] = []
+    public private(set) var replies: [NotificationThread] = [] {
+        didSet { keepAgentsOnlyWhereThereAreAgents() }
+    }
     /// Open pull requests replied to that aren't in a section, read once per refresh.
-    public private(set) var others: [PullRequestSummary] = []
+    public private(set) var others: [PullRequestSummary] = [] {
+        didSet { keepAgentsOnlyWhereThereAreAgents() }
+    }
+    /// The lists showing only coding agents' pull requests (M9). A list leaves it once it has none, so the filter never
+    /// waits unseen to come back with the next one.
+    public private(set) var agentsOnly: Set<InboxList> = []
 
     @ObservationIgnored private let files: any FileStore
     @ObservationIgnored private let fetch: @Sendable () async throws -> InboxResult
@@ -152,6 +163,47 @@ public final class InboxStore {
     /// A pull request from a section or Up Next's replies.
     public func pullRequest(_ id: PullRequestSummary.ID) -> PullRequestSummary? {
         listed.first { $0.id == id }
+    }
+
+    // MARK: The Agents filter (M9)
+
+    /// The pull requests a list shows: a section's, or Up Next's outside the snoozed.
+    public func pullRequests(in list: InboxList) -> [PullRequestSummary] {
+        switch list {
+        case .upNext: upNext.sections.flatMap(\.items).map(\.pullRequest)
+        case .section(let section): inbox?[section].pullRequests ?? []
+        }
+    }
+
+    /// Turns the filter on only for a list with coding agents' pull requests to show. Returns the selection to keep:
+    /// none if the filter hides it, as `reveal` would take it for a new choice and turn the filter off again.
+    @discardableResult
+    public func setAgentsOnly(_ list: InboxList, _ isOn: Bool, keeping selection: PullRequestSummary.ID? = nil) -> PullRequestSummary.ID? {
+        if !isOn {
+            agentsOnly.remove(list)
+        } else if hasAgents(list) {
+            agentsOnly.insert(list)
+        }
+        guard agentsOnly.contains(list), let selection else { return selection }
+        return pullRequest(selection)?.agent?.isAgent == true ? selection : nil
+    }
+
+    /// Turns a list's filter off when it hides the pull request chosen there, as from ⌘K or a link.
+    public func reveal(_ id: PullRequestSummary.ID?, in list: InboxList) {
+        guard let id, agentsOnly.contains(list), let pullRequest = pullRequest(id), pullRequest.agent?.isAgent != true else { return }
+        agentsOnly.remove(list)
+    }
+
+    private func hasAgents(_ list: InboxList) -> Bool {
+        pullRequests(in: list).contains { $0.agent?.isAgent == true }
+    }
+
+    private func keepAgentsOnlyWhereThereAreAgents() {
+        guard !agentsOnly.isEmpty else { return }
+        let kept = agentsOnly.filter(hasAgents)
+        if kept != agentsOnly {
+            agentsOnly = kept
+        }
     }
 
     /// Looks up the replied-to pull requests that aren't in a section: each once between refreshes, or all of them

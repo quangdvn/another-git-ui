@@ -176,6 +176,9 @@ struct PullRequestDetailContent: View {
                     Text("\(summary.author.map { "@\($0)" } ?? "ghost") wants to merge")
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
+                    if let agent = summary.agent {
+                        AgentPill(agent: agent)
+                    }
                 }
                 if let detail {
                     HStack(spacing: 6) {

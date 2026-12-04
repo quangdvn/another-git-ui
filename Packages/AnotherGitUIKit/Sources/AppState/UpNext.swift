@@ -202,6 +202,8 @@ extension UpNext {
     /// The viewer's own pull request: a draft, blocked, ready to merge, or waiting. Newest activity first.
     static func mine(_ pullRequest: PullRequestSummary) -> (group: Group, reasons: [Reason], order: Double) {
         let order = -pullRequest.updatedAt.timeIntervalSinceReferenceDate
+        // GitHub's decision is nil wherever reviews aren't required, so the reviewers' say counts there.
+        let decision = pullRequest.effectiveReviewDecision
         if pullRequest.isDraft {
             return (.drafts, [], order)
         }
@@ -216,10 +218,10 @@ extension UpNext {
         if pullRequest.mergeState == .behind {
             blockers.append(.behind(base: pullRequest.baseRefName))
         }
-        if pullRequest.reviewDecision == .changesRequested {
+        if decision == .changesRequested {
             blockers.append(.changesRequested)
         }
-        let reviewDone = pullRequest.reviewDecision == .approved || pullRequest.reviewDecision == nil
+        let reviewDone = decision == .approved || decision == nil
         let checksDone = pullRequest.checkState == .success || pullRequest.checkState == nil
         // Approved and passing, yet blocked: a rule such as code owners or resolved conversations.
         if blockers.isEmpty, pullRequest.mergeState == .blocked, reviewDone, checksDone {
@@ -230,7 +232,7 @@ extension UpNext {
         }
         let canMerge = pullRequest.viewerPermission?.canMerge ?? false
         if canMerge, reviewDone, pullRequest.mergeState == .clean || pullRequest.mergeState == .hasHooks {
-            var reasons: [Reason] = [pullRequest.reviewDecision == .approved ? .approved : .noReviewRequired]
+            var reasons: [Reason] = [decision == .approved ? .approved : .noReviewRequired]
             if pullRequest.checkState == .success {
                 reasons.append(.checksPassed)
             }
@@ -239,7 +241,7 @@ extension UpNext {
         var reasons: [Reason] = []
         if let permission = pullRequest.viewerPermission, !permission.canMerge {
             reasons.append(.waitingForMaintainer)
-        } else if pullRequest.reviewDecision == .reviewRequired {
+        } else if decision == .reviewRequired {
             reasons.append(.waitingForReview)
         }
         if pullRequest.checkState == .pending || pullRequest.checkState == .expected {

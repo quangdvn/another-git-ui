@@ -62,25 +62,37 @@ struct InboxView: View {
     @Environment(\.paneControls) private var paneControls
 
     var body: some View {
+        let list = InboxList.section(section)
+        let agents = AgentsSummary(store.pullRequests(in: list))
+        let agentsOnly = store.agentsOnly.contains(list)
         VStack(alignment: .leading, spacing: 0) {
             InboxHeader(section: section, content: store.inbox?[section], fetchedAt: store.inbox?.fetchedAt, isRefreshing: store.isRefreshing)
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 10)
+            if agents.count > 0 {
+                AgentsFilterChip(summary: agents, isOn: Binding(get: { agentsOnly }, set: { selection = store.setAgentsOnly(list, $0, keeping: selection) }))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
             if let banner = store.banner {
                 BannerView(banner: banner)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 10)
             }
-            list
+            self.list(agentsOnly: agentsOnly)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
         .navigationTitle(section.title)
+        .onChange(of: selection, initial: true) { _, id in
+            store.reveal(id, in: list)
+        }
     }
 
-    @ViewBuilder private var list: some View {
-        let pullRequests = store.inbox?[section].pullRequests ?? []
+    @ViewBuilder private func list(agentsOnly: Bool) -> some View {
+        let all = store.inbox?[section].pullRequests ?? []
+        let pullRequests = agentsOnly ? all.filter { $0.agent?.isAgent == true } : all
         if !pullRequests.isEmpty {
             ScrollViewReader { proxy in
                 List(pullRequests, selection: $selection) { pullRequest in
@@ -101,6 +113,12 @@ struct InboxView: View {
                 .onChange(of: selection, initial: true) { _, id in
                     if let id {
                         proxy.scrollTo(id)
+                    }
+                }
+                // Or hidden by the Agents filter, which goes off for it.
+                .onChange(of: agentsOnly) { _, isOn in
+                    if !isOn, let selection {
+                        proxy.scrollTo(selection)
                     }
                 }
             }

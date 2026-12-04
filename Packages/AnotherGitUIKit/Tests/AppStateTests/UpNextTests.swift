@@ -154,6 +154,19 @@ import Testing
         #expect(Self.groups(upNext)[.readyToMerge] == ["mine"])
     }
 
+    /// From step 2's review: where reviews aren't required, GitHub's decision is nil, so the reviewers say it.
+    @Test func whereReviewsArentRequiredTheReviewersSayWhetherItsReadyOrBlocked() {
+        var approved = Self.pr("approved", updated: -1)
+        approved.reviewersVerdict = .approved
+        var sentBack = Self.pr("sent-back", updated: -2)
+        sentBack.reviewersVerdict = .changesRequested
+
+        let upNext = Self.rank(Self.inbox(authored: [approved, sentBack]))
+
+        #expect(upNext.sections.first { $0.group == .readyToMerge }?.items.map(\.reasons) == [[.approved]])
+        #expect(upNext.sections.first { $0.group == .blocked }?.items.map(\.reasons) == [[.changesRequested]])
+    }
+
     @Test func waitingSaysWhatItWaitsFor() {
         let checks = Self.pr("checks", decision: .reviewRequired, checks: .pending, state: .blocked, updated: -1)
         let unknown = Self.pr("unknown", mergeable: .unknown, state: .unknown, updated: -2)
@@ -297,6 +310,66 @@ import Testing
         await older.value
 
         #expect(store.others.map(\.title) == ["read by the refresh"])
+    }
+
+    /// From step 2's review: the Agents filter lasts while its list has coding agents' pull requests, so it never comes
+    /// back by itself with the next one, and each list has its own.
+    @Test func theAgentsFilterLastsWhileItsListHasAgentsPullRequests() async throws {
+        var agent = Self.pr("agent", author: "copilot-swe-agent", number: 2, events: [])
+        agent.authorIsBot = true
+        let person = Self.pr("person", author: "octo-two", number: 3, events: [])
+        let inboxes = Mutex([Self.inbox(requested: [agent, person], mentioned: [person]), Self.inbox(requested: [person], mentioned: [person])])
+        let store = InboxStore(account: AccountID(host: "github.com", login: Self.viewer), files: MemoryFiles()) {
+            InboxResult(inbox: inboxes.withLock { $0.count > 1 ? $0.removeFirst() : $0[0] }, cost: 4, remaining: 4_990)
+        }
+        await store.refresh()
+
+        store.setAgentsOnly(.section(.reviewRequested), true)
+        store.setAgentsOnly(.section(.mentioned), true)
+        store.setAgentsOnly(.upNext, true)
+        #expect(store.agentsOnly == [.section(.reviewRequested), .upNext], "not for a list without agents' pull requests")
+
+        store.snooze(["agent"], .day)
+        #expect(store.agentsOnly == [.section(.reviewRequested)], "Up Next's last one was snoozed")
+
+        await store.refresh()
+        #expect(store.agentsOnly.isEmpty, "the section's last one left")
+    }
+
+    /// From step 2's review: a pull request chosen elsewhere, such as from ⌘K, shows even where the filter would hide it.
+    @Test func choosingAPullRequestTheAgentsFilterHidesTurnsItOff() async throws {
+        var agent = Self.pr("agent", author: "copilot-swe-agent", number: 2, events: [])
+        agent.authorIsBot = true
+        let person = Self.pr("person", author: "octo-two", number: 3, events: [])
+        let inbox = Self.inbox(requested: [agent, person])
+        let store = InboxStore(account: AccountID(host: "github.com", login: Self.viewer), files: MemoryFiles()) {
+            InboxResult(inbox: inbox, cost: 4, remaining: 4_990)
+        }
+        await store.refresh()
+        store.setAgentsOnly(.section(.reviewRequested), true)
+
+        store.reveal("agent", in: .section(.reviewRequested))
+        #expect(store.agentsOnly == [.section(.reviewRequested)])
+        store.reveal("person", in: .section(.reviewRequested))
+        #expect(store.agentsOnly.isEmpty)
+    }
+
+    /// From the review's second look: turning the filter on drops a selection it hides, which would otherwise read as
+    /// a new choice the next time the list appears, and turn the filter off.
+    @Test func turningTheAgentsFilterOnDropsASelectionItHides() async throws {
+        var agent = Self.pr("agent", author: "copilot-swe-agent", number: 2, events: [])
+        agent.authorIsBot = true
+        let person = Self.pr("person", author: "octo-two", number: 3, events: [])
+        let inbox = Self.inbox(requested: [agent, person])
+        let store = InboxStore(account: AccountID(host: "github.com", login: Self.viewer), files: MemoryFiles()) {
+            InboxResult(inbox: inbox, cost: 4, remaining: 4_990)
+        }
+        await store.refresh()
+
+        #expect(store.setAgentsOnly(.section(.reviewRequested), true, keeping: "agent") == "agent")
+        #expect(store.setAgentsOnly(.section(.reviewRequested), true, keeping: "person") == nil)
+        #expect(store.setAgentsOnly(.section(.reviewRequested), false, keeping: "person") == "person")
+        #expect(store.setAgentsOnly(.section(.mentioned), true, keeping: "person") == "person", "no filter, nothing hidden")
     }
 
     static func wait(until condition: () -> Bool) async {

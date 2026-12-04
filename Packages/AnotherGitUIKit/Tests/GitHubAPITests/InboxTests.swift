@@ -83,6 +83,51 @@ import Testing
         ], "a reviewer deleted since still leaves when someone was asked")
     }
 
+    /// M9 step 2: an app's pull request, such as a coding agent's, says so through the author's type.
+    @Test func anAppsPullRequestSaysItsAuthorIsABot() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{"search":{"issueCount":2,"nodes":[
+              {"id":"PR_1","number":1,"title":"Fix the parser","url":"https://github.com/o/r/pull/1","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z",
+               "repository":{"nameWithOwner":"o/r"},"author":{"__typename":"Bot","login":"copilot-swe-agent","avatarUrl":"https://avatars.githubusercontent.com/in/1143301?v=4"}},
+              {"id":"PR_2","number":2,"title":"Tidy","url":"https://github.com/o/r/pull/2","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z",
+               "repository":{"nameWithOwner":"o/r"},"author":{"__typename":"User","login":"claude","avatarUrl":null}}
+            ]},"rateLimit":{"cost":1,"remaining":4990}}}
+            """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let pullRequests = try await github.inbox().inbox[.reviewRequested].pullRequests
+
+        #expect(pullRequests.map(\.author) == ["copilot-swe-agent", "claude"])
+        #expect(pullRequests.map(\.authorIsBot) == [true, false])
+        let body = try JSONSerialization.jsonObject(with: try #require(transport.requests.first?.httpBody)) as? [String: Any]
+        #expect((body?["query"] as? String)?.contains("author { __typename login") == true)
+    }
+
+    /// From step 2's review: `reviewDecision` is null wherever reviews aren't required, so what the reviewers said comes
+    /// from each one's latest approval or request for changes.
+    @Test func whatTheReviewersSaidComesFromEachOnesLatestOpinion() async throws {
+        let transport = FakeHTTPTransport { request in
+            HTTPURLResponse.reply(200, #"""
+            {"data":{"search":{"issueCount":3,"nodes":[
+              {"id":"PR_1","number":1,"title":"Changed their mind","url":"https://github.com/o/r/pull/1","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"o/r"},
+               "reviewDecision":null,"reviews":{"nodes":[{"state":"APPROVED","author":{"login":"a"}},{"state":"CHANGES_REQUESTED","author":{"login":"b"}},{"state":"APPROVED","author":{"login":"b"}}]}},
+              {"id":"PR_2","number":2,"title":"Sent back","url":"https://github.com/o/r/pull/2","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"o/r"},
+               "reviewDecision":null,"reviews":{"nodes":[{"state":"APPROVED","author":{"login":"a"}},{"state":"CHANGES_REQUESTED","author":{"login":"b"}}]}},
+              {"id":"PR_3","number":3,"title":"Required","url":"https://github.com/o/r/pull/3","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":{"nameWithOwner":"o/r"},
+               "reviewDecision":"REVIEW_REQUIRED","reviews":{"nodes":[{"state":"APPROVED","author":{"login":"a"}}]}}
+            ]},"rateLimit":{"cost":1,"remaining":4990}}}
+            """#, to: request)
+        }
+        let github = GitHubClient(host: GitHubHost("github.com")!, transport: transport) { _ in "gho_TEST" }
+
+        let pullRequests = try await github.inbox().inbox[.reviewRequested].pullRequests
+
+        #expect(pullRequests.map(\.reviewersVerdict) == [.approved, .changesRequested, .approved])
+        #expect(pullRequests.map(\.effectiveReviewDecision) == [.approved, .changesRequested, .reviewRequired], "GitHub's decision first")
+    }
+
     /// An inbox saved before M9 has none of Up Next's fields, and still shows at launch.
     @Test func aSnapshotSavedBeforeUpNextStillDecodes() throws {
         let saved = #"{"id":"PR_1","number":1,"title":"Old","url":"https://github.com/o/r/pull/1","isDraft":false,"updatedAt":"2026-11-30T10:00:00Z","repository":"o/r","author":"octo","additions":1,"deletions":0,"commentCount":0}"#
