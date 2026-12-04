@@ -1,6 +1,6 @@
 # BF-21: adding a repository can leave the sidebar drawn wrong, then stuck
 
-Found on 2026-12-04 in M8 step 3b's real run, not reported by the owner. Status: planned.
+Found on 2026-12-04 in M8 step 3b's real run, not reported by the owner. Status: planned; step 1 under way.
 
 ## What happened
 
@@ -38,6 +38,9 @@ A relaunch fixed everything.
    - on GitHub, with an account matched;
    - on GitHub, with none;
    - local only.
+   - Tried 2026-12-04, with M8 step 3's build (`main` at `0e13ac1`): the three kinds added one after another, then removed one after another, with the inbox shown. Each moved from below the sections into its own once worked out, and went away when removed. The counts were right, and nothing was drawn twice. So that order alone doesn't do it.
+   - Left to try, the one difference from the first run: there, the app had been relaunched with the added repository selected, restored from the last session behind BF-18's loading row, before the second repository was added. Stashes had also been pushed in it, so it had reloaded several times.
+   - Throwaway repositories for this: a clone of this repository with its origin set to `https://github.com/quangdvn/another-git-ui.git`; a blobless clone of a small public repository; and `git init` with one empty commit.
 2. [ ] Fix, keeping each row's identity stable across the move.
 
 → verify:
