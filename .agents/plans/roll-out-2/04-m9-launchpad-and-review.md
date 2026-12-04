@@ -99,7 +99,7 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
 
          It's now kept per list in the inbox's store. It ends once its list has no agents' PRs, and goes off when a PR is chosen that it hides. Turning it on drops a selection it hides, which would otherwise read as a new choice the next time the list appeared, and turn it off again (the review's second look).
      - The full suite: 479 tests, zero warnings.
-3. [ ] "Since my last review": the diff from the viewer's last review's commit to the head (REST `compare`), with a switch between "All changes" and "Since my review".
+3. [x] "Since my last review": the diff from the viewer's last review's commit to the head (REST `compare`), with a switch between "All changes" and "Since my review".
    - Viewed marks carry over for files unchanged since.
    - Amended after measuring (2026-12-04):
      - REST `compare` takes only `base...head`; `base..head` is a 404. When commits were only added since the review (`status` "ahead"), that range is what changed since.
@@ -112,10 +112,43 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - No merges among them: the comparison is what changed since.
        - Some merges: only the files the other commits changed are shown, each other commit's files being one request (`GET …/commits/{sha}`). A note says the base's own changes to those files show too.
      - **When it stays on All changes,** the switch says why:
-       - the reviewed commit isn't among the PR's commits, so the branch was rewritten (or the review is more than 250 commits back);
-       - the comparison was cut at 300 files and misses one of those files.
+       - the reviewed commit isn't among the PR's commits, so the branch was rewritten;
+       - the comparison was cut at 300 files and misses one of those files;
+       - GitHub's list of the PR's commits is full, so some may be missing (added while fixing the review's findings, below).
      - **Comments** in Since my review go only on the new side, whose line numbers are the head's. Threads on the old side aren't placed there.
    → verify: tests with a two-review history; live on a throwaway PR in this repo
+   - Done 2026-12-04 (`feat/since-last-review`):
+     - **GitHubAPI:**
+       - the PR detail reads `viewerLatestReview` and its commit;
+       - `pullRequestCommits` pages the PR's commits (the newest 250), with their parents;
+       - `compare` reads `reviewed...head` with `per_page=1`, as the files come with any page;
+       - `commitFiles` reads a commit's paths.
+     - **AppState:**
+       - `ChangesSinceReview.make` decides what to show. The commits since the review are those the reviewed commit doesn't reach through its parents. With only those, it's the comparison. When one of them brings in the base, it's only the files the others changed, and it notes the merge. A reviewed commit no longer among the PR's (or a comparison that isn't "ahead") counts as a rewrite. A comparison cut at 300 files that may miss one counts as too many.
+       - `PullRequestStore.loadSinceReview` reads it once for each reviewed commit and head, so a push reads it again.
+     - **AppUI:**
+       - the Files tab gets "All changes | Since my review" once the viewer has reviewed an older commit, with "N files since your review" and a note when it can't tell the changes apart;
+       - in Since my review, comments go only on the new side, and threads on the old side aren't placed.
+     - **Live** on a throwaway draft PR in this repo (#134, closed with both of its branches deleted):
+       - A comment review on the first commit, with both files marked viewed. After a second commit changed one file, GitHub reported that file DISMISSED and the other still VIEWED. So the marks carry over as the plan expected, and the app showed exactly that.
+       - Since my review showed "1 file since your review": that file's change from the reviewed commit (+2 −1), its Viewed box unticked. The old side's lines offered no comment, and the new side "Comment on Line 3".
+       - The PR was pointed at a stand-in base branch, which was merged into its branch, and then one more commit came. The log read "since review files=2 baseMerged=true in 1229 ms". The view listed the two files the author changed, without the base's own new file, and said "test/since-my-review-base was merged in since your review, so its own changes to these files show too."
+       - A force-push rewrote the branch: "since review unavailable rewritten in 499 ms", and the note "The branch was rewritten since your review… Showing all changes."
+     - **From the real run:** the note wrapped with `.fixedSize(horizontal: false, vertical: true)` set the window's minimum height. The split view was laid out 1,353 pt tall in an 858 pt window, which pushed the sidebar's footer off the bottom. The note now sits under the switch with a line limit. A test checks the bar's height at zero width, which was 865–1,177 pt before.
+     - Snapshots in light and dark.
+     - **From the code review** (each fix with a test that failed before it):
+       - Switching between the two modes could leave a file's first lines drawn from the other mode. Both diffs number a file's lines from 0, so a segment kept its ID, and its view redrew only when the ID changed. On a stale "−" row, a comment would go to the wrong line. The view now compares the segment's lines.
+       - "Since" was what GitHub lists after the reviewed commit. GitHub lists by date, so a side commit merged in after the review can come before it. It's now every commit the reviewed commit doesn't reach through its parents.
+       - A load started while another ran returned at once. If the head moved mid-load, the Files tab could spin for good. Now only the latest load stops the spinner, and a result or an error is kept only for the reviewed commit and head it was read for.
+       - A file the base renamed through the merge was dropped; it's now matched under its old name too. A commit whose files fill GitHub's page of 300 counts as too many.
+     - **Found while fixing them:**
+       - GitHub lists only a PR's newest 250 commits, through REST and GraphQL alike. On nodejs/node#65461, 388 commits, both gave positions 138–387 of `compare`'s. A review further back read as a rewrite, and an earlier commit of the author's could be missed. A full list now stays on All changes: "GitHub lists only the newest 250 of this pull request's commits…".
+       - A merge of the PR's own commits, as `git pull` makes, counted as merging the base: it said "main was merged in" and asked for each commit's files. Now only a commit with a parent that's neither the PR's nor one the review saw brings in the base. That's a merge of the base, or (the review's second look) a side line started from a newer base.
+     - **Real run, after the fixes,** on a throwaway draft PR in this repo (#135, closed with its branches deleted). It was branched before #133, and README lines 14 and 55 changed in R, which got a comment review. A side commit X, dated an hour before R, adds `test-since/x.md`. GitHub listed X before R.
+       - X merged in, then line 55 changed again: "since review files=2 baseMerged=false in 473 ms". The view listed README (line 55 only) and x.md, with no note.
+       - Then main merged in: the comparison listed 4 files, the two #133 brought among them. The log read "files=2 baseMerged=true in 1121 ms", and the view listed README and x.md with "main was merged in since your review…". Taking the commits listed after R would have dropped x.md.
+       - In both layouts, switching All changes → Since my review → All changes drew README's line-14 hunk and then line 55 in All changes, and only line 55 in Since my review. That held both ways once the result was cached.
+     - The full suite: 495 tests, zero warnings.
 4. [ ] Risk-ordered files. A "Review order" sort puts generated files and lockfiles last (`.gitattributes` `linguist-generated`, known names), then tests, and the rest by churn and size. Each file gets a short reason, such as "lockfile", "generated" or "touched by 3 open PRs".
    - Amended after measuring (2026-12-04):
      - Reading the paths of the 50 most recently updated open PRs costs 1 point. It took 1.3–2.1 s on microsoft/vscode and vercel/next.js, which have about 3,000 open PRs each; 100 PRs took 3.6–3.8 s.

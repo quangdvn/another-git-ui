@@ -21,7 +21,7 @@ The screenshots come from the app's snapshot tests and use made-up data.
 - **Pull requests:**
   - the description, reviewers and checks;
   - each GitHub Actions run as a live job graph, with every job's steps and its log cut by step;
-  - the diff, unified or split, with syntax highlighting;
+  - the diff, unified or split, with syntax highlighting, or only what changed since your last review;
   - review threads (reply, resolve, mark files viewed), and a pending review with comments and suggestions;
   - merge and auto-merge, and checking a pull request out into a worktree.
 - **Local history:**
