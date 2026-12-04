@@ -7,8 +7,20 @@ public protocol TextModel: Sendable {
     var contextSize: Int { get }
     /// Says who wrote the summary, e.g. "Apple Intelligence on this Mac".
     var name: String { get }
+    /// Which model answers, so a saved answer isn't reused after the model changes (M9 step 6).
+    var variant: String { get }
     /// `maximumTokens` bounds the answer, which is most of a request's time on this Mac's model.
     func respond(to prompt: String, instructions: String, maximumTokens: Int) async throws -> String
+}
+
+extension TextModel {
+    public var variant: String { name }
+}
+
+/// A request the model declined to answer, such as Foundation Models' guardrails "May contain unsafe content". The
+/// summarizer writes a note for that file and goes on with the others.
+public struct ModelRefusal: Error, Equatable {
+    public init() {}
 }
 
 /// A pull request, a commit or uncommitted changes: what its author wrote, and each changed file's diff.
@@ -28,10 +40,13 @@ public struct Change: Sendable, Equatable {
         public var path: String
         /// Nil for a binary file, or one whose diff was too large to load.
         public var hunks: [DiffHunk]?
+        /// What to say about the file instead of asking the model, such as "Generated file." (M9 step 6).
+        public var note: String?
 
-        public init(path: String, hunks: [DiffHunk]?) {
+        public init(path: String, hunks: [DiffHunk]?, note: String? = nil) {
             self.path = path
             self.hunks = hunks
+            self.note = note
         }
     }
 
@@ -58,21 +73,28 @@ public struct SummaryProgress: Sendable, Equatable {
     }
 }
 
-/// Explains a change for someone about to review it. A change that fits the model's context goes in one request.
-/// A longer one is summarized in parts (whole files packed together, a file too big for a part cut short), at most
-/// `maxParts` of them, and then the parts' summaries are combined.
+/// Explains a change for someone about to review it. A change of several files is read a file at a time, each file
+/// getting a sentence, and then its summary is written from those sentences (M9 step 6). One file, or none, goes in a
+/// single request.
 public struct Summarizer: Sendable {
-    public static let maxParts = 8
     /// Tokens kept for the instructions and the answer.
     static let reserve = 900
-    /// A part's few bullets, and the final explanation.
-    static let partAnswerTokens = 200
     static let answerTokens = 450
+    /// A file's sentence, and the summary written from them.
+    static let sentenceTokens = 60
+    static let summaryTokens = 250
+    /// At most this many files are read; the rest are named. Two requests at a time were 11% faster than one, four no
+    /// better (measured on the on-device model, 2026-12-05).
+    static let maxFiles = 40
+    static let concurrency = 2
 
     let model: any TextModel
+    let cache: SummaryCache
 
-    public init(model: any TextModel) {
+    /// A `cache` kept between runs makes a second run, after a push, read only the files that changed.
+    public init(model: any TextModel, cache: SummaryCache = SummaryCache()) {
         self.model = model
+        self.cache = cache
     }
 
     /// Rough and on the safe side: code averages more than three bytes per token.
@@ -80,34 +102,25 @@ public struct Summarizer: Sendable {
         (text.utf8.count + 2) / 3
     }
 
-    /// `progress` is awaited, so a caller on the main actor sees the steps in order.
-    public func explain(_ change: Change, progress: @Sendable (SummaryProgress) async -> Void = { _ in }) async throws -> String {
+    /// `progress` is awaited, so a caller on the main actor sees the steps in order, and so is `sentence`, called with
+    /// a file's path and its sentence as each one arrives.
+    public func explain(
+        _ change: Change,
+        progress: @Sendable (SummaryProgress) async -> Void = { _ in },
+        sentence: @Sendable (String, String) async -> Void = { _, _ in }
+    ) async throws -> String {
         let budget = max(model.contextSize - Self.reserve, 256)
+        if change.files.count > 1 {
+            return try await explainByFile(change, budget: budget, progress: progress, sentence: sentence)
+        }
         let header = Self.header(change, budget: budget / 4)
-        let files = change.files.map(Self.text)
-        let whole = header + "Changes:\n" + files.joined()
-        if Self.tokens(whole) <= budget {
-            await progress(SummaryProgress(done: 0, total: 1))
-            let answer = try await model.respond(to: whole, instructions: Self.explainInstructions(change.kind), maximumTokens: Self.answerTokens)
-            await progress(SummaryProgress(done: 1, total: 1))
-            return Self.tidy(answer)
-        }
-
-        let (parts, unread) = Self.pack(files, paths: change.files.map(\.path), budget: budget)
-        let total = parts.count + 1
-        var summaries: [String] = []
-        for (index, part) in parts.enumerated() {
-            await progress(SummaryProgress(done: index, total: total))
-            let summary = try await model.respond(to: part, instructions: Self.partInstructions(change.kind), maximumTokens: Self.partAnswerTokens)
-            summaries.append(Self.tidy(summary))
-        }
-        await progress(SummaryProgress(done: parts.count, total: total))
-        var combined = header + "Summaries of the changes, part by part:\n" + summaries.joined(separator: "\n")
-        if !unread.isEmpty {
-            combined += "\n\nAlso changed, not read: " + unread.joined(separator: ", ")
-        }
-        let answer = try await model.respond(to: Self.cut(combined, toTokens: budget), instructions: Self.combineInstructions(change.kind), maximumTokens: Self.answerTokens)
-        await progress(SummaryProgress(done: total, total: total))
+        // A file with a note, such as a lockfile, is named, not sent whole.
+        let body = change.files.first.map { file in
+            file.note.map { "File: \(file.path): \($0)\n" } ?? Self.prompt(for: file, tokens: budget - Self.tokens(header) - 8)
+        } ?? ""
+        await progress(SummaryProgress(done: 0, total: 1))
+        let answer = try await model.respond(to: header + "Changes:\n" + body, instructions: Self.explainInstructions(change.kind), maximumTokens: Self.answerTokens)
+        await progress(SummaryProgress(done: 1, total: 1))
         return Self.tidy(answer)
     }
 
@@ -141,42 +154,15 @@ public struct Summarizer: Sendable {
         guard let hunks = file.hunks, !hunks.isEmpty else {
             return "File: \(file.path) (binary or too large to show)\n"
         }
-        var text = "File: \(file.path)\n"
-        for hunk in hunks {
-            text += hunk.header + "\n"
-            for line in hunk.lines {
-                let prefix = switch line.kind {
-                case .context: " "
-                case .addition: "+"
-                case .deletion: "-"
-                }
-                text += prefix + line.text + "\n"
-            }
-        }
-        return text
+        return "File: \(file.path)\n" + hunks.map(text).joined()
     }
 
-    /// Files in order, packed into parts that fit the budget. Files past `maxParts` parts are listed by path only.
-    static func pack(_ files: [String], paths: [String], budget: Int) -> (parts: [String], unread: [String]) {
-        var parts: [String] = []
-        var current = ""
-        var unread: [String] = []
-        for (file, path) in zip(files, paths) {
-            let text = tokens(file) > budget ? cut(file, toTokens: budget - 8) + "\n[cut short]\n" : file
-            if !current.isEmpty, tokens(current + text) > budget {
-                parts.append(current)
-                current = ""
-            }
-            if parts.count == maxParts {
-                unread.append(path)
-            } else {
-                current += text
-            }
+    static func text(_ hunk: DiffHunk) -> String {
+        var text = hunk.header + "\n"
+        for line in hunk.lines {
+            text += marker(line.kind) + line.text + "\n"
         }
-        if !current.isEmpty {
-            parts.append(current)
-        }
-        return (parts, unread)
+        return text
     }
 
     static func cut(_ text: String, toTokens tokens: Int) -> String {
@@ -205,24 +191,6 @@ public struct Summarizer: Sendable {
         \(kind.rawValue) does and why, then two to five bullets on its main changes, naming the code they touch. \
         End with a "Check:" bullet only if something deserves a careful look. Use only what's in the input, and \
         don't guess.
-
-        \(example)
-        """
-    }
-
-    static func partInstructions(_ kind: Change.Kind) -> String {
-        """
-        Summarize these changes, which are part of a \(kind.rawValue), in at most four bullets that start with \
-        "- " and name the file, function or type each change touches. Use only what's in the input.
-        """
-    }
-
-    static func combineInstructions(_ kind: Change.Kind) -> String {
-        """
-        You explain code changes to a developer who is about to review them. You get the \(kind.rawValue)'s \
-        description and summaries of its changes, part by part. Write one sentence on what the \(kind.rawValue) \
-        does and why, then three to six bullets on its main changes, naming the code they touch. End with a \
-        "Check:" bullet only if something deserves a careful look. Use only what's in the input, and don't guess.
 
         \(example)
         """

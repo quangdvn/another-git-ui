@@ -18,12 +18,16 @@ public final class SummaryStore {
     }
 
     public private(set) var state: State = .idle
+    /// Each file's sentence by path, as the files are read (M9 step 6), for a file list to show beside the file.
+    public private(set) var fileSentences: [String: String] = [:]
 
     @ObservationIgnored private let makeModel: @Sendable () throws -> any TextModel
     @ObservationIgnored private let change: @MainActor () async throws -> Change
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Counts the runs, so one that was reset can't show its summary over a newer run's.
     @ObservationIgnored private var runs = 0
+    /// What the model answered, kept while the app runs: after a push, only the files that changed are read again.
+    @ObservationIgnored private let cache = SummaryCache()
 
     public init(makeModel: @escaping @Sendable () throws -> any TextModel, change: @escaping @MainActor () async throws -> Change) {
         self.makeModel = makeModel
@@ -40,6 +44,13 @@ public final class SummaryStore {
         task = Task { await explain() }
     }
 
+    /// As `start()`, but forgets what the model answered before, so every file is read again.
+    public func startFresh() {
+        guard !isWorking else { return }
+        cache.removeAll()
+        start()
+    }
+
     /// Stops a summary nobody will see, such as a commit's after another commit is selected.
     public func cancel() {
         task?.cancel()
@@ -51,6 +62,7 @@ public final class SummaryStore {
         cancel()
         runs += 1
         state = .idle
+        fileSentences = [:]
     }
 
     public func explain() async {
@@ -58,13 +70,17 @@ public final class SummaryStore {
         runs += 1
         let run = runs
         state = .working(SummaryProgress(done: 0, total: 1))
+        fileSentences = [:]
         let started = ContinuousClock.now
         do {
             let model = try makeModel()
             let change = try await change()
-            let summary = try await Summarizer(model: model).explain(change) { @MainActor [weak self] progress in
+            let summary = try await Summarizer(model: model, cache: cache).explain(change) { @MainActor [weak self] progress in
                 guard let self, self.runs == run else { return }
                 self.state = .working(progress)
+            } sentence: { @MainActor [weak self] path, sentence in
+                guard let self, self.runs == run else { return }
+                self.fileSentences[path] = sentence
             }
             // Reset meanwhile: this summary is for something no longer shown.
             guard runs == run else { return }
@@ -73,10 +89,12 @@ public final class SummaryStore {
         } catch is CancellationError {
             if runs == run {
                 state = .idle
+                fileSentences = [:]
             }
         } catch {
             guard runs == run else { return }
             state = .failed(error.localizedDescription)
+            fileSentences = [:]
             log.error("summary: failed: \(String(describing: error), privacy: .private)")
         }
     }
@@ -94,8 +112,30 @@ extension PullRequestStore {
         guard let files else {
             throw SummaryError.unavailable(filesError ?? "The pull request's files didn't load.")
         }
+        // In review order, so the files that matter most are read first and, past 40, the rest are only named.
+        // Off the main actor: the head's .gitattributes is the author's, and matching it can take a second or two.
+        guard let entries = await ReviewOrder.ordered(files, attributes: gitAttributes, openPullRequests: openPullRequests, excluding: summary.number) else {
+            throw CancellationError()
+        }
         return Change(kind: .pullRequest, title: summary.title, description: detail?.bodyText ?? "",
-                      files: files.map { Change.File(path: $0.path, hunks: $0.hunks) })
+                      files: entries.map { Change.File(path: $0.file.path, hunks: $0.file.hunks, note: Self.note(for: $0)) })
+    }
+
+    /// What the model needn't read: generated, vendored and lock files, deleted files and pure renames.
+    static func note(for entry: ReviewOrder.Entry) -> String? {
+        let file = entry.file
+        if file.status == "removed" {
+            return "Deleted file."
+        }
+        if file.status == "renamed", file.additions + file.deletions == 0 {
+            return "Renamed from \(file.previousPath ?? "another path"), with no other change."
+        }
+        switch entry.kind {
+        case .generated: return "Generated file."
+        case .vendored: return "Vendored code."
+        case .lockfile: return "Dependency lockfile."
+        case .code, .test: return nil
+        }
     }
 }
 

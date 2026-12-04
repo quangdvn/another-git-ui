@@ -28,7 +28,7 @@ struct SummaryCard: View {
                         .buttonStyle(.borderless)
                         .help("Copy the summary")
                         .accessibilityLabel("Copy the summary")
-                        Button(action: store.start) {
+                        Button(action: store.startFresh) {
                             Image(systemName: "arrow.clockwise")
                         }
                         .buttonStyle(.borderless)
@@ -70,13 +70,13 @@ struct SummaryCard: View {
         }
     }
 
-    /// One request for a short change; for a long one, each part and then the combining step.
+    /// One request for a change of a file or none; for several files, how many have been read, then the summary.
     static func describe(_ progress: SummaryProgress) -> String {
         if progress.total <= 1 {
             return "Reading the changes…"
         }
-        let parts = progress.total - 1
-        return progress.done < parts ? "Reading part \(progress.done + 1) of \(parts)…" : "Putting it together…"
+        let files = progress.total - 1
+        return progress.done < files ? "Read \(progress.done) of \(files) files…" : "Putting it together…"
     }
 }
 

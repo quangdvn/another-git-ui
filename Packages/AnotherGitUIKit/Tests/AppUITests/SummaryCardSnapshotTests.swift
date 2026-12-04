@@ -65,9 +65,9 @@ import Testing
         #expect(NSHostingController(rootView: view).sizeThatFits(in: .zero).height <= ComparisonSummary.maxHeight)
     }
 
-    @Test func progressSaysWhichPartIsBeingRead() {
+    @Test func progressSaysHowManyFilesHaveBeenRead() {
         #expect(SummaryCard.describe(SummaryProgress(done: 0, total: 1)) == "Reading the changes…")
-        #expect(SummaryCard.describe(SummaryProgress(done: 1, total: 4)) == "Reading part 2 of 3…")
+        #expect(SummaryCard.describe(SummaryProgress(done: 1, total: 4)) == "Read 1 of 3 files…")
         #expect(SummaryCard.describe(SummaryProgress(done: 3, total: 4)) == "Putting it together…")
     }
 }
