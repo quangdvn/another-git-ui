@@ -84,4 +84,56 @@ import Testing
         #expect(!comparison.hasMergeBase)
         #expect(comparison.ahead == 1)
     }
+
+    /// M8 step 5: the head's first-parent commits the base lacks, so a merged branch counts once, as its merge, with
+    /// the pull request's title in the body; capped, saying so.
+    @Test func releaseCommitsFollowTheFirstParentLine() async throws {
+        let repo = try Fixture()
+        try repo.commit("one", date: 1_700_000_000)
+        try repo.git("tag", "v1")
+        try repo.git("switch", "-q", "-c", "topic")
+        try repo.commit("topic work", date: 1_700_000_100)
+        try repo.git("switch", "-q", "main")
+        try repo.commit("feat: main work (#7)", file: "main.txt", date: 1_700_000_200)
+        try repo.git("merge", "-q", "--no-ff", "topic", "-m", "Merge pull request #8 from octo/topic", "-m", "feat: the topic", date: 1_700_000_300)
+        let repository = try await git.inspect(repo.root).repository
+        let tag = Ref(kind: .tag, name: "v1")
+        let main = Ref(kind: .branch, name: "main")
+
+        let read = try await git.releaseCommits(base: tag, head: main, in: repository)
+
+        #expect(read.commits.map(\.subject) == ["Merge pull request #8 from octo/topic", "feat: main work (#7)"])
+        #expect(read.commits.map(\.isMerge) == [true, false])
+        #expect(read.commits.first?.body == "feat: the topic")
+        #expect(read.commits.map(\.author) == ["Ada", "Ada"])
+        #expect(!read.isTruncated)
+        let capped = try await git.releaseCommits(base: tag, head: main, in: repository, limit: 1)
+        #expect(capped.commits.count == 1 && capped.isTruncated)
+    }
+
+    /// M8 review: a merge of the base into the head is marked, so the notes leave it out, and a merge is credited to
+    /// its branch's author rather than to whoever merged it.
+    @Test func releaseCommitsMarkBaseMergesAndCreditBranchAuthors() async throws {
+        let repo = try Fixture()
+        try repo.commit("one", date: 1_700_000_000)
+        try repo.git("switch", "-q", "-c", "topic")
+        try repo.commit("topic work", date: 1_700_000_100)
+        try repo.git("switch", "-q", "main")
+        try repo.commit("main work", file: "main.txt", date: 1_700_000_200)
+        try repo.git("switch", "-q", "topic")
+        try repo.git("merge", "-q", "--no-ff", "main", "-m", "Merge branch 'main' into topic", date: 1_700_000_300)
+        try repo.git("switch", "-q", "-c", "pr8")
+        try repo.write(Data("change\n".utf8), to: "change.txt")
+        try repo.git("add", "-A")
+        try repo.git("commit", "-q", "-m", "the change", "--author=Grace <grace@example.com>", date: 1_700_000_400)
+        try repo.git("switch", "-q", "topic")
+        try repo.git("merge", "-q", "--no-ff", "pr8", "-m", "feat: the topic (#8)", date: 1_700_000_500)
+        let repository = try await git.inspect(repo.root).repository
+
+        let read = try await git.releaseCommits(base: Ref(kind: .branch, name: "main"), head: Ref(kind: .branch, name: "topic"), in: repository)
+
+        #expect(read.commits.map(\.subject) == ["feat: the topic (#8)", "Merge branch 'main' into topic", "topic work"])
+        #expect(read.commits.map(\.mergesBase) == [false, true, false])
+        #expect(read.commits.map(\.author) == ["Grace", "Ada", "Ada"])
+    }
 }
