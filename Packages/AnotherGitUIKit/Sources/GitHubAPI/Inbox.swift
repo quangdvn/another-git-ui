@@ -88,6 +88,12 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
     /// Nil when the author's account was deleted.
     public var author: String?
     public var authorAvatarURL: URL?
+    /// Whether an app opened it, such as a coding agent or Dependabot (M9). Nil in a snapshot saved before it was read.
+    public var authorIsBot: Bool?
+    /// What the reviewers said, from each one's latest approval or request for changes: changes requested if any asks
+    /// for them, else approved if any approves. GitHub's `reviewDecision` is nil wherever the base branch requires no
+    /// reviews, whatever they said (M9).
+    public var reviewersVerdict: ReviewDecision?
     public var reviewDecision: ReviewDecision?
     /// Nil when the head commit has no checks.
     public var checkState: CheckState?
@@ -111,7 +117,7 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
         additions: Int, deletions: Int, commentCount: Int,
         createdAt: Date? = nil, baseRefName: String? = nil, headRefOid: String? = nil, mergeable: Mergeable? = nil,
         mergeState: MergeState? = nil, viewerPermission: Permission? = nil, viewerLatestReview: ViewerReview? = nil,
-        reviewRequestEvents: [ReviewRequestEvent]? = nil
+        reviewRequestEvents: [ReviewRequestEvent]? = nil, authorIsBot: Bool? = nil, reviewersVerdict: ReviewDecision? = nil
     ) {
         self.id = id
         self.number = number
@@ -135,6 +141,13 @@ public struct PullRequestSummary: Sendable, Hashable, Codable, Identifiable {
         self.viewerPermission = viewerPermission
         self.viewerLatestReview = viewerLatestReview
         self.reviewRequestEvents = reviewRequestEvents
+        self.authorIsBot = authorIsBot
+        self.reviewersVerdict = reviewersVerdict
+    }
+
+    /// GitHub's review decision, or what the reviewers said where reviews aren't required.
+    public var effectiveReviewDecision: ReviewDecision? {
+        reviewDecision ?? reviewersVerdict
     }
 }
 
@@ -268,13 +281,14 @@ enum InboxQuery {
     static let pullRequestFields = """
     id number title url isDraft createdAt updatedAt
     repository { nameWithOwner viewerPermission }
-    author { login avatarUrl(size: 64) }
+    author { __typename login avatarUrl(size: 64) }
     reviewDecision
     statusCheckRollup { state }
     additions deletions
     comments { totalCount }
     baseRefName headRefOid mergeable mergeStateStatus
     viewerLatestReview { state submittedAt commit { oid } }
+    reviews(states: [APPROVED, CHANGES_REQUESTED], last: 20) { nodes { state author { login } } }
     timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 5) {
       nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug } } } }
     }
@@ -316,7 +330,7 @@ enum InboxQuery {
     /// Every field is optional: a non-PR search hit decodes as an empty object and is skipped.
     struct Node: Decodable, Sendable {
         struct Repository: Decodable, Sendable { var nameWithOwner: String; var viewerPermission: String? }
-        struct Author: Decodable, Sendable { var login: String; var avatarUrl: URL? }
+        struct Author: Decodable, Sendable { var __typename: String?; var login: String; var avatarUrl: URL? }
         struct Rollup: Decodable, Sendable { var state: String }
         struct Count: Decodable, Sendable { var totalCount: Int }
         struct Review: Decodable, Sendable {
@@ -324,6 +338,26 @@ enum InboxQuery {
             var state: String
             var submittedAt: Date?
             var commit: Commit?
+        }
+        /// Approvals and requests for changes, oldest first. A dismissed one has the state `DISMISSED`, so it's not here.
+        struct Reviews: Decodable, Sendable {
+            struct Node: Decodable, Sendable {
+                struct Author: Decodable, Sendable { var login: String }
+                var state: String
+                var author: Author?
+            }
+            var nodes: [Node?]
+
+            /// Each reviewer's latest says it: `latestReviews` would give a later comment instead of an approval.
+            var verdict: PullRequestSummary.ReviewDecision? {
+                var latest: [String: String] = [:]
+                for (index, node) in nodes.enumerated() {
+                    guard let node else { continue }
+                    latest[node.author?.login ?? "deleted \(index)"] = node.state
+                }
+                if latest.values.contains("CHANGES_REQUESTED") { return .changesRequested }
+                return latest.values.contains("APPROVED") ? .approved : nil
+            }
         }
         struct Timeline: Decodable, Sendable {
             struct Event: Decodable, Sendable {
@@ -357,6 +391,7 @@ enum InboxQuery {
         var mergeable: String?
         var mergeStateStatus: String?
         var viewerLatestReview: Review?
+        var reviews: Reviews?
         var timelineItems: Timeline?
         /// Asked for only by `openPullRequestSummaries`: `OPEN`, `CLOSED` or `MERGED`.
         var state: String?
@@ -386,7 +421,9 @@ enum InboxQuery {
                 viewerLatestReview: viewerLatestReview.map {
                     PullRequestSummary.ViewerReview(state: $0.state, submittedAt: $0.submittedAt, commit: $0.commit?.oid)
                 },
-                reviewRequestEvents: events
+                reviewRequestEvents: events,
+                authorIsBot: author?.__typename.map { $0 == "Bot" },
+                reviewersVerdict: reviews?.verdict
             )
         }
     }

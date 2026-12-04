@@ -17,6 +17,7 @@ The screenshots come from the app's snapshot tests and use made-up data.
 
 - **Inbox:** review requests, your pull requests, assignments and mentions for the gh account you choose, with a count in the menu bar and optional notifications.
   - **Up Next** ranks them by what's blocking someone: ready to merge, blocked (and why), your reviews (oldest request first), replies to you, then the rest waiting. Pin a pull request to the top, or snooze it for a day, a week or until its next push.
+  - Pull requests opened by coding agents (Copilot, Claude, Devin, Cursor, Jules, Codex) get a badge, and other apps' a "Bot" one. The **Agents** chip shows only the agents' pull requests, and says how many have waited more than a day.
 - **Pull requests:**
   - the description, reviewers and checks;
   - each GitHub Actions run as a live job graph, with every job's steps and its log cut by step;

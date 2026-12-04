@@ -36,25 +36,35 @@ struct UpNextView: View {
 
     var body: some View {
         let upNext = store.upNext
+        let agents = AgentsSummary(store.pullRequests(in: .upNext))
+        let agentsOnly = store.agentsOnly.contains(.upNext)
         VStack(alignment: .leading, spacing: 0) {
             InboxHeader(title: Self.title, count: store.inbox == nil ? nil : upNext.waitingOnViewer, fetchedAt: store.inbox?.fetchedAt, isRefreshing: store.isRefreshing)
                 .help("The number waiting on you: ready to merge, blocked, asking for your review, or replied to")
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 10)
+            if agents.count > 0 {
+                AgentsFilterChip(summary: agents, isOn: Binding(get: { agentsOnly }, set: { selection = store.setAgentsOnly(.upNext, $0, keeping: selection) }))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
             if let banner = store.banner {
                 BannerView(banner: banner)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 10)
             }
-            list(upNext)
+            list(agentsOnly ? upNext.keeping { $0.pullRequest.agent?.isAgent == true } : upNext, agentsOnly: agentsOnly)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas)
         .navigationTitle(Self.title)
+        .onChange(of: selection, initial: true) { _, id in
+            store.reveal(id, in: .upNext)
+        }
     }
 
-    @ViewBuilder private func list(_ upNext: UpNext) -> some View {
+    @ViewBuilder private func list(_ upNext: UpNext, agentsOnly: Bool) -> some View {
         if store.inbox == nil {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,10 +114,15 @@ struct UpNextView: View {
                         open(ids, in: items)
                     }
                 }
-                // A pull request chosen in the command palette may be further down.
                 .onChange(of: selection, initial: true) { _, id in
                     if let id {
                         proxy.scrollTo(id)
+                    }
+                }
+                // Hidden by the Agents filter, which goes off for it.
+                .onChange(of: agentsOnly) { _, isOn in
+                    if !isOn, let selection {
+                        proxy.scrollTo(selection)
                     }
                 }
             }

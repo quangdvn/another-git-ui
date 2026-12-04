@@ -68,12 +68,37 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - Switching accounts in the app left gh's active account as it was. Settings ▸ Accounts' gh switch was off for the run, then turned back on.
        - With the review's fixes in: ⌘K ▸ "Up Next" went there from a repository's page.
      - Snapshots in light and dark. The full suite: 468 tests, zero warnings.
-2. [ ] Agent-aware inbox: PRs by agents get a badge, from a `Bot` author type or a known agent login. A filter chip shows only them, with a count of those waiting longer than a day.
+2. [x] Agent-aware inbox: PRs by agents get a badge, from a `Bot` author type or a known agent login. A filter chip shows only them, with a count of those waiting longer than a day.
    - Amended after measuring (2026-12-04): GraphQL gives every app author the type `Bot`, coding agents and dependency bots alike. The agents seen were `copilot-swe-agent`, `claude`, `devin-ai-integration`, `cursor`, `google-labs-jules` and `chatgpt-codex-connector`; the dependency bots `dependabot`, `renovate` and `github-actions`.
      - So the badge names the agent from a list in the code: Copilot, Claude, Devin, Cursor, Jules, Codex. Other `Bot` authors get a plain "Bot" badge, and the Agents chip shows only the named agents.
      - "Waiting longer than a day": opened more than 24 hours ago, and neither approved nor sent back.
      - A PR an agent made under a person's account, such as Codex in the cloud or Claude Code on a laptop, looks like that person's and gets no badge.
    → verify: a decoding test with a bot author; a snapshot with the badge
+   - Done 2026-12-04 (`feat/agent-aware-inbox`):
+     - **GitHubAPI:** the inbox query reads the author's type (`__typename`) into `authorIsBot`. It's optional, so an inbox saved by an older build still decodes.
+     - **AppState:**
+       - `PullRequestAgent`: a `Bot` author whose login is on the list gets that agent's name; any other `Bot` is a plain "Bot". A person is never an agent, whatever their login: someone can be called "claude".
+       - `AgentsSummary` counts the agents' PRs, and those waiting over a day: opened more than 24 hours ago, and neither approved nor sent back.
+     - **AppUI:**
+       - the badge shows on inbox and Up Next rows, and in a PR's header next to "wants to merge";
+       - an Agents chip appears above a list that has agents' PRs ("Agents 1 · 1 waiting over a day"), and shows only those PRs.
+     - **Real run** in the installed Release build:
+       - None of the owner's three accounts has an open PR by an app, so the chip stayed hidden and no row had a badge.
+       - Public PRs opened by link showed their badge in the header: "Copilot" for Copilot's coding agent, and "Claude" ("By Claude, a coding agent"). Dependabot's showed "Bot" ("By an app").
+       - The rows and the chip were checked in snapshots, light and dark.
+     - **From the code review**, each with a test that fails without its fix:
+       - **Reviewed agents' PRs counted as waiting.** GitHub's `reviewDecision` is null wherever the base branch requires no reviews, so agents' PRs that were approved or sent back still counted.
+         - The inbox now also reads approvals and requests for changes, `reviews(states: [APPROVED, CHANGES_REQUESTED], last: 20)`, and each reviewer's latest one decides. It's still 1 point a section; the app's refresh logged `cost=4` for the four.
+         - `latestReviews` would turn an approval followed by a comment into COMMENTED (three next.js PRs), and `latestOpinionatedReviews` left out a repository owner's approval.
+         - Up Next's ranking of the viewer's own PRs uses it too: one sent back where reviews aren't required showed under Ready to merge.
+         - None of the owner's PRs ranks differently: none with a null decision has an approval or a request for changes.
+       - **The Agents filter misbehaved:**
+         - it outlived its chip, so it came back by itself with the next agent's PR;
+         - one filter served every section;
+         - it could hide a PR chosen with ⌘K.
+
+         It's now kept per list in the inbox's store. It ends once its list has no agents' PRs, and goes off when a PR is chosen that it hides. Turning it on drops a selection it hides, which would otherwise read as a new choice the next time the list appeared, and turn it off again (the review's second look).
+     - The full suite: 479 tests, zero warnings.
 3. [ ] "Since my last review": the diff from the viewer's last review's commit to the head (REST `compare`), with a switch between "All changes" and "Since my review".
    - Viewed marks carry over for files unchanged since.
    - Amended after measuring (2026-12-04):

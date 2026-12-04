@@ -1,3 +1,4 @@
+import AppState
 import GitHubAPI
 import SwiftUI
 
@@ -39,6 +40,9 @@ struct PullRequestRow: View {
                     .font(.caption.weight(.medium))
                 }
                 HStack(spacing: 6) {
+                    if let agent = pullRequest.agent {
+                        AgentPill(agent: agent)
+                    }
                     if pullRequest.isDraft {
                         Pill("Draft", color: Theme.textTertiary)
                     }
@@ -112,6 +116,39 @@ struct CheckDot: View {
         case .pending, .expected: "Checks running"
         case nil: "No checks"
         }
+    }
+}
+
+/// Who opened a pull request when it wasn't a person (M9): a coding agent by name, or "Bot" for another app.
+struct AgentPill: View {
+    let agent: PullRequestAgent
+
+    var body: some View {
+        Pill(agent.name, systemImage: agent.isAgent ? Self.agentImage : "gearshape", color: agent.isAgent ? Theme.info : Theme.textTertiary)
+            .help(agent.isAgent ? "Opened by \(agent.name), a coding agent" : "Opened by an app")
+            .accessibilityLabel(agent.isAgent ? "By \(agent.name), a coding agent" : "By an app")
+    }
+
+    static let agentImage = "wand.and.stars"
+}
+
+/// Shows only the pull requests coding agents opened, and says how many of those have waited more than a day (M9).
+struct AgentsFilterChip: View {
+    let summary: AgentsSummary
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Label(title, systemImage: AgentPill.agentImage)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help(isOn ? "Show every pull request" : "Show only the pull requests coding agents opened")
+    }
+
+    private var title: String {
+        let agents = "Agents \(summary.count)"
+        return summary.waitingOverADay > 0 ? "\(agents) · \(summary.waitingOverADay) waiting over a day" : agents
     }
 }
 

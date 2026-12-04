@@ -85,6 +85,10 @@ description: Use when writing, testing or debugging GitHub API calls in the GitH
 - **Up Next and review at scale** (checked 2026-12-04):
   - Single fields, no connection: `PullRequest.viewerLatestReview { state submittedAt commit { oid } }`, `viewerLatestReviewRequest`, `isReadByViewer`, `viewerCanApplySuggestion`. The inbox search with these, `mergeStateStatus`, `repository { viewerPermission }` and the last 5 `REVIEW_REQUESTED_EVENT`s still costs 1 point a section.
   - `MergeStateStatus`: CLEAN, HAS_HOOKS, UNSTABLE (non-passing checks), BLOCKED, BEHIND, DIRTY (conflicts), UNKNOWN (not worked out yet).
+  - `reviewDecision` is null wherever the base branch requires no reviews, approved or not.
+    - To know what reviewers said, read `reviews(states: [APPROVED, CHANGES_REQUESTED], last: 20) { nodes { state author { login } } }` and take each reviewer's latest. A dismissed review is DISMISSED, so it drops out. The inbox section query still costs 1 point with it.
+    - `latestReviews` is each reviewer's literal latest: an approval followed by a comment reads COMMENTED.
+    - `latestOpinionatedReviews` left out a repository owner's approval.
   - Every app author is `__typename` `Bot` with its slug as `login`, such as `copilot-swe-agent`, `claude` or `dependabot`, never `…[bot]`.
   - Copilot's review marks are on `PullRequestReviewComment`: `isCopilotCodeReview` and `copilotCodeReviewSeverity` (LOW, MEDIUM, HIGH). No mutation applies a PR suggestion (only issue suggestions), so commit with `createCommitOnBranch`.
   - REST `compare` takes `base...head` only; `base..head` is a 404.
