@@ -304,7 +304,12 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
      - [x] Real run of the installed Release build, driven by a click at screen coordinates through System Events (its accessibility tree reads empty, but clicks land), then the screen and the log:
        - `another-git-ui://pr/quangdvn/another-git-ui/142`, then Explain: the summary card appeared, and the log said `summary: pull request files=13 in 18199 ms`, as in the headless run.
        - Files tab: each file's sentence under its name, with a sparkle, such as "Adds bot-thread triage with grouped views, suggestion application via GitHub API, and branch-aware commits." under the plan's file.
-     - [ ] PR, CI, merge.
+     - [x] PR #146, CI green, squash-merged as `0494c1d`.
+     - [x] **Released as v0.7.0** (2026-12-05, 18:30 UTC; `d8affae`, CI green on `main`; the draft built by `release.yml`, then published):
+       - The draft's zip: SHA-256 `a9af5428…` equals the notes'; `codesign --verify --deep --strict` passes, `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set`, `x86_64 arm64`, no sandbox entitlement, version 0.7.0 (7).
+       - That app installed and run: Explain on #131 (24 files) took 29,498 ms in the log, and the Files tab showed the sentences. BF-22's commit sequence (below) was right too.
+       - The published asset's SHA-256 and CDHash (`5f7087de…`) equal the tested app's.
+     - [x] Found by the owner in the installed build while this was being prepared: **BF-22**, the Working changes row keeping old counts after a commit (not from step 6). Fixed in #149 and released in v0.7.0.
    → verify:
    - Summarizer tests with a fake model: map then reduce; a cut hunk and a new file's outline; fixed notes; a refused file; the cache; at most 2 requests at a time.
    - The same 5 PRs, old and new side by side, with their times. The 24-file #131 should take about 50 s.
