@@ -37,4 +37,28 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    /// M9 step 6: Explain's sentence for each file, under its name.
+    @Test func rendersEachFilesSentenceInLightAndDark() throws {
+        let files = [
+            Self.file("Sources/AppState/Store.swift", "@@ -3,2 +3,4 @@\n final class Store {\n-    var items: [Item] = []\n+    var items: [Item] = []\n+    var isLoading = false", added: 2, deleted: 1),
+            Self.file("Tests/AppStateTests/StoreTests.swift", "@@ -1,1 +1,2 @@\n import Testing\n+@Test func loads() {}", added: 1, deleted: 0),
+        ]
+        let sentences = [
+            "Sources/AppState/Store.swift": "`Store` gains an `isLoading` flag that is set while its items are fetched, so a view can show progress.",
+            "Tests/AppStateTests/StoreTests.swift": "Checks that `Store` loads its items.",
+        ]
+        let items = DiffItem.make(files, layout: .unified, toggled: [])
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let view = DiffRows(items: items, layout: .unified, toggle: { _ in }, openOnGitHub: nil, viewed: { _ in false }, sentences: sentences) { _ in
+                EmptyView()
+            } composer: { _, _ in
+                EmptyView()
+            }
+                .background(Theme.canvas)
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+            let url = try Snapshot.writeHosted(view, width: 720, appearance: appearance, name: "file-sentences-\(suffix)")
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

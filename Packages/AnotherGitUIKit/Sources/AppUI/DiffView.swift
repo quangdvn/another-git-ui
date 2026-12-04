@@ -185,6 +185,7 @@ struct PullRequestFilesView: View {
                         commentsOnNewSideOnly: isSinceReview,
                         syntax: syntax,
                         reasons: order == .review ? reviewOrder?.reasons ?? [:] : [:],
+                        sentences: store.explanation.fileSentences,
                         onHistory: store.detail.map { detail in { request in remote = RemoteFileRequest(request, head: detail.headOid) } },
                         offersLineHistory: false,
                         thread: { ReviewThreadView(thread: $0, store: store) },
@@ -400,6 +401,8 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
     var syntax: [String: [Int: [SyntaxToken]]] = [:]
     /// Why each file is where it is, by path, in a pull request's review order (M9).
     var reasons: [String: String] = [:]
+    /// What Explain says each file's changes do, by path (M9 step 6).
+    var sentences: [String: String] = [:]
     /// Nil leaves out the "Show … History" and "Blame" items.
     var onHistory: ((HistoryRequest) -> Void)?
     /// GitHub has no line-range history, so a pull request's diff offers only the file items.
@@ -420,7 +423,7 @@ struct DiffRows<ThreadContent: View, ComposerContent: View>: View {
             switch item {
             case .file(let file, let isCollapsed):
                 FileHeaderRow(
-                    file: file, isCollapsed: isCollapsed, reason: reasons[file.path], isViewed: viewed(file.path),
+                    file: file, isCollapsed: isCollapsed, reason: reasons[file.path], sentence: sentences[file.path], isViewed: viewed(file.path),
                     setViewed: { setViewed(file.path, $0) }
                 ) {
                     toggle(file.path)
@@ -493,6 +496,8 @@ struct FileHeaderRow: View {
     let isCollapsed: Bool
     /// Why the file is where it is in review order, such as "lockfile" or "touched by 3 open PRs" (M9).
     var reason: String?
+    /// What Explain says the file's changes do, once it has read the file (M9 step 6).
+    var sentence: String?
     /// Nil when GitHub didn't report it (files past the first 100); the checkbox is hidden then.
     let isViewed: Bool?
     let setViewed: (Bool) -> Void
@@ -523,6 +528,18 @@ struct FileHeaderRow: View {
                             Text(reason)
                                 .font(.caption)
                                 .foregroundStyle(Theme.textSecondary)
+                        }
+                        if let sentence {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Image(systemName: "sparkles")
+                                    .foregroundStyle(Theme.accent)
+                                    .accessibilityHidden(true)
+                                Text(SummaryText.markdown(sentence))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                            .accessibilityLabel("Summary: \(sentence)")
                         }
                     }
                     Spacer(minLength: 8)

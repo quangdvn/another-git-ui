@@ -137,7 +137,7 @@ ditto .build/xcode/Build/Products/Release/AnotherGitUI.app /Applications/Another
 ## Summaries
 
 - **Explain**, on a pull request or a commit, writes a short summary with Apple Intelligence on this Mac. Nothing leaves the Mac.
-  - A long change is read in parts first, so it can take up to a minute.
+  - A change of several files is read a file at a time: each file gets a sentence, shown under its name in the Files tab, and the summary is written from them. A pull request of 25 files takes about 30 seconds.
   - Summaries can be wrong, so check them against the diff.
 - It needs Apple Intelligence turned on, in System Settings ▸ Apple Intelligence & Siri.
 

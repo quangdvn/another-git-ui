@@ -239,7 +239,7 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - The parser took a `suggestion` fence inside another fenced block, such as an example, for a real one. Committing an empty example would have deleted the lines. It also kept the fence's indent on each line, which GitHub drops.
        - The sheet showed only six lines of each suggestion but committed them all, and it ticked every suggestion, including hidden ones, and the older of a suggestion and its revision.
      - Snapshots in light and dark. The full suite: 531 tests, zero warnings.
-6. [ ] Better Explain (QA F22: weak summaries on real PRs).
+6. [x] Better Explain (QA F22: weak summaries on real PRs).
    - On-device, each changed file gets a one-sentence summary (what, why, risk), and the PR's summary is built from those. The work is split to fit the model's context, read at run time (`contextSize`).
    - Code never leaves the Mac. The work is cancellable, shows progress, and is cached per head SHA.
    - The new prompts are judged against the old ones on the same PRs before they replace them.
@@ -273,6 +273,38 @@ Branches: `feat/up-next`, `feat/agent-aware-inbox`, `feat/since-last-review`, `f
        - Wait and retry on `rateLimited`, which a background app can get.
        - Commits, branches, stashes and working changes use the same pipeline.
        - Prior art matches: PR-Agent's walkthrough is one line per file, reused in later prompts, and CodeRabbit groups related files into rows.
+   - **Build log** (2026-12-05, branch `feat/file-explain`; updated as it goes):
+     - [x] Pipeline in `Summaries` (`FileSummaries.swift`): a request per file, 2 at a time, in the order given; notes instead of requests; a cut hunk, a new file's outline and the left-out sections; the summary from sentences grouped as code, tests, documentation; at most 40 files read; `SummaryCache` by SHA-256 of variant, instructions and prompt; made-up code spans lose their code style (count logged). A change of 1 file stays one request, so the old part packing (`pack`, `maxParts`, part prompts) is gone.
+     - [x] `FoundationTextModel`: greedy sampling, permissive guardrails, refusals as `ModelRefusal`, waits and retries on rate limiting, `variant`.
+     - [x] `SummaryStore`: `fileSentences` as they arrive, a cache kept for the PR, `startFresh()` for "Write it again". A PR's files are read in review order, with notes for generated, vendored and lock files, deleted files and pure renames.
+     - [x] UI: each sentence under its file's name in the Files tab; progress "Read n of m files…".
+     - [x] Tests: `SummarizerTests` (23 with the rest of `SummariesTests`), `SummaryStoreTests`, and snapshots `file-sentences-light/dark`. A test caught `latest.swift` being grouped as a test.
+     - [x] Live runs on the 5 PRs, old (a clean worktree of `main`) beside new, one after the other on the same Mac (`AGUI_LIVE=1 AGUI_SUMMARY_PR=<n> [AGUI_SUMMARY_REPO=cli/cli] swift test --filter SummaryLiveTests`):
+
+       | PR | files | old | new |
+       |---|---|---|---|
+       | #94 | 8 | 26.3 s | 13.7 s |
+       | #142 | 13 | 53.8 s | 18.1 s |
+       | #131 | 24 | 90.8 s | 31.5 s |
+       | cli/cli #15100 (Go) | 10 | failed: "safety guardrails were triggered" | 17.3 s |
+       | cli/cli #15083 (Go) | 17 | 30.3 s | 22.0 s |
+
+       - Better: the old summary of #142 put `applySuggestions` "in `.agents/skills/github-api/SKILL.md`"; the new one names the right types. The new one read #15100, which the old one refused.
+       - Worse: on #15083 the old summary had a bullet for each file and was more specific than the new themed bullets, which can be generic ("both rely on identity tracking…"). The sentences beside the files keep that detail.
+       - The summaries have no "Check:" bullet, as planned.
+     - [x] Code review (`/code-review high`, 8 findings), all fixed, each with a test that failed before the fix except the first:
+       - Explain read the PR's files in review order with `ReviewOrder.make` on the main actor, which can take a second or two on a large `.gitattributes`. Now `ReviewOrder.ordered`, off the main actor (no test: only a timing one could tell).
+       - A lone file with a note (a lockfile) was sent whole, so its note is sent instead.
+       - A file the model refused or left empty was in the summary's input as if it were a sentence. It's now only named under "Also changed, not read". An empty answer isn't cached.
+       - Partial sentences stayed beside the files after a cancel or a failure. They're dropped.
+       - `README.md (staged)` was grouped as code, and `requirements.txt` as documentation.
+       - The cache is bounded (1,000 answers, then it starts over).
+       - The context-window retry named only macOS 26's error: the macOS 27 one counts too (not testable: Foundation Models' errors can't be built outside it).
+     - [x] Full suite: 553 tests with `swift test`, no failures, and zero warnings after touching every source file. `xcodebuild … build test` passed 547 (the 6 of `RepositoryWatcherTests` skipped: it waits for file events that never come in the agent's sandboxed shell, and passes under `swift test`). Its only "warning:" lines are Xcode's App Intents note.
+     - [x] Real run of the installed Release build, driven by a click at screen coordinates through System Events (its accessibility tree reads empty, but clicks land), then the screen and the log:
+       - `another-git-ui://pr/quangdvn/another-git-ui/142`, then Explain: the summary card appeared, and the log said `summary: pull request files=13 in 18199 ms`, as in the headless run.
+       - Files tab: each file's sentence under its name, with a sparkle, such as "Adds bot-thread triage with grouped views, suggestion application via GitHub API, and branch-aware commits." under the plan's file.
+     - [ ] PR, CI, merge.
    → verify:
    - Summarizer tests with a fake model: map then reduce; a cut hunk and a new file's outline; fixed notes; a refused file; the cache; at most 2 requests at a time.
    - The same 5 PRs, old and new side by side, with their times. The 24-file #131 should take about 50 s.
